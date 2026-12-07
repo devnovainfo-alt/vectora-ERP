@@ -21,6 +21,7 @@ import { Modal } from "@/components/ui/Modal";
 import { formatDateTime, formatDate, toLocalDateString, formatCurrency, buildWhatsAppUrl } from "@/lib/utils";
 import { trackCommunicationClick } from "@/lib/tracking";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
+import { LocationLink } from "@/components/common/LocationLink";
 import {
   createAppointmentAction,
   updateAppointmentStatus,
@@ -1336,9 +1337,9 @@ export function AppointmentsClient({
                       )}
 
                       {appt.location && (
-                        <span className="text-[10px] text-neutral-400 flex items-center gap-1 truncate max-w-[180px]">
+                        <span className="text-[10px] text-neutral-400 flex items-center gap-1 min-w-0 max-w-[180px]">
                           <MapPin className="w-3 h-3 text-neutral-500 shrink-0" />
-                          <span className="truncate">{appt.location}</span>
+                          <LocationLink location={appt.location} truncate />
                         </span>
                       )}
                     </div>
@@ -1697,9 +1698,9 @@ export function AppointmentsClient({
                     </div>
 
                     {appt.location && (
-                      <div className="flex items-center gap-2 text-neutral-400">
-                        <MapPin className="w-3.5 h-3.5 text-neutral-500" />
-                        <span>{appt.location}</span>
+                      <div className="flex items-start gap-2 text-neutral-400 min-w-0">
+                        <MapPin className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
+                        <LocationLink location={appt.location} showExternalIcon className="min-w-0" />
                       </div>
                     )}
                   </div>
@@ -2231,9 +2232,9 @@ export function AppointmentsClient({
                         )}
 
                         {appt.location && (
-                          <span className="text-[10px] text-neutral-400 flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-neutral-500 shrink-0" />
-                            <span>{appt.location}</span>
+                          <span className="text-[10px] text-neutral-400 flex items-start gap-1 min-w-0">
+                            <MapPin className="w-3 h-3 text-neutral-500 shrink-0 mt-0.5" />
+                            <LocationLink location={appt.location} showExternalIcon className="min-w-0" />
                           </span>
                         )}
                       </div>
@@ -2611,9 +2612,11 @@ export function AppointmentsClient({
                   )}
 
                   {selectedAppointment.location && (
-                    <div className="space-y-1 col-span-2">
+                    <div className="space-y-1 col-span-2 min-w-0">
                       <span className="text-neutral-400 font-medium">Lieu / Visio :</span>
-                      <p className="font-semibold text-neutral-200">{selectedAppointment.location}</p>
+                      <p className="font-semibold text-neutral-200 min-w-0">
+                        <LocationLink location={selectedAppointment.location} showExternalIcon />
+                      </p>
                     </div>
                   )}
 

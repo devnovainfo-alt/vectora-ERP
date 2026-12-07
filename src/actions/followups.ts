@@ -109,6 +109,103 @@ export async function createManualFollowUp(data: {
   return { success: true, followUp: created };
 }
 
+function parseRescheduleDate(rawDateStr: string): Date {
+  const trimmed = rawDateStr.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split("-").map(Number);
+    return new Date(y, m - 1, d, 10, 0, 0);
+  }
+  const parsed = new Date(trimmed);
+  if (parsed.getHours() === 0 && parsed.getMinutes() === 0) {
+    parsed.setHours(10, 0, 0, 0);
+  }
+  return parsed;
+}
+
+async function applyProspectRescheduleSideEffects(params: {
+  prospectId: string;
+  prospectCompanyName: string;
+  prospectWilaya?: string | null;
+  userId: string;
+  followUpUserId: string;
+  followUpId: string;
+  newDate: Date;
+  rawScheduledAt: string;
+  updatedNotes: string | null;
+}) {
+  const {
+    prospectId,
+    prospectCompanyName,
+    prospectWilaya,
+    userId,
+    followUpUserId,
+    followUpId,
+    newDate,
+    rawScheduledAt,
+    updatedNotes,
+  } = params;
+
+  await prisma.prospect.update({
+    where: { id: prospectId },
+    data: {
+      rawState: "A RAPPELER",
+      callStatus: "A RAPPELER",
+      response: `Reporté au ${newDate.toLocaleDateString("fr-FR")}`,
+      notes: updatedNotes || undefined,
+    },
+  });
+
+  try {
+    await prisma.call.create({
+      data: {
+        prospectId,
+        userId,
+        result: CallResult.CALLBACK_REQUESTED,
+        comment: `Relance reportée au ${newDate.toLocaleDateString("fr-FR")} : ${updatedNotes || ""}`,
+        durationSeconds: 60,
+        calledAt: new Date(),
+      },
+    });
+  } catch (e) {
+    console.warn("Call log creation skipped:", e);
+  }
+
+  // Programmer automatiquement dans le calendrier (RDV Téléphonique)
+  try {
+    const endDateTime = new Date(newDate.getTime() + 30 * 60 * 1000);
+    await prisma.appointment.create({
+      data: {
+        title: `Relance RDV (Reportée) — ${prospectCompanyName || "Prospect"}`,
+        type: AppointmentType.PHONE,
+        status: AppointmentStatus.SCHEDULED,
+        startTime: newDate,
+        endTime: endDateTime,
+        durationMin: 30,
+        location: prospectWilaya || "Téléphone / Bureau",
+        notes: updatedNotes || `Relance commerciale reportée au ${newDate.toLocaleDateString("fr-FR")}`,
+        prospectId,
+        userId: followUpUserId || userId,
+      },
+    });
+  } catch (e) {
+    console.warn("Could not create calendar appointment for rescheduled followup:", e);
+  }
+
+  await createAuditLog({
+    userId,
+    action: "RESCHEDULE_FOLLOWUP",
+    module: "FOLLOWUPS",
+    entityId: followUpId,
+    details: { newScheduledAt: rawScheduledAt, notes: updatedNotes },
+  });
+
+  revalidatePath("/relances");
+  revalidatePath("/prospection");
+  revalidatePath("/rendez-vous");
+  revalidatePath("/appels");
+  revalidatePath("/dashboard");
+}
+
 export async function rescheduleFollowUpAction(data: {
   followUpId: string;
   scheduledAt: string;
@@ -125,18 +222,7 @@ export async function rescheduleFollowUpAction(data: {
     throw new Error("Relance introuvable.");
   }
 
-  const rawDateStr = data.scheduledAt.trim();
-  let newDate: Date;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDateStr)) {
-    const [y, m, d] = rawDateStr.split("-").map(Number);
-    newDate = new Date(y, m - 1, d, 10, 0, 0);
-  } else {
-    newDate = new Date(rawDateStr);
-    if (newDate.getHours() === 0 && newDate.getMinutes() === 0) {
-      newDate.setHours(10, 0, 0, 0);
-    }
-  }
-
+  const newDate = parseRescheduleDate(data.scheduledAt);
   const updatedNotes = data.notes?.trim() ? data.notes.trim() : current.notes;
 
   const updated = await prisma.followUp.update({
@@ -148,69 +234,97 @@ export async function rescheduleFollowUpAction(data: {
     },
   });
 
-  if (current.prospectId) {
-    await prisma.prospect.update({
-      where: { id: current.prospectId },
-      data: {
-        rawState: "A RAPPELER",
-        callStatus: "A RAPPELER",
-        response: `Reporté au ${newDate.toLocaleDateString("fr-FR")}`,
-        notes: updatedNotes || undefined,
-      },
+  if (current.prospectId && current.prospect) {
+    await applyProspectRescheduleSideEffects({
+      prospectId: current.prospectId,
+      prospectCompanyName: current.prospect.companyName,
+      prospectWilaya: current.prospect.wilaya,
+      userId: user.id,
+      followUpUserId: current.userId || user.id,
+      followUpId: current.id,
+      newDate,
+      rawScheduledAt: data.scheduledAt,
+      updatedNotes,
     });
-
-    try {
-      await prisma.call.create({
-        data: {
-          prospectId: current.prospectId,
-          userId: user.id,
-          result: CallResult.CALLBACK_REQUESTED,
-          comment: `Relance reportée au ${newDate.toLocaleDateString("fr-FR")} : ${updatedNotes || ""}`,
-          durationSeconds: 60,
-          calledAt: new Date(),
-        },
-      });
-    } catch (e) {
-      console.warn("Call log creation skipped:", e);
-    }
-
-    // Programmer automatiquement dans le calendrier (RDV Téléphonique)
-    try {
-      const endDateTime = new Date(newDate.getTime() + 30 * 60 * 1000);
-      await prisma.appointment.create({
-        data: {
-          title: `Relance RDV (Reportée) — ${current.prospect?.companyName || "Prospect"}`,
-          type: AppointmentType.PHONE,
-          status: AppointmentStatus.SCHEDULED,
-          startTime: newDate,
-          endTime: endDateTime,
-          durationMin: 30,
-          location: current.prospect?.wilaya || "Téléphone / Bureau",
-          notes: updatedNotes || `Relance commerciale reportée au ${newDate.toLocaleDateString("fr-FR")}`,
-          prospectId: current.prospectId,
-          userId: current.userId || user.id,
-        },
-      });
-    } catch (e) {
-      console.warn("Could not create calendar appointment for rescheduled followup:", e);
-    }
+  } else {
+    await createAuditLog({
+      userId: user.id,
+      action: "RESCHEDULE_FOLLOWUP",
+      module: "FOLLOWUPS",
+      entityId: current.id,
+      details: { newScheduledAt: data.scheduledAt, notes: updatedNotes },
+    });
+    revalidatePath("/relances");
+    revalidatePath("/prospection");
+    revalidatePath("/rendez-vous");
+    revalidatePath("/appels");
+    revalidatePath("/dashboard");
   }
 
-  await createAuditLog({
-    userId: user.id,
-    action: "RESCHEDULE_FOLLOWUP",
-    module: "FOLLOWUPS",
-    entityId: current.id,
-    details: { newScheduledAt: data.scheduledAt, notes: updatedNotes },
+  return { success: true, followUp: updated };
+}
+
+export async function rescheduleProspectFollowUpAction(data: {
+  prospectId: string;
+  followUpId?: string | null;
+  scheduledAt: string;
+  notes?: string;
+}) {
+  const user = await requireAuth();
+
+  const prospect = await prisma.prospect.findUnique({
+    where: { id: data.prospectId },
   });
 
-  revalidatePath("/relances");
-  revalidatePath("/prospection");
-  revalidatePath("/rendez-vous");
-  revalidatePath("/appels");
-  revalidatePath("/dashboard");
+  if (!prospect) {
+    throw new Error("Prospect introuvable.");
+  }
 
-  return { success: true, followUp: updated };
+  const existingFollowUp = data.followUpId
+    ? await prisma.followUp.findUnique({ where: { id: data.followUpId } })
+    : await prisma.followUp.findFirst({
+        where: { prospectId: prospect.id, status: FollowUpStatus.SCHEDULED },
+        orderBy: [{ scheduledAt: "asc" }, { stepNumber: "asc" }],
+      });
+
+  const newDate = parseRescheduleDate(data.scheduledAt);
+  const updatedNotes = data.notes?.trim()
+    ? data.notes.trim()
+    : existingFollowUp?.notes || prospect.notes || `Relance reportée au ${newDate.toLocaleDateString("fr-FR")}`;
+
+  const followUp = existingFollowUp
+    ? await prisma.followUp.update({
+        where: { id: existingFollowUp.id },
+        data: {
+          scheduledAt: newDate,
+          status: FollowUpStatus.SCHEDULED,
+          notes: updatedNotes,
+        },
+      })
+    : await prisma.followUp.create({
+        data: {
+          prospectId: prospect.id,
+          userId: prospect.assignedToId || user.id,
+          stepNumber: 1,
+          scheduledAt: newDate,
+          status: FollowUpStatus.SCHEDULED,
+          notes: updatedNotes,
+        },
+      });
+
+  await applyProspectRescheduleSideEffects({
+    prospectId: prospect.id,
+    prospectCompanyName: prospect.companyName,
+    prospectWilaya: prospect.wilaya,
+    userId: user.id,
+    followUpUserId: followUp.userId || user.id,
+    followUpId: followUp.id,
+    newDate,
+    rawScheduledAt: data.scheduledAt,
+    updatedNotes,
+  });
+
+  return { success: true, followUp };
 }
 
 export async function processFollowUpAction(data: {

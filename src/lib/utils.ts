@@ -631,3 +631,101 @@ export function isVirginProspect(p: {
 
   return true;
 }
+
+export interface TextLinkSegment {
+  type: "text" | "link";
+  value: string;
+  href?: string;
+}
+
+const URL_CANDIDATE_REGEX =
+  /((?:https?:\/\/|www\.)[^\s<>"']+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|fr|dz|net|org|io|app|gl|us|ly|me|be|co|dev|ai|info|biz|tv|uk|de|es|it|ca|ch)\/[^\s<>"']*)/gi;
+
+function trimTrailingUrlPunctuation(raw: string): { url: string; trailing: string } {
+  let url = raw;
+  let trailing = "";
+
+  while (url.length > 0) {
+    const last = url[url.length - 1];
+    if (last === "." || last === "," || last === ";" || last === ":" || last === "!" || last === "?") {
+      trailing = last + trailing;
+      url = url.slice(0, -1);
+    } else if (last === ")") {
+      const opens = (url.match(/\(/g) || []).length;
+      const closes = (url.match(/\)/g) || []).length;
+      if (closes > opens) {
+        trailing = last + trailing;
+        url = url.slice(0, -1);
+      } else {
+        break;
+      }
+    } else if (last === "]" || last === "}") {
+      const openChar = last === "]" ? "[" : "{";
+      const opens = url.split(openChar).length - 1;
+      const closes = url.split(last).length - 1;
+      if (closes > opens) {
+        trailing = last + trailing;
+        url = url.slice(0, -1);
+      } else {
+        break;
+      }
+    } else {
+      break;
+    }
+  }
+
+  return { url, trailing };
+}
+
+function toSafeHttpHref(rawUrl: string): string | null {
+  const candidate = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return candidate;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Découpe un texte (ex: lieu ou lien visio d'un RDV) en segments texte / liens cliquables.
+ * Détecte automatiquement les URLs http(s), www.* et domaines avec chemin (ex: meet.google.com/...).
+ */
+export function splitTextWithLinks(text: string): TextLinkSegment[] {
+  if (!text) return [];
+
+  const segments: TextLinkSegment[] = [];
+  let lastIndex = 0;
+
+  for (const match of text.matchAll(URL_CANDIDATE_REGEX)) {
+    const matchIndex = match.index ?? 0;
+    const rawMatch = match[0];
+
+    if (matchIndex > lastIndex) {
+      segments.push({ type: "text", value: text.slice(lastIndex, matchIndex) });
+    }
+
+    const { url, trailing } = trimTrailingUrlPunctuation(rawMatch);
+    const href = url ? toSafeHttpHref(url) : null;
+
+    if (href) {
+      segments.push({ type: "link", value: url, href });
+      if (trailing) {
+        segments.push({ type: "text", value: trailing });
+      }
+    } else {
+      segments.push({ type: "text", value: rawMatch });
+    }
+
+    lastIndex = matchIndex + rawMatch.length;
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({ type: "text", value: text.slice(lastIndex) });
+  }
+
+  return segments;
+}

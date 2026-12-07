@@ -30,6 +30,11 @@ import {
 } from "@/actions/prospects";
 import { logCallAction } from "@/actions/calls";
 import { createAppointmentAction } from "@/actions/appointments";
+import { rescheduleProspectFollowUpAction } from "@/actions/followups";
+import {
+  RescheduleFollowUpModal,
+  RescheduleFollowUpTarget,
+} from "@/components/followups/RescheduleFollowUpModal";
 import {
   PhoneCall,
   Phone,
@@ -94,6 +99,13 @@ interface ProspectItem {
     appointments: number;
     followUps: number;
   };
+  activeFollowUp?: {
+    id: string;
+    scheduledAt: Date | string;
+    stepNumber: number;
+    notes: string | null;
+    status: string;
+  } | null;
   appointments?: {
     id: string;
     startTime: Date;
@@ -206,6 +218,74 @@ export function CallsClient({
     location: "Chez le client",
     notes: "",
   });
+
+  // Reschedule Follow-up Modal State
+  const [rescheduleModalOpen, setRescheduleModalOpen] = useState(false);
+  const [rescheduleTarget, setRescheduleTarget] = useState<RescheduleFollowUpTarget | null>(null);
+
+  const openRescheduleModal = (prospect: ProspectItem) => {
+    setRescheduleTarget({
+      prospectId: prospect.id,
+      followUpId: prospect.activeFollowUp?.id ?? null,
+      companyName: prospect.companyName,
+      contactName: prospect.contactName,
+      phone: prospect.phone,
+      existingNotes: prospect.notes,
+      followUpNotes: prospect.activeFollowUp?.notes ?? null,
+      initialScheduledAt: prospect.activeFollowUp?.scheduledAt ?? null,
+    });
+    setRescheduleModalOpen(true);
+  };
+
+  const handleConfirmReschedule = async ({
+    target,
+    scheduledAt,
+    notes,
+  }: {
+    target: RescheduleFollowUpTarget;
+    scheduledAt: string;
+    notes: string;
+  }) => {
+    const res = await rescheduleProspectFollowUpAction({
+      prospectId: target.prospectId,
+      followUpId: target.followUpId,
+      scheduledAt,
+      notes,
+    });
+
+    if (res.success && res.followUp) {
+      const formattedDate = formatDate(scheduledAt);
+      setProspects((prev) =>
+        prev.map((p) =>
+          p.id === target.prospectId
+            ? {
+                ...p,
+                rawState: "A RAPPELER",
+                callStatus: "A RAPPELER",
+                response: `Reporté au ${formattedDate}`,
+                notes: res.followUp.notes || p.notes,
+                activeFollowUp: {
+                  id: res.followUp.id,
+                  scheduledAt: res.followUp.scheduledAt,
+                  stepNumber: res.followUp.stepNumber,
+                  notes: res.followUp.notes,
+                  status: res.followUp.status,
+                },
+                _count: {
+                  calls: p._count?.calls ?? 0,
+                  appointments: p._count?.appointments ?? 0,
+                  followUps: Math.max(p._count?.followUps ?? 0, 1),
+                },
+              }
+            : p
+        )
+      );
+      setFeedbackMessage({
+        type: "success",
+        text: `Relance pour ${target.companyName} reportée avec succès au ${formattedDate} et programmée dans le calendrier.`,
+      });
+    }
+  };
 
   // Open Edit Modal for a Prospect
   const openEditModal = (p: ProspectItem) => {
@@ -1135,6 +1215,16 @@ export function CallsClient({
                       <td className="py-2.5 px-3 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button
+                            type="button"
+                            onClick={() => openRescheduleModal(prospect)}
+                            className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-600 hover:text-white text-amber-300 border border-amber-500/30 rounded-lg text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 shadow-xs"
+                            title="Reporter la relance à une date personnalisée"
+                          >
+                            <Calendar className="w-3 h-3 text-amber-400" />
+                            <span>Reporter</span>
+                          </button>
+
+                          <button
                             onClick={() => openEditModal(prospect)}
                             className="px-2 py-1 bg-neutral-800 hover:bg-blue-600 hover:text-white rounded-lg text-neutral-300 transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-medium border border-neutral-700/60"
                             title="Ouvrir la fiche et modifier"
@@ -1397,6 +1487,21 @@ export function CallsClient({
                 <PhoneCall className="w-3 h-3" />
                 <span>Enregistrer un appel</span>
               </button>
+
+              {activeProspect && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditModalOpen(false);
+                    openRescheduleModal(activeProspect);
+                  }}
+                  className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-600 hover:text-white text-amber-300 border border-amber-500/30 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  title="Reporter la relance à une date personnalisée"
+                >
+                  <Calendar className="w-3 h-3 text-amber-400" />
+                  <span>Reporter relance</span>
+                </button>
+              )}
 
               {editForm.phone && (
                 <a
@@ -1787,6 +1892,17 @@ export function CallsClient({
           </div>
         </form>
       </Modal>
+
+      {/* 4. MODAL: REPORTER LA RELANCE MANUELLEMENT */}
+      <RescheduleFollowUpModal
+        isOpen={rescheduleModalOpen}
+        target={rescheduleTarget}
+        onClose={() => {
+          setRescheduleModalOpen(false);
+          setRescheduleTarget(null);
+        }}
+        onConfirm={handleConfirmReschedule}
+      />
     </div>
   );
 }

@@ -257,7 +257,7 @@ export async function getCalledProspects(params: ProspectFilterParams = {}) {
     });
   }
 
-  const [prospects, scheduledAppointments] = await Promise.all([
+  const [prospects, scheduledAppointments, scheduledFollowUps] = await Promise.all([
     prisma.prospect.findMany({
       where: whereClause,
       select: {
@@ -289,9 +289,41 @@ export async function getCalledProspects(params: ProspectFilterParams = {}) {
       select: { prospectId: true },
       distinct: ["prospectId"],
     }),
+    prisma.followUp.findMany({
+      where: {
+        status: FollowUpStatus.SCHEDULED,
+      },
+      orderBy: [{ scheduledAt: "asc" }, { stepNumber: "asc" }],
+      select: {
+        id: true,
+        prospectId: true,
+        scheduledAt: true,
+        stepNumber: true,
+        notes: true,
+        status: true,
+      },
+    }),
   ]);
 
   const apptSet = new Set(scheduledAppointments.map((a) => a.prospectId));
+  const followUpMap = new Map<
+    string,
+    { id: string; scheduledAt: Date; stepNumber: number; notes: string | null; status: string }
+  >();
+  const followUpCountMap = new Map<string, number>();
+
+  for (const f of scheduledFollowUps) {
+    followUpCountMap.set(f.prospectId, (followUpCountMap.get(f.prospectId) ?? 0) + 1);
+    if (!followUpMap.has(f.prospectId)) {
+      followUpMap.set(f.prospectId, {
+        id: f.id,
+        scheduledAt: f.scheduledAt,
+        stepNumber: f.stepNumber,
+        notes: f.notes,
+        status: f.status,
+      });
+    }
+  }
 
   return prospects.map((p) => {
     const hasAppt =
@@ -304,8 +336,9 @@ export async function getCalledProspects(params: ProspectFilterParams = {}) {
       _count: {
         calls: 1,
         appointments: hasAppt ? 1 : 0,
-        followUps: 0,
+        followUps: followUpCountMap.get(p.id) ?? 0,
       },
+      activeFollowUp: followUpMap.get(p.id) ?? null,
       appointments: hasAppt
         ? [{ id: "has_appt", startTime: new Date(), title: "RDV", status: "SCHEDULED" }]
         : [],
