@@ -647,7 +647,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
         );
         setFeedbackMessage({
           type: "success",
-          text: `Relance pour ${targetFollowUp.prospect.companyName} reportée avec succès au ${formatDate(targetDate)} et programmée dans le calendrier.`,
+          text: `Relance pour ${targetFollowUp.prospect.companyName} reportée avec succès au ${formatDate(targetDate)}.`,
         });
         setRescheduleModalOpen(false);
         setTargetFollowUp(null);

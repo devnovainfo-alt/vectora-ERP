@@ -7,6 +7,7 @@ import { AppointmentType, AppointmentStatus, ProspectStatus, CallResult, FollowU
 import { revalidatePath } from "next/cache";
 import { dispatchAppointmentCreatedNotifications } from "@/actions/notifications";
 import { buildGoogleCalendarUrl } from "@/lib/googleCalendar";
+import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 
 export async function createAppointmentAction(data: {
   title: string;
@@ -119,7 +120,9 @@ export async function getAppointments(params: {
 } = {}) {
   await requireAuth();
 
-  const whereClause: any = {};
+  const whereClause: any = {
+    ...NON_RELANCE_APPOINTMENT_WHERE,
+  };
   if (params.userId && params.userId !== "ALL") {
     whereClause.userId = params.userId;
   }
@@ -424,6 +427,7 @@ export async function getPostAppointmentFollowUps(params: {
       where: {
         status: { in: [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED] },
         prospectId: { not: null },
+        ...NON_RELANCE_APPOINTMENT_WHERE,
       },
       include: {
         prospect: {
@@ -480,7 +484,9 @@ export async function getPostAppointmentFollowUps(params: {
       ...whereClause,
       prospect: {
         appointments: {
-          some: {},
+          some: {
+            ...NON_RELANCE_APPOINTMENT_WHERE,
+          },
         },
       },
     },

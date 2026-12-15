@@ -9,6 +9,7 @@ import {
   syncAllGoalsForMonth,
   type MonthlyGoalDisplay,
 } from "@/lib/goals-sync";
+import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 
 export interface DashboardMetricsResult {
   role: string;
@@ -207,6 +208,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
   const upcomingAppointments = await prisma.appointment.count({
     where: {
       ...userFilter,
+      ...NON_RELANCE_APPOINTMENT_WHERE,
       startTime: { gte: new Date() },
       status: "SCHEDULED",
     },
@@ -466,6 +468,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
       prisma.appointment.findMany({
         where: {
           userId: user.id,
+          ...NON_RELANCE_APPOINTMENT_WHERE,
           status: "SCHEDULED",
           startTime: { gte: today },
         },

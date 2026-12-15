@@ -6,6 +6,7 @@ import { createAuditLog } from "@/lib/audit";
 import { ProspectStatus, OfferType, ClientStatus, CallResult, FollowUpStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { mapCallStatusToCallData } from "@/lib/utils";
+import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { awardClientSigningCommissionAction } from "@/actions/rh";
 import * as XLSX from "xlsx";
 import fs from "fs";
@@ -102,6 +103,7 @@ export async function getProspects(params: ProspectFilterParams = {}) {
       where: {
         prospectId: { not: null },
         status: "SCHEDULED",
+        ...NON_RELANCE_APPOINTMENT_WHERE,
       },
       select: { prospectId: true },
       distinct: ["prospectId"],
@@ -285,6 +287,7 @@ export async function getCalledProspects(params: ProspectFilterParams = {}) {
       where: {
         prospectId: { not: null },
         status: "SCHEDULED",
+        ...NON_RELANCE_APPOINTMENT_WHERE,
       },
       select: { prospectId: true },
       distinct: ["prospectId"],

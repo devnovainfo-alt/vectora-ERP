@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 
 export async function getReportingDataAction(period: string = "MONTH") {
   const user = await getCurrentUser();
@@ -41,9 +42,15 @@ export async function getReportingDataAction(period: string = "MONTH") {
         result: { in: ["INTERESTED", "APPOINTMENT_BOOKED"] },
       },
     }),
-    prisma.appointment.count({ where: { startTime: { gte: startDate, lte: endDate } } }),
     prisma.appointment.count({
       where: {
+        ...NON_RELANCE_APPOINTMENT_WHERE,
+        startTime: { gte: startDate, lte: endDate },
+      },
+    }),
+    prisma.appointment.count({
+      where: {
+        ...NON_RELANCE_APPOINTMENT_WHERE,
         startTime: { gte: startDate, lte: endDate },
         status: "COMPLETED",
       },

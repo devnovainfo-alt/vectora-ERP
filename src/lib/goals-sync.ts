@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma, TaskStatus, DepartmentType } from "@prisma/client";
 import { DEFAULT_GOALS_BY_ROLE } from "@/lib/goals-constants";
+import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 
 export interface MonthlyGoalDisplay {
   id: string;
@@ -91,6 +92,7 @@ export async function calculateLiveMetricAchieved(
       return await prisma.appointment.count({
         where: {
           userId,
+          ...NON_RELANCE_APPOINTMENT_WHERE,
           startTime: { gte: startOfMonth, lte: endOfMonth },
         },
       });

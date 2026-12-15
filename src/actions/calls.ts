@@ -7,6 +7,7 @@ import { CallResult, ProspectStatus, FollowUpStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { mapCallStatusToCallData } from "@/lib/utils";
 import { syncSingleProspectFollowUp } from "@/actions/prospects";
+import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 
 export async function logCallAction(data: {
   prospectId?: string;
@@ -158,7 +159,10 @@ export async function getCallStats() {
       where: { ...whereFilter, result: CallResult.INTERESTED },
     }),
     prisma.appointment.count({
-      where: isPrivileged ? {} : { userId: user.id },
+      where: {
+        ...(isPrivileged ? {} : { userId: user.id }),
+        ...NON_RELANCE_APPOINTMENT_WHERE,
+      },
     }),
   ]);
 

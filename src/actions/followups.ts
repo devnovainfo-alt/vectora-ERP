@@ -124,10 +124,7 @@ function parseRescheduleDate(rawDateStr: string): Date {
 
 async function applyProspectRescheduleSideEffects(params: {
   prospectId: string;
-  prospectCompanyName: string;
-  prospectWilaya?: string | null;
   userId: string;
-  followUpUserId: string;
   followUpId: string;
   newDate: Date;
   rawScheduledAt: string;
@@ -135,10 +132,7 @@ async function applyProspectRescheduleSideEffects(params: {
 }) {
   const {
     prospectId,
-    prospectCompanyName,
-    prospectWilaya,
     userId,
-    followUpUserId,
     followUpId,
     newDate,
     rawScheduledAt,
@@ -168,27 +162,6 @@ async function applyProspectRescheduleSideEffects(params: {
     });
   } catch (e) {
     console.warn("Call log creation skipped:", e);
-  }
-
-  // Programmer automatiquement dans le calendrier (RDV Téléphonique)
-  try {
-    const endDateTime = new Date(newDate.getTime() + 30 * 60 * 1000);
-    await prisma.appointment.create({
-      data: {
-        title: `Relance RDV (Reportée) — ${prospectCompanyName || "Prospect"}`,
-        type: AppointmentType.PHONE,
-        status: AppointmentStatus.SCHEDULED,
-        startTime: newDate,
-        endTime: endDateTime,
-        durationMin: 30,
-        location: prospectWilaya || "Téléphone / Bureau",
-        notes: updatedNotes || `Relance commerciale reportée au ${newDate.toLocaleDateString("fr-FR")}`,
-        prospectId,
-        userId: followUpUserId || userId,
-      },
-    });
-  } catch (e) {
-    console.warn("Could not create calendar appointment for rescheduled followup:", e);
   }
 
   await createAuditLog({
@@ -237,10 +210,7 @@ export async function rescheduleFollowUpAction(data: {
   if (current.prospectId && current.prospect) {
     await applyProspectRescheduleSideEffects({
       prospectId: current.prospectId,
-      prospectCompanyName: current.prospect.companyName,
-      prospectWilaya: current.prospect.wilaya,
       userId: user.id,
-      followUpUserId: current.userId || user.id,
       followUpId: current.id,
       newDate,
       rawScheduledAt: data.scheduledAt,
@@ -314,10 +284,7 @@ export async function rescheduleProspectFollowUpAction(data: {
 
   await applyProspectRescheduleSideEffects({
     prospectId: prospect.id,
-    prospectCompanyName: prospect.companyName,
-    prospectWilaya: prospect.wilaya,
     userId: user.id,
-    followUpUserId: followUp.userId || user.id,
     followUpId: followUp.id,
     newDate,
     rawScheduledAt: data.scheduledAt,
@@ -463,27 +430,6 @@ export async function processFollowUpAction(data: {
           notes: "Relance automatique programmée suite à intérêt (J+3)",
         },
       });
-
-      // Programmer automatiquement dans le calendrier (RDV Téléphonique)
-      try {
-        const endIn3Days = new Date(scheduledIn3Days.getTime() + 30 * 60 * 1000);
-        await prisma.appointment.create({
-          data: {
-            title: `Relance RDV (Intéressé +3j) — ${currentFollowUp.prospect?.companyName || "Prospect"}`,
-            type: AppointmentType.PHONE,
-            status: AppointmentStatus.SCHEDULED,
-            startTime: scheduledIn3Days,
-            endTime: endIn3Days,
-            durationMin: 30,
-            location: currentFollowUp.prospect?.wilaya || "Téléphone / Bureau",
-            notes: data.notes?.trim() || "Relance commerciale programmée à J+3 suite à intérêt",
-            prospectId: currentFollowUp.prospectId,
-            userId: currentFollowUp.userId || user.id,
-          },
-        });
-      } catch (err) {
-        console.warn("Could not create calendar appointment for J+3 followup:", err);
-      }
     }
 
     await createAuditLog({
@@ -562,27 +508,6 @@ export async function processFollowUpAction(data: {
           notes: `Relance automatique reportée à ${delayLabel}`,
         },
       });
-
-      // Programmer automatiquement dans le calendrier (RDV Téléphonique)
-      try {
-        const endDate = new Date(scheduledDate.getTime() + 30 * 60 * 1000);
-        await prisma.appointment.create({
-          data: {
-            title: `Relance RDV (${delayLabel}) — ${currentFollowUp.prospect?.companyName || "Prospect"}`,
-            type: AppointmentType.PHONE,
-            status: AppointmentStatus.SCHEDULED,
-            startTime: scheduledDate,
-            endTime: endDate,
-            durationMin: 30,
-            location: currentFollowUp.prospect?.wilaya || "Téléphone / Bureau",
-            notes: data.notes?.trim() || `Relance téléphonique programmée à ${delayLabel}`,
-            prospectId: currentFollowUp.prospectId,
-            userId: currentFollowUp.userId || user.id,
-          },
-        });
-      } catch (err) {
-        console.warn("Could not create calendar appointment for retry followup:", err);
-      }
     }
 
     await createAuditLog({
@@ -611,10 +536,10 @@ export async function processFollowUpAction(data: {
       data.decision === "NOT_INTERESTED"
         ? "Relance clôturée : Prospect marqué comme non intéressé."
         : data.decision === "INTERESTED"
-        ? "Prospect intéressé ! Nouvelle relance programmée à J+3 dans le calendrier."
+        ? "Prospect intéressé ! Nouvelle relance programmée à J+3."
         : data.decision === "RETRY_15" || currentFollowUp.stepNumber >= 2
-        ? "Relance programmée à J+15 dans le calendrier."
-        : "Relance programmée à J+7 dans le calendrier.",
+        ? "Relance programmée à J+15."
+        : "Relance programmée à J+7.",
   };
 }
 

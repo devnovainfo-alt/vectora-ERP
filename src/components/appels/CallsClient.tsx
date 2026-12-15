@@ -282,7 +282,7 @@ export function CallsClient({
       );
       setFeedbackMessage({
         type: "success",
-        text: `Relance pour ${target.companyName} reportée avec succès au ${formattedDate} et programmée dans le calendrier.`,
+        text: `Relance pour ${target.companyName} reportée avec succès au ${formattedDate}.`,
       });
     }
   };

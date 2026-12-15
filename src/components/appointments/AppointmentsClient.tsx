@@ -741,10 +741,10 @@ export function AppointmentsClient({
             decision === "NOT_INTERESTED"
               ? "Relance clôturée : Prospect marqué non intéressé."
               : decision === "INTERESTED"
-              ? "Relance validée ! Nouvelle relance programmée à J+3 dans le calendrier."
+              ? "Relance validée ! Nouvelle relance programmée à J+3."
               : decision === "RETRY_15"
-              ? "Relance reportée : Nouvelle relance programmée à J+15 dans le calendrier."
-              : "Relance reportée : Nouvelle relance programmée à J+7 dans le calendrier.",
+              ? "Relance reportée : Nouvelle relance programmée à J+15."
+              : "Relance reportée : Nouvelle relance programmée à J+7.",
         });
         window.location.reload();
       }
@@ -811,7 +811,7 @@ export function AppointmentsClient({
       if (res.success) {
         setFeedbackMessage({
           type: "success",
-          text: `Relance reportée avec succès au ${formatDate(targetDate)} et programmée dans le calendrier.`,
+          text: `Relance reportée avec succès au ${formatDate(targetDate)}.`,
         });
         setRescheduleFollowUpModalOpen(false);
         setTargetFollowUp(null);
@@ -936,10 +936,15 @@ export function AppointmentsClient({
   }, [followUps, selectedCommercialId, relanceSearch, relanceStepFilter, relanceStatusFilter]);
 
   const filteredAppointments = useMemo(() => {
-    if (!selectedCommercialId || selectedCommercialId === "ALL") {
-      return appointments;
-    }
-    return appointments.filter((a) => a.user?.id === selectedCommercialId);
+    const isCallRelance = (a: AppointmentItem) => {
+      const title = (a.title || "").toLowerCase();
+      return title.startsWith("relance rdv") || (a.type === "PHONE" && title.includes("relance"));
+    };
+    return appointments.filter((a) => {
+      if (isCallRelance(a)) return false;
+      if (!selectedCommercialId || selectedCommercialId === "ALL") return true;
+      return a.user?.id === selectedCommercialId;
+    });
   }, [appointments, selectedCommercialId]);
 
   // Today's Appointments Computation
@@ -1061,10 +1066,10 @@ export function AppointmentsClient({
 
   const selectedDayAppointments = useMemo(() => {
     if (!selectedDayDateStr) return [];
-    return appointments
+    return filteredAppointments
       .filter((a) => toLocalDateString(a.startTime) === selectedDayDateStr)
       .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
-  }, [appointments, selectedDayDateStr]);
+  }, [filteredAppointments, selectedDayDateStr]);
 
   return (
     <div className="space-y-6">

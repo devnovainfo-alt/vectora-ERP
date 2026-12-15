@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 
 export interface GlobalSearchClientItem {
   id: string;
@@ -172,6 +173,7 @@ export async function globalSearchAction(query: string): Promise<GlobalSearchRes
     // Rendez-vous
     prisma.appointment.findMany({
       where: {
+        ...NON_RELANCE_APPOINTMENT_WHERE,
         OR: [
           { title: { contains: cleanQuery, mode: "insensitive" } },
           { location: { contains: cleanQuery, mode: "insensitive" } },
