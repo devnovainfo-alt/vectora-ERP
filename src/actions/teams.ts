@@ -346,8 +346,8 @@ export async function assignMonthlyGoalsAction(input: {
             where: { id: existing.id },
             data: {
               metric: item.metric,
-              targetValue: new Prisma.Decimal(item.targetValue),
-              achievedValue: new Prisma.Decimal(liveAchieved),
+              targetValue: Number(item.targetValue),
+              achievedValue: liveAchieved,
             },
           });
           updatedCount++;
@@ -362,8 +362,8 @@ export async function assignMonthlyGoalsAction(input: {
             month,
             year,
             metric: item.metric,
-            targetValue: new Prisma.Decimal(item.targetValue),
-            achievedValue: new Prisma.Decimal(liveAchieved),
+            targetValue: Number(item.targetValue),
+            achievedValue: liveAchieved,
           },
         });
         createdCount++;
@@ -446,8 +446,8 @@ export async function createEmployeeGoalAction(data: {
         where: { id: existing.id },
         data: {
           metric,
-          targetValue: new Prisma.Decimal(Number(data.targetValue)),
-          achievedValue: new Prisma.Decimal(initialAchieved),
+          targetValue: Number(data.targetValue),
+          achievedValue: initialAchieved,
         },
       })
     : await prisma.employeeGoal.create({
@@ -456,8 +456,8 @@ export async function createEmployeeGoalAction(data: {
           month,
           year,
           metric,
-          targetValue: new Prisma.Decimal(Number(data.targetValue)),
-          achievedValue: new Prisma.Decimal(initialAchieved),
+          targetValue: Number(data.targetValue),
+          achievedValue: initialAchieved,
         },
       });
 
@@ -478,7 +478,7 @@ export async function updateEmployeeGoalTargetAction(id: string, targetValue: nu
   await prisma.employeeGoal.update({
     where: { id },
     data: {
-      targetValue: new Prisma.Decimal(val),
+      targetValue: val,
     },
   });
 
@@ -494,7 +494,7 @@ export async function updateEmployeeGoalAction(id: string, achievedValue: number
   await prisma.employeeGoal.update({
     where: { id },
     data: {
-      achievedValue: new Prisma.Decimal(Number(achievedValue)),
+      achievedValue: Number(achievedValue),
     },
   });
 
@@ -546,12 +546,12 @@ export async function createPerformanceReviewAction(data: {
     data: {
       employeeId: data.employeeId,
       reviewerId: user.id,
-      scorePercentage: new Prisma.Decimal(Number(data.scorePercentage)),
+      scorePercentage: Number(data.scorePercentage),
       commercialScore: data.commercialScore
-        ? new Prisma.Decimal(Number(data.commercialScore))
+        ? Number(data.commercialScore)
         : null,
       technicalScore: data.technicalScore
-        ? new Prisma.Decimal(Number(data.technicalScore))
+        ? Number(data.technicalScore)
         : null,
       feedback: data.feedback?.trim() || null,
     },

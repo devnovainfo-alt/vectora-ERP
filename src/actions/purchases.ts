@@ -96,7 +96,7 @@ export async function createPurchaseOrderAction(data: {
     data: {
       supplierId: data.supplierId,
       projectId: data.projectId || null,
-      amount: new Prisma.Decimal(Number(data.amount)),
+      amount: Number(data.amount),
       category: data.category.trim() || "Production",
       status: data.status || "ORDERED",
     },
@@ -135,7 +135,7 @@ export async function createToolSubscriptionAction(data: {
     data: {
       name: data.name.trim(),
       category: data.category.trim() || "Logiciel",
-      monthlyCost: new Prisma.Decimal(Number(data.monthlyCost)),
+      monthlyCost: Number(data.monthlyCost),
       renewalDate: new Date(data.renewalDate),
       paymentCard: data.paymentCard?.trim() || null,
       status: "ACTIVE",
@@ -161,7 +161,7 @@ export async function updateToolSubscriptionAction(
   const updateData: Prisma.ToolSubscriptionUpdateInput = {};
   if (data.status) updateData.status = data.status;
   if (data.monthlyCost !== undefined)
-    updateData.monthlyCost = new Prisma.Decimal(data.monthlyCost);
+    updateData.monthlyCost = Number(data.monthlyCost);
   if (data.renewalDate) updateData.renewalDate = new Date(data.renewalDate);
 
   await prisma.toolSubscription.update({
@@ -186,7 +186,7 @@ export async function createExpenseAction(data: {
   const expense = await prisma.expense.create({
     data: {
       category: data.category.trim(),
-      amount: new Prisma.Decimal(Number(data.amount)),
+      amount: Number(data.amount),
       description: data.description.trim(),
       paymentMethod: data.paymentMethod,
       projectId: data.projectId || null,

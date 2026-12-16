@@ -140,7 +140,7 @@ export async function addProjectCostAction(data: {
     data: {
       projectId: data.projectId,
       costType: data.costType,
-      amount: new Prisma.Decimal(Number(data.amount)),
+      amount: Number(data.amount),
       description: data.description.trim(),
     },
   });

@@ -129,7 +129,10 @@ export async function getClientDetail(id: string) {
 
   if (!client) return null;
 
-  return client;
+  return {
+    ...client,
+    convertedFrom: client.convertedFrom?.[0] ?? null,
+  };
 }
 
 export async function createClientAction(data: {

@@ -275,7 +275,7 @@ export async function createEmployeeAction(data: {
       address: data.address?.trim() || null,
       position: data.position.trim(),
       department: data.department,
-      baseSalary: new Prisma.Decimal(Number(data.baseSalary) || 0),
+      baseSalary: Number(data.baseSalary) || 0,
       isActive: true,
     },
   });
@@ -366,7 +366,7 @@ export async function updateEmployeeAction(
   if (data.position) updateData.position = data.position;
   if (data.department) updateData.department = data.department;
   if (data.baseSalary !== undefined)
-    updateData.baseSalary = new Prisma.Decimal(data.baseSalary);
+    updateData.baseSalary = Number(data.baseSalary);
   if (data.isActive !== undefined) updateData.isActive = data.isActive;
 
   await prisma.employee.update({
@@ -922,7 +922,7 @@ export async function awardClientSigningCommissionAction(params: {
         phone: user.phone,
         position: "Commercial(e) B2B",
         department: "COMMERCIAL",
-        baseSalary: new Prisma.Decimal(45000),
+        baseSalary: 45000,
         isActive: true,
       },
     });
@@ -955,8 +955,8 @@ export async function awardClientSigningCommissionAction(params: {
     data: {
       employeeId: employee.id,
       clientId: client.id,
-      amount: new Prisma.Decimal(commissionAmount),
-      rateApplied: new Prisma.Decimal(0),
+      amount: commissionAmount,
+      rateApplied: 0,
       status: "APPROVED",
       notes: `Commission de signature client Pack ${resolvedOfferType} (+${commissionAmount} DA) - ${client.companyName}`,
       earnedDate: rawDate,
@@ -994,8 +994,8 @@ export async function awardClientSigningCommissionAction(params: {
     await prisma.salaryPayment.update({
       where: { id: existingPayroll.id },
       data: {
-        commissions: new Prisma.Decimal(totalCommAmount),
-        netSalary: new Prisma.Decimal(net),
+        commissions: totalCommAmount,
+        netSalary: net,
       },
     });
   } else {
@@ -1008,11 +1008,11 @@ export async function awardClientSigningCommissionAction(params: {
         month: signingMonth,
         year: signingYear,
         baseSalary: employee.baseSalary,
-        commissions: new Prisma.Decimal(totalCommAmount),
-        primes: new Prisma.Decimal(0),
-        bonuses: new Prisma.Decimal(0),
-        deductions: new Prisma.Decimal(0),
-        netSalary: new Prisma.Decimal(net),
+        commissions: totalCommAmount,
+        primes: 0,
+        bonuses: 0,
+        deductions: 0,
+        netSalary: net,
         status: "DRAFT",
       },
     });

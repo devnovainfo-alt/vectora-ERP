@@ -1485,11 +1485,21 @@ export async function bulkImportProspects(
         createdById: user.id,
       }));
 
-      const createdProspects = await (prisma.prospect as any).createManyAndReturn({
-        data: prospectsData,
-        skipDuplicates: true,
-        select: { id: true, phone: true, companyName: true },
-      });
+      // Insertion par lots compatibles MongoDB tout en conservant l'ordre exact pour les appels et relances
+      const createdProspects: { id: string; phone: string; companyName: string }[] = [];
+      const BATCH_SIZE = 25;
+      for (let i = 0; i < prospectsData.length; i += BATCH_SIZE) {
+        const chunk = prospectsData.slice(i, i + BATCH_SIZE);
+        const insertedChunk = await Promise.all(
+          chunk.map((data) =>
+            prisma.prospect.create({
+              data,
+              select: { id: true, phone: true, companyName: true },
+            })
+          )
+        );
+        createdProspects.push(...insertedChunk);
+      }
 
       imported = createdProspects.length;
 

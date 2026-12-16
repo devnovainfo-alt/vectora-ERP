@@ -154,8 +154,8 @@ export async function createInvoiceAction(data: {
     return {
       description: item.description.trim() || "Prestation",
       quantity: qty,
-      unitPrice: new Prisma.Decimal(price),
-      total: new Prisma.Decimal(lineTotal),
+      unitPrice: price,
+      total: lineTotal,
     };
   });
 
@@ -179,12 +179,12 @@ export async function createInvoiceAction(data: {
       clientId: data.clientId,
       projectId: data.projectId || null,
       dueDate: new Date(data.dueDate),
-      subtotal: new Prisma.Decimal(subtotal),
-      taxRate: new Prisma.Decimal(taxRateVal),
-      taxAmount: new Prisma.Decimal(taxAmount),
-      total: new Prisma.Decimal(total),
-      amountPaid: new Prisma.Decimal(0),
-      balanceDue: new Prisma.Decimal(total),
+      subtotal,
+      taxRate: taxRateVal,
+      taxAmount,
+      total,
+      amountPaid: 0,
+      balanceDue: total,
       status: InvoiceStatus.SENT,
       notes: data.notes || null,
       items: {

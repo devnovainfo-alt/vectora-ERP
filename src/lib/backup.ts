@@ -52,7 +52,7 @@ export async function createFullDatabaseBackup(): Promise<BackupResult> {
       "salaryPayment", "employeeGoal", "performanceReview", "supplier",
       "purchaseOrder", "expense", "toolSubscription", "asset",
       "inventoryItem", "stockMovement", "projectCost", "productionTaskTemplate",
-      "auditLog", "notification"
+      "auditLog", "notification", "chatMessage"
     ];
 
     const data: Record<string, any[]> = {};
@@ -79,7 +79,7 @@ export async function createFullDatabaseBackup(): Promise<BackupResult> {
       timestamp: timestamp.toISOString(),
       createdAtFormatted: timestamp.toLocaleString("fr-FR", { timeZone: "Africa/Algiers" }),
       environment: process.env.NODE_ENV || "production",
-      databaseProvider: "postgresql-neon",
+      databaseProvider: "mongodb-atlas",
       totalTables: Object.keys(data).length,
       totalRecords,
       tableCounts,
@@ -140,7 +140,7 @@ export async function createFullDatabaseBackup(): Promise<BackupResult> {
         timestamp: timestamp.toISOString(),
         createdAtFormatted: timestamp.toISOString(),
         environment: process.env.NODE_ENV || "production",
-        databaseProvider: "postgresql-neon",
+        databaseProvider: "mongodb-atlas",
         totalTables: 0,
         totalRecords: 0,
         tableCounts: {},
@@ -196,8 +196,8 @@ export function listLocalBackups(): BackupMetadata[] {
           timestamp: stats.mtime.toISOString(),
           createdAtFormatted: stats.mtime.toLocaleString("fr-FR", { timeZone: "Africa/Algiers" }),
           environment: process.env.NODE_ENV || "production",
-          databaseProvider: "postgresql-neon",
-          totalTables: 33,
+          databaseProvider: "mongodb-atlas",
+          totalTables: 34,
           totalRecords: 0,
           tableCounts: {},
           fileSizeBytes: stats.size,

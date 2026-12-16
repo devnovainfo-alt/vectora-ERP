@@ -381,7 +381,7 @@ export async function createCommissionRuleAction(data: {
     data: {
       name: data.name.trim(),
       ruleType: data.ruleType,
-      ratePercentage: new Prisma.Decimal(Number(data.ratePercentage)),
+      ratePercentage: Number(data.ratePercentage),
       description: data.description?.trim() || null,
       isActive: true,
     },
@@ -410,7 +410,7 @@ export async function updateCommissionRuleAction(
   if (data.description !== undefined) updateData.description = data.description;
   if (data.isActive !== undefined) updateData.isActive = data.isActive;
   if (data.ratePercentage !== undefined)
-    updateData.ratePercentage = new Prisma.Decimal(data.ratePercentage);
+    updateData.ratePercentage = Number(data.ratePercentage);
 
   await prisma.commissionRule.update({
     where: { id },

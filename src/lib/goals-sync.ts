@@ -225,7 +225,7 @@ export async function syncAllGoalsForMonth(month: number, year: number) {
     if (Number(goal.achievedValue) !== computedAchieved) {
       await prisma.employeeGoal.update({
         where: { id: goal.id },
-        data: { achievedValue: new Prisma.Decimal(computedAchieved) },
+        data: { achievedValue: computedAchieved },
       });
     }
 
@@ -384,7 +384,6 @@ export async function getUserMonthlyGoals(
           month,
           year,
         })),
-        skipDuplicates: true,
       });
 
       // Re-fetch after creation
@@ -418,7 +417,7 @@ export async function getUserMonthlyGoals(
     if (Number(goal.achievedValue) !== computedAchieved) {
       await prisma.employeeGoal.update({
         where: { id: goal.id },
-        data: { achievedValue: new Prisma.Decimal(computedAchieved) },
+        data: { achievedValue: computedAchieved },
       });
     }
 

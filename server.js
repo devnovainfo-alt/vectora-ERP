@@ -72,10 +72,6 @@ if (fs.existsSync(envPath)) {
         if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
           val = val.slice(1, -1);
         }
-        // Force replace localhost with 127.0.0.1 for PostgreSQL to prevent Linux IPv6 timeouts
-        if (key === "DATABASE_URL") {
-          val = val.replace("@localhost:", "@127.0.0.1:");
-        }
         process.env[key] = val;
       }
     }
@@ -202,37 +198,16 @@ async function runDbInit() {
     prisma = getPrisma(true);
   }
 
-  // 2. Strategy A: npx prisma db push --accept-data-loss
+  // 2. Strategy A: npx prisma db push (sync MongoDB indexes/schema)
   try {
     logs.push("1. Exécution de 'npx prisma db push'...");
-    const pushOut = execSync("npx prisma db push --accept-data-loss", { cwd: __dirname, env, encoding: "utf-8", timeout: 60000 });
+    const pushOut = execSync("npx prisma db push", { cwd: __dirname, env, encoding: "utf-8", timeout: 60000 });
     logs.push("✅ prisma db push a réussi :\n" + pushOut);
   } catch (pushErr) {
     logs.push("ℹ️ prisma db push notice: " + (pushErr.stdout || "") + " " + (pushErr.stderr || "") + " " + pushErr.message);
   }
 
-  // 3. Strategy B: Execute SQL statement by statement if table User still missing
-  const sqlPath = path.join(__dirname, "boostera_init.sql");
-  if (fs.existsSync(sqlPath) && prisma) {
-    logs.push("2. Exécution des instructions boostera_init.sql...");
-    const sqlContent = fs.readFileSync(sqlPath, "utf-8");
-    const cleanSql = sqlContent.replace(/--.*$/gm, "");
-    const stmts = cleanSql.split(";").map(s => s.trim()).filter(s => s.length > 5);
-    let ok = 0;
-    for (const stmt of stmts) {
-      try {
-        await prisma.$executeRawUnsafe(stmt);
-        ok++;
-      } catch (stmtErr) {
-        if (!stmtErr.message.includes("already exists") && !stmtErr.message.includes("déjà")) {
-          logs.push("Notice SQL: " + stmtErr.message.split("\n")[0]);
-        }
-      }
-    }
-    logs.push(`✅ Exécuté ${ok}/${stmts.length} commandes SQL.`);
-  }
-
-  // 4. Strategy C: Seed accounts
+  // 3. Strategy B: Seed accounts
   try {
     const seedPath = path.join(__dirname, "seed.js");
     if (fs.existsSync(seedPath)) {
@@ -276,8 +251,8 @@ async function bootstrap() {
   try {
     const prisma = getPrisma();
     if (prisma) {
-      prisma.$queryRawUnsafe('SELECT 1 FROM "User" LIMIT 1')
-        .then(() => logDebug("User table exists and is accessible."))
+      prisma.user.count()
+        .then((c) => logDebug("MongoDB connected. User count: " + c))
         .catch(err => logDebug("DB check notice: " + err.message));
     }
   } catch (dbBootErr) {
@@ -334,7 +309,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     try {
-      await testStep("1. Session DB & Current Schema", () => prisma.$queryRawUnsafe("SELECT current_user, current_database(), current_schema()"));
+      await testStep("1. Connexion MongoDB ($connect)", () => prisma.$connect().then(() => "OK"));
       await testStep("2. User count", () => prisma.user.count());
       await testStep("3. User findFirst ADMIN", () => prisma.user.findFirst({ where: { role: "ADMIN" } }));
       await testStep("4. User columns (getCurrentUser)", async () => {
@@ -532,27 +507,8 @@ const server = http.createServer(async (req, res) => {
 
     if (prisma) {
       try {
-        const userInfo = await prisma.$queryRawUnsafe(`
-          SELECT current_user, session_user, current_database(), current_schema()
-        `);
-        dbDiag += "DB Session: " + JSON.stringify(userInfo) + "\n";
-
-        const tablesInfo = await prisma.$queryRawUnsafe(`
-          SELECT schemaname, tablename, tableowner 
-          FROM pg_tables 
-          WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
-        `);
-        dbDiag += "Tables trouvées: " + JSON.stringify(tablesInfo) + "\n";
-
-        // Try granting permissions if possible
-        try {
-          await prisma.$executeRawUnsafe(`GRANT ALL ON SCHEMA public TO CURRENT_USER;`);
-          await prisma.$executeRawUnsafe(`GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO CURRENT_USER;`);
-          await prisma.$executeRawUnsafe(`GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO CURRENT_USER;`);
-          dbDiag += "Auto-grant permissions exécuté avec succès.\n";
-        } catch (grantErr) {
-          dbDiag += "Auto-grant notice: " + grantErr.message + "\n";
-        }
+        await prisma.$connect();
+        dbDiag += "Connexion MongoDB établie avec succès.\n";
       } catch (diagErr) {
         dbDiag += "Diag error: " + diagErr.message + "\n";
       }
@@ -588,7 +544,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    const maskedUrl = (process.env.DATABASE_URL || "NON DÉFINIE").replace(/:([^:@]+)@/, ":****@");
+    const maskedUrl = (process.env.MONGODB_URI || process.env.DATABASE_URL || "NON DÉFINIE").replace(/:([^:@]+)@/, ":****@");
 
     res.end(`
       <!DOCTYPE html>
@@ -614,12 +570,12 @@ const server = http.createServer(async (req, res) => {
       <body>
         <div class="card">
           <h1>🚀 BOOSTERA ERP — État de la Base de Données</h1>
-          <p><strong>URL PostgreSQL :</strong> <code>${maskedUrl}</code></p>
+          <p><strong>URL MongoDB :</strong> <code>${maskedUrl}</code></p>
           <p><strong>Statut :</strong> <span class="badge ${dbError ? 'badge-error' : 'badge-success'}">${dbStatus}</span></p>
           
           ${dbError ? `<p><strong>Détail de l'erreur :</strong></p><pre>${dbError}</pre>` : ''}
           ${initLogs ? `<p><strong>Journal d'initialisation de la base :</strong></p><pre style="color: #38bdf8;">${initLogs}</pre>` : ''}
-          ${dbDiag ? `<p><strong>Diagnostic PostgreSQL :</strong></p><pre style="color: #34d399;">${dbDiag}</pre>` : ''}
+          ${dbDiag ? `<p><strong>Diagnostic MongoDB :</strong></p><pre style="color: #34d399;">${dbDiag}</pre>` : ''}
           ${prismaInstallLog ? `<p><strong>Journal d'installation / réparation Prisma :</strong></p><pre style="color: #38bdf8;">${prismaInstallLog}</pre>` : ''}
           
           <p><strong>Nombre d'utilisateurs actifs :</strong> ${userCount}</p>

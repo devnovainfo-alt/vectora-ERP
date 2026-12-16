@@ -10,9 +10,9 @@ export async function GET() {
   const logs: string[] = [];
 
   try {
-    // 1. Push schema tables to PostgreSQL
+    // 1. Push schema collections & indexes to MongoDB
     logs.push("Lancement de prisma db push...");
-    const { stdout, stderr } = await execAsync("npx prisma db push --accept-data-loss", {
+    const { stdout, stderr } = await execAsync("npx prisma db push", {
       cwd: process.cwd(),
       timeout: 60000,
     });

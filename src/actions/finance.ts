@@ -175,7 +175,7 @@ export async function recordPaymentAction(data: {
     data: {
       clientId: data.clientId,
       invoiceId: data.invoiceId || null,
-      amount: new Prisma.Decimal(amt),
+      amount: amt,
       paymentMethod: data.paymentMethod,
       paymentType: data.paymentType || PaymentType.MONTHLY_SUBSCRIPTION,
       reference: data.reference?.trim() || null,
@@ -200,8 +200,8 @@ export async function recordPaymentAction(data: {
       await prisma.invoice.update({
         where: { id: data.invoiceId },
         data: {
-          amountPaid: new Prisma.Decimal(newPaid),
-          balanceDue: new Prisma.Decimal(newBalance),
+          amountPaid: newPaid,
+          balanceDue: newBalance,
           status: newStatus,
         },
       });
@@ -244,7 +244,7 @@ export async function createPaymentScheduleAction(data: {
       clientId: data.clientId,
       invoiceId: data.invoiceId || null,
       dueDate: new Date(data.dueDate),
-      amount: new Prisma.Decimal(data.amount),
+      amount: Number(data.amount),
       status: "PENDING",
     },
   });
@@ -273,12 +273,12 @@ export async function createSponsorCampaignAction(data: {
     data: {
       clientId: data.clientId,
       platform: data.platform,
-      budget: new Prisma.Decimal(budget),
+      budget,
       durationDays: Number(data.durationDays) || 30,
       startDate: new Date(data.startDate),
       endDate: new Date(data.endDate),
-      amountPaid: new Prisma.Decimal(paid),
-      remaining: new Prisma.Decimal(remaining),
+      amountPaid: paid,
+      remaining,
       status: "ACTIVE",
     },
   });
@@ -302,8 +302,8 @@ export async function updateSponsorCampaignAction(
   if (data.amountPaid !== undefined) {
     const paid = Number(data.amountPaid);
     const budget = Number(campaign.budget);
-    updateData.amountPaid = new Prisma.Decimal(paid);
-    updateData.remaining = new Prisma.Decimal(Math.max(0, budget - paid));
+    updateData.amountPaid = paid;
+    updateData.remaining = Math.max(0, budget - paid);
   }
 
   await prisma.sponsorCampaign.update({

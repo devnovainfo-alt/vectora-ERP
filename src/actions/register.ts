@@ -197,7 +197,7 @@ export async function verifyEmailTokenAction(token: string) {
     return { error: "Jeton de vérification manquant." };
   }
 
-  const user = await prisma.user.findUnique({
+  const user = await prisma.user.findFirst({
     where: { emailVerificationToken: token },
     include: { employee: true },
   });
@@ -287,7 +287,7 @@ export async function verifyEmailChangeTokenAction(token: string) {
     return { error: "Jeton de confirmation manquant." };
   }
 
-  let user = await prisma.user.findUnique({
+  let user = await prisma.user.findFirst({
     where: { emailChangeToken: token },
   });
 
@@ -443,7 +443,7 @@ export async function resetPasswordAction(token: string, newPassword: string) {
     return { error: "Le mot de passe doit comporter au moins 6 caractères." };
   }
 
-  const user = await prisma.user.findUnique({
+  const user = await prisma.user.findFirst({
     where: { resetPasswordToken: token },
   });
 

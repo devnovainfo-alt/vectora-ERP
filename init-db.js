@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { execSync } = require("child_process");
 
 // 1. Load .env
 const envPath = path.join(__dirname, ".env");
@@ -35,26 +36,22 @@ const { PrismaClient } = require("@prisma/client");
 const prisma = new PrismaClient();
 
 async function run() {
-  console.log("=== Initialisation Base de Données BOOSTERA ERP ===");
-  console.log("DATABASE_URL:", process.env.DATABASE_URL ? "Défini" : "NON DÉFINI !");
-
-  const sqlPath = path.join(__dirname, "boostera_init.sql");
-  if (!fs.existsSync(sqlPath)) {
-    console.error("Fichier boostera_init.sql introuvable !");
-    process.exit(1);
-  }
-
-  const fullSql = fs.readFileSync(sqlPath, "utf-8");
-  console.log("Chargement de boostera_init.sql (" + fullSql.length + " octets)...");
+  console.log("=== Initialisation Base de Données MongoDB BOOSTERA ERP ===");
+  console.log("MONGODB_URI:", process.env.MONGODB_URI ? "Défini" : "NON DÉFINI !");
 
   try {
-    // Exécution du script SQL complet
-    await prisma.$executeRawUnsafe(fullSql);
-    console.log("✅ Toutes les tables, enums et index ont été créés avec succès !");
-    console.log("✅ Compte administrateur créé : admin@boostera.dz (Mot de passe: Boostera2026!)");
-    console.log("=== Configuration terminée avec succès ===");
+    console.log("Synchronisation des index Prisma avec MongoDB (prisma db push)...");
+    execSync("npx prisma db push", { cwd: __dirname, stdio: "inherit" });
+
+    await prisma.$connect();
+    console.log("✅ Connexion MongoDB établie !");
+
+    console.log("Création du compte administrateur par défaut...");
+    execSync("node seed.js", { cwd: __dirname, stdio: "inherit" });
+
+    console.log("=== Configuration MongoDB terminée avec succès ===");
   } catch (err) {
-    console.error("Erreur lors de l'exécution SQL:", err.message);
+    console.error("Erreur lors de l'initialisation MongoDB:", err.message);
     throw err;
   } finally {
     await prisma.$disconnect();

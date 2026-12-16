@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const dbUrl = process.env.DATABASE_URL || "NON_DEFINIE";
+  const dbUrl = process.env.MONGODB_URI || process.env.DATABASE_URL || "NON_DEFINIE";
   const maskedUrl = dbUrl.replace(/:([^:@]+)@/, ":****@");
 
   try {

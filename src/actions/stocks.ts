@@ -78,7 +78,7 @@ export async function createAssetAction(data: {
       name: data.name.trim(),
       serialNumber: data.serialNumber?.trim() || null,
       category: data.category.trim() || "Matériel Vidéo",
-      price: new Prisma.Decimal(Number(data.price) || 0),
+      price: Number(data.price) || 0,
       assignedToId: data.assignedToId || null,
       status: data.status || (data.assignedToId ? AssetStatus.IN_USE : AssetStatus.AVAILABLE),
     },
@@ -124,7 +124,7 @@ export async function createInventoryItemAction(data: {
       sku: data.sku?.trim() || null,
       quantityInStock: Number(data.quantityInStock) || 0,
       minThreshold: Number(data.minThreshold) || 10,
-      unitPrice: new Prisma.Decimal(Number(data.unitPrice) || 0),
+      unitPrice: Number(data.unitPrice) || 0,
     },
   });
 
