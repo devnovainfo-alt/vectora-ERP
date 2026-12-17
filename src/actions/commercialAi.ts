@@ -261,6 +261,9 @@ export async function getCommercialAiContextAction(overrideUserId?: string): Pro
       prospect: {
         select: { companyName: true, phone: true },
       },
+      client: {
+        select: { companyName: true, phone: true },
+      },
     },
   });
 
@@ -330,9 +333,9 @@ export async function getCommercialAiContextAction(overrideUserId?: string): Pro
     })),
     pendingFollowUps: rawFollowUps.map((f) => ({
       id: f.id,
-      prospectId: f.prospectId,
-      prospectName: f.prospect.companyName,
-      phone: f.prospect.phone,
+      prospectId: f.prospectId || "",
+      prospectName: f.prospect?.companyName || f.client?.companyName || "Contact",
+      phone: f.prospect?.phone || f.client?.phone || "",
       scheduledAt: f.scheduledAt.toISOString(),
       stepNumber: f.stepNumber,
       notes: f.notes,

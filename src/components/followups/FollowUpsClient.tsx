@@ -1,9 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { FOLLOWUP_STATUSES } from "@/lib/constants";
+import { FOLLOWUP_STATUSES, APPOINTMENT_TYPES } from "@/lib/constants";
 import { FollowUpStatus, CallResult } from "@prisma/client";
 import { formatDate, toLocalDateString, buildWhatsAppUrl } from "@/lib/utils";
+import {
+  classifyFollowUpCategory,
+  isRdvFollowUp,
+  getRdvFollowUpDelayBadge,
+} from "@/lib/followups-rdv";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { trackCommunicationClick } from "@/lib/tracking";
 import {
@@ -45,37 +50,143 @@ import {
   ChevronDown,
   Check,
   Loader2,
+  CalendarCheck2,
+  CalendarX2,
+  CalendarDays,
 } from "lucide-react";
+
+interface FollowUpProspect {
+  id: string;
+  companyName: string;
+  contactName: string | null;
+  phone: string;
+  sector: string;
+  wilaya: string;
+  address?: string | null;
+  notes?: string | null;
+  response?: string | null;
+  rawState?: string | null;
+  callStatus?: string | null;
+  status?: string;
+}
+
+interface FollowUpClient {
+  id: string;
+  companyName: string;
+  contactName: string | null;
+  phone: string;
+  sector: string;
+  wilaya?: string | null;
+  address?: string | null;
+  notes?: string | null;
+  status?: string;
+}
+
+interface FollowUpAppointment {
+  id: string;
+  title: string;
+  type: keyof typeof APPOINTMENT_TYPES | string;
+  status: string;
+  startTime: Date;
+  location?: string | null;
+  notes?: string | null;
+}
 
 interface FollowUpItem {
   id: string;
+  prospectId?: string | null;
+  clientId?: string | null;
+  appointmentId?: string | null;
   stepNumber: number;
+  sourceType?: string | null;
+  delayLabel?: string | null;
   scheduledAt: Date;
   status: FollowUpStatus;
   notes: string | null;
   completedAt: Date | null;
-  prospect: {
-    id: string;
-    companyName: string;
-    contactName: string | null;
-    phone: string;
-    sector: string;
-    wilaya: string;
-    address?: string | null;
-    notes?: string | null;
-    response?: string | null;
-    rawState?: string | null;
-    callStatus?: string | null;
-  };
+  prospect: FollowUpProspect | null;
+  client?: FollowUpClient | null;
+  appointment?: FollowUpAppointment | null;
   user: { id: string; name: string };
+}
+
+interface NormalizedContact {
+  kind: "PROSPECT" | "CLIENT";
+  id: string;
+  companyName: string;
+  contactName: string | null;
+  phone: string;
+  sector: string;
+  wilaya: string;
+  address: string | null;
+  notes: string | null;
+  response: string | null;
+  rawState: string | null;
+  callStatus: string | null;
+  isProspect: boolean;
+}
+
+function getContactInfo(item: FollowUpItem): NormalizedContact {
+  if (item.prospect) {
+    return {
+      kind: "PROSPECT",
+      id: item.prospect.id,
+      companyName: item.prospect.companyName,
+      contactName: item.prospect.contactName,
+      phone: item.prospect.phone,
+      sector: item.prospect.sector,
+      wilaya: item.prospect.wilaya,
+      address: item.prospect.address || null,
+      notes: item.prospect.notes || null,
+      response: item.prospect.response || null,
+      rawState: item.prospect.rawState || null,
+      callStatus: item.prospect.callStatus || null,
+      isProspect: true,
+    };
+  }
+  if (item.client) {
+    return {
+      kind: "CLIENT",
+      id: item.client.id,
+      companyName: item.client.companyName,
+      contactName: item.client.contactName,
+      phone: item.client.phone,
+      sector: item.client.sector,
+      wilaya: item.client.wilaya || "",
+      address: item.client.address || null,
+      notes: item.client.notes || null,
+      response: null,
+      rawState: "CLIENT",
+      callStatus: "EFFECTUE",
+      isProspect: false,
+    };
+  }
+  return {
+    kind: "PROSPECT",
+    id: item.prospectId || item.id,
+    companyName: "Contact inconnu",
+    contactName: null,
+    phone: "",
+    sector: "",
+    wilaya: "",
+    address: null,
+    notes: null,
+    response: null,
+    rawState: null,
+    callStatus: null,
+    isProspect: false,
+  };
 }
 
 interface Props {
   initialFollowUps: FollowUpItem[];
+  initialTab?: "prospection" | "rdv";
 }
 
-export function FollowUpsClient({ initialFollowUps }: Props) {
+export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }: Props) {
   const [followUps, setFollowUps] = useState<FollowUpItem[]>(initialFollowUps);
+  const [activeSection, setActiveSection] = useState<"prospection" | "rdv">(initialTab);
+  const [rdvCategoryFilter, setRdvCategoryFilter] = useState<"ALL" | "RDV_COMPLETED" | "RDV_CANCELLED">("ALL");
   const [viewMode, setViewMode] = useState<"cards" | "list">("list");
 
   useEffect(() => {
@@ -123,36 +234,74 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
   const [isSavingRemarks, setIsSavingRemarks] = useState(false);
   const [remarksError, setRemarksError] = useState<string | null>(null);
 
-  // Options uniques pour les filtres
+  // Partition Prospection vs Rendez-vous (Partie Spéciale)
+  const prospectionFollowUps = useMemo(
+    () => followUps.filter((f) => !isRdvFollowUp(f)),
+    [followUps]
+  );
+
+  const rdvFollowUps = useMemo(
+    () => followUps.filter((f) => isRdvFollowUp(f)),
+    [followUps]
+  );
+
+  const rdvCompletedCount = useMemo(
+    () => rdvFollowUps.filter((f) => classifyFollowUpCategory(f) === "RDV_COMPLETED").length,
+    [rdvFollowUps]
+  );
+
+  const rdvCancelledCount = useMemo(
+    () => rdvFollowUps.filter((f) => classifyFollowUpCategory(f) === "RDV_CANCELLED").length,
+    [rdvFollowUps]
+  );
+
+  const rdvPendingCount = useMemo(
+    () => rdvFollowUps.filter((f) => f.status === "SCHEDULED").length,
+    [rdvFollowUps]
+  );
+
+  const prospectionPendingCount = useMemo(
+    () => prospectionFollowUps.filter((f) => f.status === "SCHEDULED").length,
+    [prospectionFollowUps]
+  );
+
+  const sectionFollowUps = useMemo(
+    () => (activeSection === "rdv" ? rdvFollowUps : prospectionFollowUps),
+    [activeSection, rdvFollowUps, prospectionFollowUps]
+  );
+
+  // Options uniques pour les filtres (calculées sur la section active)
   const availableCommercials = useMemo(() => {
     const map = new Map<string, string>();
-    followUps.forEach((f) => {
+    sectionFollowUps.forEach((f) => {
       if (f.user?.id) {
         map.set(f.user.id, f.user.name);
       }
     });
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [followUps]);
+  }, [sectionFollowUps]);
 
   const availableTypes = useMemo(() => {
     const set = new Set<string>();
-    followUps.forEach((f) => {
-      if (f.prospect.sector && f.prospect.sector.trim()) {
-        set.add(f.prospect.sector.trim());
+    sectionFollowUps.forEach((f) => {
+      const contact = getContactInfo(f);
+      if (contact.sector && contact.sector.trim()) {
+        set.add(contact.sector.trim());
       }
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
-  }, [followUps]);
+  }, [sectionFollowUps]);
 
   const availableWilayas = useMemo(() => {
     const set = new Set<string>();
-    followUps.forEach((f) => {
-      if (f.prospect.wilaya && f.prospect.wilaya.trim()) {
-        set.add(f.prospect.wilaya.trim());
+    sectionFollowUps.forEach((f) => {
+      const contact = getContactInfo(f);
+      if (contact.wilaya && contact.wilaya.trim()) {
+        set.add(contact.wilaya.trim());
       }
     });
     return Array.from(set).sort();
-  }, [followUps]);
+  }, [sectionFollowUps]);
 
   const activeExtraFiltersCount = useMemo(() => {
     let count = 0;
@@ -168,6 +317,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
 
   const resetAllFilters = () => {
     setSelectedFilter("ALL");
+    setRdvCategoryFilter("ALL");
     setSearch("");
     setFilterCommercial("ALL");
     setFilterType("ALL");
@@ -201,9 +351,10 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
 
   // Open Remarks Modal
   const openRemarksModal = (item: FollowUpItem) => {
+    const contact = getContactInfo(item);
     setTargetRemarksItem(item);
-    setEditProspectNotes(item.prospect.notes || "");
-    setEditProspectResponse(item.prospect.response || "");
+    setEditProspectNotes(contact.notes || "");
+    setEditProspectResponse(contact.response || "");
     setEditFollowUpNotes(item.notes && !item.notes.startsWith("Relance Étape") ? item.notes : "");
     setRemarksError(null);
     setRemarksModalOpen(true);
@@ -214,6 +365,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     e.preventDefault();
     if (!targetRemarksItem) return;
 
+    const contact = getContactInfo(targetRemarksItem);
     setIsSavingRemarks(true);
     setRemarksError(null);
 
@@ -223,34 +375,37 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
 
     // Optimistic UI Update
     setFollowUps((prev) =>
-      prev.map((f) =>
-        f.id === targetRemarksItem.id
-          ? {
-              ...f,
-              notes: newFollowUpNotes || f.notes,
-              prospect: {
-                ...f.prospect,
-                notes: newProspectNotes,
-                response: newProspectResponse,
-              },
-            }
-          : f.prospect.id === targetRemarksItem.prospect.id
-          ? {
-              ...f,
-              prospect: {
-                ...f.prospect,
-                notes: newProspectNotes,
-                response: newProspectResponse,
-              },
-            }
-          : f
-      )
+      prev.map((f) => {
+        const fContact = getContactInfo(f);
+        const sameTarget = fContact.kind === contact.kind && fContact.id === contact.id;
+        if (f.id === targetRemarksItem.id) {
+          return {
+            ...f,
+            notes: newFollowUpNotes || f.notes,
+            prospect: f.prospect
+              ? { ...f.prospect, notes: newProspectNotes, response: newProspectResponse }
+              : null,
+            client: f.client ? { ...f.client, notes: newProspectNotes } : null,
+          };
+        }
+        if (sameTarget) {
+          return {
+            ...f,
+            prospect: f.prospect
+              ? { ...f.prospect, notes: newProspectNotes, response: newProspectResponse }
+              : null,
+            client: f.client ? { ...f.client, notes: newProspectNotes } : null,
+          };
+        }
+        return f;
+      })
     );
 
     try {
       const res = await updateFollowUpRemarksAndNotesAction({
         followUpId: targetRemarksItem.id,
-        prospectId: targetRemarksItem.prospect.id,
+        prospectId: targetRemarksItem.prospect?.id || null,
+        clientId: targetRemarksItem.client?.id || null,
         notes: newProspectNotes,
         response: newProspectResponse,
         followUpNotes: newFollowUpNotes,
@@ -259,7 +414,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
       if (res.success) {
         setFeedbackMessage({
           type: "success",
-          text: `✓ Remarques et réponses pour "${targetRemarksItem.prospect.companyName}" enregistrées avec succès.`,
+          text: `✓ Remarques et réponses pour "${contact.companyName}" enregistrées avec succès.`,
         });
         setRemarksModalOpen(false);
         setTargetRemarksItem(null);
@@ -271,8 +426,15 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     }
   };
 
-  // Filtered follow-ups
-  const filtered = followUps.filter((f) => {
+  // Filtered follow-ups (scoped to active section)
+  const filtered = sectionFollowUps.filter((f) => {
+    const contact = getContactInfo(f);
+
+    // 0. RDV sub-category filter when in RDV section
+    if (activeSection === "rdv" && rdvCategoryFilter !== "ALL") {
+      if (classifyFollowUpCategory(f) !== rdvCategoryFilter) return false;
+    }
+
     // 1. Status Filter
     if (selectedFilter === "TODAY") {
       const scheduledDateStr = toLocalDateString(f.scheduledAt);
@@ -294,8 +456,8 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     // 2b. Type (Secteur d'activité) Filter
     if (filterType !== "ALL") {
       if (filterType === "VIDE") {
-        if (f.prospect.sector && f.prospect.sector.trim()) return false;
-      } else if (f.prospect.sector !== filterType) {
+        if (contact.sector && contact.sector.trim()) return false;
+      } else if (contact.sector !== filterType) {
         return false;
       }
     }
@@ -303,8 +465,8 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     // 3. Statut d'appel (APPEL)
     if (filterCallStatus !== "ALL") {
       if (filterCallStatus === "VIDE") {
-        if (f.prospect.callStatus && f.prospect.callStatus.trim()) return false;
-      } else if (f.prospect.callStatus !== filterCallStatus) {
+        if (contact.callStatus && contact.callStatus.trim()) return false;
+      } else if (contact.callStatus !== filterCallStatus) {
         return false;
       }
     }
@@ -312,8 +474,8 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     // 4. Résultat d'appel (RÉSULTAT D'APPEL / RAW STATE)
     if (filterRawState !== "ALL") {
       if (filterRawState === "VIDE") {
-        if (f.prospect.rawState && f.prospect.rawState.trim()) return false;
-      } else if (f.prospect.rawState !== filterRawState) {
+        if (contact.rawState && contact.rawState.trim()) return false;
+      } else if (contact.rawState !== filterRawState) {
         return false;
       }
     }
@@ -328,22 +490,22 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     }
 
     // 6. Wilaya
-    if (filterWilaya !== "ALL" && f.prospect.wilaya !== filterWilaya) {
+    if (filterWilaya !== "ALL" && contact.wilaya !== filterWilaya) {
       return false;
     }
 
     // 7. Présence de remarques / réponses
     if (filterHasRemarks === "WITH") {
       const hasAny = Boolean(
-        (f.prospect.notes && f.prospect.notes.trim()) ||
-        (f.prospect.response && f.prospect.response.trim()) ||
+        (contact.notes && contact.notes.trim()) ||
+        (contact.response && contact.response.trim()) ||
         (f.notes && f.notes.trim() && !f.notes.startsWith("Relance Étape"))
       );
       if (!hasAny) return false;
     } else if (filterHasRemarks === "WITHOUT") {
       const hasAny = Boolean(
-        (f.prospect.notes && f.prospect.notes.trim()) ||
-        (f.prospect.response && f.prospect.response.trim()) ||
+        (contact.notes && contact.notes.trim()) ||
+        (contact.response && contact.response.trim()) ||
         (f.notes && f.notes.trim() && !f.notes.startsWith("Relance Étape"))
       );
       if (hasAny) return false;
@@ -353,15 +515,16 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     if (!search.trim()) return true;
     const q = search.toLowerCase().trim();
     return (
-      f.prospect.companyName.toLowerCase().includes(q) ||
-      (f.prospect.contactName && f.prospect.contactName.toLowerCase().includes(q)) ||
-      f.prospect.phone.includes(q) ||
-      f.prospect.sector.toLowerCase().includes(q) ||
-      f.prospect.wilaya.toLowerCase().includes(q) ||
+      contact.companyName.toLowerCase().includes(q) ||
+      (contact.contactName && contact.contactName.toLowerCase().includes(q)) ||
+      contact.phone.includes(q) ||
+      contact.sector.toLowerCase().includes(q) ||
+      contact.wilaya.toLowerCase().includes(q) ||
       f.user.name.toLowerCase().includes(q) ||
       (f.notes && f.notes.toLowerCase().includes(q)) ||
-      getRemarksSearchText(f.prospect.notes).includes(q) ||
-      (f.prospect.response && f.prospect.response.toLowerCase().includes(q))
+      (f.appointment?.title && f.appointment.title.toLowerCase().includes(q)) ||
+      getRemarksSearchText(contact.notes).includes(q) ||
+      (contact.response && contact.response.toLowerCase().includes(q))
     );
   });
 
@@ -369,10 +532,12 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | "all">(50);
 
-  // Revenir à la première page quand les filtres changent
+  // Revenir à la première page quand les filtres ou la section changent
   useEffect(() => {
     setCurrentPage(1);
   }, [
+    activeSection,
+    rdvCategoryFilter,
     search,
     selectedFilter,
     filterCommercial,
@@ -391,15 +556,15 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     return filtered.slice(start, start + pageSize);
   }, [filtered, currentPage, pageSize]);
 
-  // KPI calculations
-  const totalCount = followUps.length;
-  const todayCount = followUps.filter(
+  // KPI calculations (calculés sur la section active : Prospection ou Rendez-vous)
+  const totalCount = sectionFollowUps.length;
+  const todayCount = sectionFollowUps.filter(
     (f) => toLocalDateString(f.scheduledAt) === todayStr && f.status === "SCHEDULED"
   ).length;
-  const overdueCount = followUps.filter(
+  const overdueCount = sectionFollowUps.filter(
     (f) => new Date(f.scheduledAt) < now && f.status === "SCHEDULED"
   ).length;
-  const completedCount = followUps.filter(
+  const completedCount = sectionFollowUps.filter(
     (f) => f.status === "COMPLETED" || f.status === "CONVERTED" || f.status === "LOST"
   ).length;
 
@@ -450,12 +615,19 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
           if (currentItem) {
             const newFollowUpItem: FollowUpItem = {
               id: res.nextFollowUp.id,
+              prospectId: res.nextFollowUp.prospectId,
+              clientId: res.nextFollowUp.clientId,
+              appointmentId: res.nextFollowUp.appointmentId,
+              sourceType: res.nextFollowUp.sourceType,
+              delayLabel: res.nextFollowUp.delayLabel,
               stepNumber: res.nextFollowUp.stepNumber,
               scheduledAt: new Date(res.nextFollowUp.scheduledAt),
               status: FollowUpStatus.SCHEDULED,
               notes: res.nextFollowUp.notes,
               completedAt: null,
               prospect: currentItem.prospect,
+              client: currentItem.client,
+              appointment: currentItem.appointment,
               user: currentItem.user,
             };
             setFollowUps((prev) => [...prev, newFollowUpItem]);
@@ -499,6 +671,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
 
   // Action 1-clic direct : + APPEL -> Mettre directement dans TERMINÉ
   const handleDirectCompleteCall = async (item: FollowUpItem) => {
+    const contact = getContactInfo(item);
     setLoadingId(item.id);
     setFeedbackMessage(null);
 
@@ -511,11 +684,13 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               status: FollowUpStatus.COMPLETED,
               completedAt: new Date(),
               notes: f.notes ? `${f.notes} [Appel direct]` : "Appel direct effectué — Relance terminée",
-              prospect: {
-                ...f.prospect,
-                callStatus: "EFFECTUE",
-                rawState: "TRANSFERE_APPELS",
-              },
+              prospect: f.prospect
+                ? {
+                    ...f.prospect,
+                    callStatus: "EFFECTUE",
+                    rawState: isRdvFollowUp(f) || f.prospect.status === "CONVERTED" ? f.prospect.rawState : "TRANSFERE_APPELS",
+                  }
+                : null,
             }
           : f
       )
@@ -526,7 +701,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
       if (res.success) {
         setFeedbackMessage({
           type: "success",
-          text: `✓ Appel enregistré ! La relance pour "${item.prospect.companyName}" est maintenant TERMINÉE.`,
+          text: `✓ Appel enregistré ! La relance pour "${contact.companyName}" est maintenant TERMINÉE.`,
         });
       }
     } catch (err: any) {
@@ -543,6 +718,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     e.preventDefault();
     if (!callTargetFollowUp) return;
 
+    const contact = getContactInfo(callTargetFollowUp);
     setIsLoggingCall(true);
     try {
       const res = await logFollowUpCallAction({
@@ -572,12 +748,19 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
         if (res.nextFollowUp) {
           const nextItem: FollowUpItem = {
             id: res.nextFollowUp.id,
+            prospectId: res.nextFollowUp.prospectId,
+            clientId: res.nextFollowUp.clientId,
+            appointmentId: res.nextFollowUp.appointmentId,
+            sourceType: res.nextFollowUp.sourceType,
+            delayLabel: res.nextFollowUp.delayLabel,
             stepNumber: res.nextFollowUp.stepNumber,
             scheduledAt: new Date(res.nextFollowUp.scheduledAt),
             status: FollowUpStatus.SCHEDULED,
             notes: res.nextFollowUp.notes,
             completedAt: null,
             prospect: callTargetFollowUp.prospect,
+            client: callTargetFollowUp.client,
+            appointment: callTargetFollowUp.appointment,
             user: callTargetFollowUp.user,
           };
           setFollowUps((prev) => [...prev, nextItem]);
@@ -586,7 +769,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
         setCallModalOpen(false);
         setFeedbackMessage({
           type: "success",
-          text: `✓ Appel enregistré avec succès ! Le prospect "${callTargetFollowUp.prospect.companyName}" a été ajouté dans la section Appels.`,
+          text: `✓ Appel enregistré avec succès ! "${contact.companyName}" a été ajouté dans la section Appels.`,
         });
       }
     } catch (err: any) {
@@ -599,7 +782,11 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
     }
   };
 
-  const handleQuickAddDays = (days: number, forceBase?: "today" | "initial", executeNow = false) => {
+  const handleQuickAddOffset = (
+    offset: { days?: number; months?: number; label: string; tag: string },
+    forceBase?: "today" | "initial",
+    executeNow = false
+  ) => {
     const baseChoice = forceBase || rescheduleBase;
     let baseDate = new Date();
     if (baseChoice === "initial" && targetFollowUp?.scheduledAt) {
@@ -609,12 +796,19 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
       }
     }
     const target = new Date(baseDate);
-    target.setDate(target.getDate() + days);
+    if (offset.months) {
+      const origDay = target.getDate();
+      target.setDate(1);
+      target.setMonth(target.getMonth() + offset.months);
+      const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+      target.setDate(Math.min(origDay, lastDay));
+    } else if (offset.days) {
+      target.setDate(target.getDate() + offset.days);
+    }
     const dateStr = toLocalDateString(target);
     setRescheduleDate(dateStr);
 
-    const label = days === 1 ? "Demain (+1j)" : `+${days} jours`;
-    const newNote = `Relance reportée de ${days} jour${days > 1 ? "s" : ""} au ${formatDate(target)} (${label})`;
+    const newNote = `Relance reportée (${offset.label}) au ${formatDate(target)} (${offset.tag})`;
     setRescheduleNotes(newNote);
 
     if (executeNow) {
@@ -649,7 +843,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
         );
         setFeedbackMessage({
           type: "success",
-          text: `Relance pour ${targetFollowUp.prospect.companyName} reportée avec succès au ${formatDate(targetDate)}.`,
+          text: `Relance pour ${getContactInfo(targetFollowUp).companyName} reportée avec succès au ${formatDate(targetDate)}.`,
         });
         setRescheduleModalOpen(false);
         setTargetFollowUp(null);
@@ -672,14 +866,18 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
       {/* Top Banner with KPIs */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex flex-wrap items-center gap-2">
             Moteur des Relances Commerciales
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-semibold">
-              Logique Automatisée (J+3, J+7)
+              {activeSection === "rdv"
+                ? "Post-RDV : +1 sem / +1 mois / +3 mois & Annulés +1j / +2j / +3j"
+                : "Prospection : J+3, J+7, J+15"}
             </span>
           </h1>
           <p className="text-xs text-neutral-400 mt-1">
-            Traitez vos relances en 1 clic : marquez comme <strong>Pas intéressé</strong>, <strong>Intéressé (+3 jours)</strong> ou <strong>À relancer (+7 jours)</strong>
+            {activeSection === "rdv"
+              ? "Partie spéciale dédiée au suivi des Rendez-vous & Passages effectués (+1 semaine, +1 mois, +3 mois) et des RDV annulés (+1j, +2j, +3j)."
+              : "Traitez vos relances de prospection en 1 clic : reportez ou validez l'appel directement."}
           </p>
         </div>
 
@@ -713,6 +911,181 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
           </div>
         </div>
       </div>
+
+      {/* SECTION SWITCHER : RELANCES PROSPECTION vs PARTIE SPECIALE RELANCES RENDEZ-VOUS */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveSection("prospection");
+            setSelectedFilter("ALL");
+            setFilterStep("ALL");
+          }}
+          className={`flex items-center justify-between gap-3 p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            activeSection === "prospection"
+              ? "bg-blue-950/35 border-blue-500/60 shadow-lg shadow-blue-950/20 ring-1 ring-blue-500/30"
+              : "bg-neutral-900/60 border-neutral-800 hover:border-neutral-700"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
+                activeSection === "prospection"
+                  ? "bg-blue-500/20 text-blue-300 border-blue-500/40"
+                  : "bg-neutral-800/70 text-neutral-400 border-neutral-700"
+              }`}
+            >
+              <PhoneCall className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-neutral-100 flex items-center gap-2">
+                <span>Relances Prospection</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                  {prospectionFollowUps.length}
+                </span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-0.5">
+                Suivi des appels de prospection (+3j, +7j, +15j) • {prospectionPendingCount} programmée(s)
+              </p>
+            </div>
+          </div>
+          {activeSection === "prospection" && (
+            <span className="px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-300 text-[10px] font-bold uppercase tracking-wider border border-blue-500/30 shrink-0">
+              Active
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveSection("rdv");
+            setSelectedFilter("ALL");
+            setFilterStep("ALL");
+          }}
+          className={`flex items-center justify-between gap-3 p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            activeSection === "rdv"
+              ? "bg-purple-950/35 border-purple-500/60 shadow-lg shadow-purple-950/20 ring-1 ring-purple-500/30"
+              : "bg-neutral-900/60 border-neutral-800 hover:border-purple-500/40"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
+                activeSection === "rdv"
+                  ? "bg-purple-500/20 text-purple-300 border-purple-500/40"
+                  : "bg-neutral-800/70 text-purple-400 border-neutral-700"
+              }`}
+            >
+              <CalendarDays className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-neutral-100 flex items-center gap-2">
+                <span>Relances Rendez-vous</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                  {rdvFollowUps.length}
+                </span>
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  Partie spéciale
+                </span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-0.5">
+                Passages effectués (+1 sem, +1 mois, +3 mois) & RDV annulés (+1j, +2j, +3j) • {rdvPendingCount} programmée(s)
+              </p>
+            </div>
+          </div>
+          {activeSection === "rdv" && (
+            <span className="px-2.5 py-1 rounded-lg bg-purple-500/20 text-purple-300 text-[10px] font-bold uppercase tracking-wider border border-purple-500/30 shrink-0">
+              Active
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* PARTIE SPECIALE RDV : SOUS-SECTIONS PASSAGES EFFECTUES vs RDV ANNULES */}
+      {activeSection === "rdv" && (
+        <div className="bg-gradient-to-r from-purple-950/30 via-neutral-900/90 to-neutral-900/90 border border-purple-500/30 rounded-2xl p-4 space-y-3 shadow-lg">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-purple-200 flex items-center gap-2">
+                <CalendarDays className="w-4 h-4 text-purple-400" />
+                <span>Partie Spéciale — Relances Post-Rendez-vous & Passages</span>
+              </h2>
+              <p className="text-[11px] text-neutral-400 mt-0.5">
+                Les relances sont générées automatiquement selon l&apos;issue du rendez-vous ou du passage :
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setRdvCategoryFilter("ALL")}
+              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                rdvCategoryFilter === "ALL"
+                  ? "bg-purple-500/20 border-purple-500/60 text-white shadow-sm"
+                  : "bg-neutral-950/60 border-neutral-800 text-neutral-300 hover:border-neutral-700"
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span>Tous les RDV</span>
+                <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[11px]">
+                  {rdvFollowUps.length}
+                </span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-1">
+                Passages effectués et RDV annulés confondus
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRdvCategoryFilter("RDV_COMPLETED")}
+              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                rdvCategoryFilter === "RDV_COMPLETED"
+                  ? "bg-emerald-500/15 border-emerald-500/60 text-white shadow-sm"
+                  : "bg-neutral-950/60 border-neutral-800 text-neutral-300 hover:border-emerald-500/40"
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-1.5 text-emerald-400">
+                  <CalendarCheck2 className="w-4 h-4" />
+                  <span>Passages Effectués</span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px]">
+                  {rdvCompletedCount}
+                </span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-1">
+                Relance après <strong className="text-emerald-300">1 semaine</strong>, <strong className="text-emerald-300">1 mois</strong> et <strong className="text-emerald-300">3 mois</strong>
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRdvCategoryFilter("RDV_CANCELLED")}
+              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                rdvCategoryFilter === "RDV_CANCELLED"
+                  ? "bg-rose-500/15 border-rose-500/60 text-white shadow-sm"
+                  : "bg-neutral-950/60 border-neutral-800 text-neutral-300 hover:border-rose-500/40"
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-1.5 text-rose-400">
+                  <CalendarX2 className="w-4 h-4" />
+                  <span>RDV Annulés</span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[11px]">
+                  {rdvCancelledCount}
+                </span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-1">
+                Relance après <strong className="text-rose-300">1 jour</strong>, <strong className="text-rose-300">2 jours</strong> et <strong className="text-rose-300">3 jours</strong>
+              </p>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* KPI Stats Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -810,7 +1183,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                   : "text-neutral-400 hover:text-neutral-200"
               }`}
             >
-              Toutes ({followUps.length})
+              Toutes ({sectionFollowUps.length})
             </button>
             <button
               onClick={() => setSelectedFilter("TODAY")}
@@ -874,7 +1247,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
             </button>
 
             {/* Reset All Filters Button */}
-            {(activeExtraFiltersCount > 0 || search || selectedFilter !== "ALL") && (
+            {(activeExtraFiltersCount > 0 || search || selectedFilter !== "ALL" || rdvCategoryFilter !== "ALL") && (
               <button
                 type="button"
                 onClick={resetAllFilters}
@@ -882,7 +1255,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                 title="Réinitialiser tous les filtres"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>Effacer ({filtered.length}/{followUps.length})</span>
+                <span>Effacer ({filtered.length}/{sectionFollowUps.length})</span>
               </button>
             )}
           </div>
@@ -993,10 +1366,20 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                 }`}
               >
                 <option value="ALL">Toutes les étapes</option>
-                <option value="1">Étape 1 (Initiale)</option>
-                <option value="2">Étape 2 (J+3 / J+7)</option>
-                <option value="3">Étape 3</option>
-                <option value="4_PLUS">Étape 4+</option>
+                {activeSection === "rdv" ? (
+                  <>
+                    <option value="1">Palier 1 (+1 semaine / +1 jour)</option>
+                    <option value="2">Palier 2 (+1 mois / +2 jours)</option>
+                    <option value="3">Palier 3 (+3 mois / +3 jours)</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="1">Étape 1 (Initiale)</option>
+                    <option value="2">Étape 2 (J+3 / J+7)</option>
+                    <option value="3">Étape 3</option>
+                    <option value="4_PLUS">Étape 4+</option>
+                  </>
+                )}
               </select>
             </div>
 
@@ -1066,6 +1449,9 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
           )}
 
           {paginatedFollowUps.map((item) => {
+            const contact = getContactInfo(item);
+            const rdvCategory = classifyFollowUpCategory(item);
+            const delayBadge = getRdvFollowUpDelayBadge(item);
             const isOverdue = new Date(item.scheduledAt) < now && item.status === "SCHEDULED";
             const isToday = toLocalDateString(item.scheduledAt) === todayStr && item.status === "SCHEDULED";
             const isPending = loadingId === item.id;
@@ -1075,16 +1461,6 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               color: "bg-neutral-800 text-neutral-300",
             };
 
-            const isRelance7J =
-              item.stepNumber >= 2 ||
-              Boolean(
-                item.notes &&
-                  (item.notes.includes("+7j") ||
-                    item.notes.includes("J+7") ||
-                    item.notes.includes("7 jours") ||
-                    item.notes.includes("7j"))
-              );
-
             return (
               <div
                 key={item.id}
@@ -1093,15 +1469,41 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                     ? "border-rose-500/40 bg-rose-950/10 shadow-rose-950/20"
                     : isToday
                     ? "border-blue-500/40 bg-blue-950/10 shadow-blue-950/20"
+                    : rdvCategory === "RDV_COMPLETED"
+                    ? "border-purple-500/25 hover:border-purple-500/50"
+                    : rdvCategory === "RDV_CANCELLED"
+                    ? "border-rose-500/25 hover:border-rose-500/50"
                     : "border-neutral-800 hover:border-neutral-700"
                 }`}
               >
                 <div className="space-y-3">
                   {/* Top Badges */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                      Étape {item.stepNumber}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {rdvCategory === "RDV_COMPLETED" ? (
+                        <>
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            ✓ Passage effectué
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30 font-mono">
+                            {delayBadge}
+                          </span>
+                        </>
+                      ) : rdvCategory === "RDV_CANCELLED" ? (
+                        <>
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                            ✗ RDV annulé
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono">
+                            {delayBadge}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                          Étape {item.stepNumber}
+                        </span>
+                      )}
+                    </div>
 
                     <div className="flex items-center gap-1.5">
                       {isOverdue && (
@@ -1121,15 +1523,30 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                     </div>
                   </div>
 
-                  {/* Prospect Header */}
+                  {/* Prospect / Client Header */}
                   <div>
                     <h3 className="text-base font-bold text-neutral-100 flex items-center gap-1.5">
                       <Building className="w-4 h-4 text-blue-400 shrink-0" />
-                      <span className="truncate">{item.prospect.companyName}</span>
+                      <span className="truncate">{contact.companyName}</span>
+                      {!contact.isProspect && (
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                          Client
+                        </span>
+                      )}
                     </h3>
                     <p className="text-xs text-neutral-400 mt-0.5">
-                      {item.prospect.contactName || "Contact principal"} • {item.prospect.sector}
+                      {contact.contactName || "Contact principal"}{contact.sector ? ` • ${contact.sector}` : ""}
                     </p>
+                    {item.appointment && (
+                      <p className="text-[11px] text-purple-300 mt-1 flex items-center gap-1 truncate" title={item.appointment.title}>
+                        <CalendarDays className="w-3 h-3 shrink-0 text-purple-400" />
+                        <span className="truncate">
+                          {APPOINTMENT_TYPES[item.appointment.type as keyof typeof APPOINTMENT_TYPES] || item.appointment.title}
+                          {" • "}
+                          {formatDate(item.appointment.startTime)}
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   {/* Scheduled Date & Phone */}
@@ -1151,36 +1568,36 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                       </span>
                       <div className="flex items-center gap-2">
                         <a
-                          href={`tel:${item.prospect.phone}`}
+                          href={`tel:${contact.phone}`}
                           onClick={() => {
                             trackCommunicationClick({
                               type: "PHONE",
-                              targetName: item.prospect.companyName || item.prospect.contactName,
-                              phone: item.prospect.phone,
-                              entityType: "PROSPECT",
-                              entityId: item.prospect.id,
+                              targetName: contact.companyName || contact.contactName,
+                              phone: contact.phone,
+                              entityType: contact.kind,
+                              entityId: contact.id,
                             });
                           }}
                           className="text-emerald-400 font-mono font-semibold hover:underline flex items-center gap-1"
                         >
-                          {item.prospect.phone}
+                          {contact.phone || "—"}
                         </a>
-                        {item.prospect.phone && (
+                        {contact.phone && (
                           <a
-                            href={buildWhatsAppUrl(item.prospect.phone, item.prospect.companyName, item.prospect.contactName)}
+                            href={buildWhatsAppUrl(contact.phone, contact.companyName, contact.contactName)}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={() => {
                               trackCommunicationClick({
                                 type: "WHATSAPP",
-                                targetName: item.prospect.companyName || item.prospect.contactName,
-                                phone: item.prospect.phone,
-                                entityType: "PROSPECT",
-                                entityId: item.prospect.id,
+                                targetName: contact.companyName || contact.contactName,
+                                phone: contact.phone,
+                                entityType: contact.kind,
+                                entityId: contact.id,
                               });
                             }}
                             className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/15 hover:bg-[#25D366] text-[#25D366] hover:text-white border border-emerald-500/30 hover:border-[#25D366] transition-all shadow-2xs hover:scale-110 cursor-pointer shrink-0"
-                            title={`Envoyer un WhatsApp à ${item.prospect.companyName}`}
+                            title={`Envoyer un WhatsApp à ${contact.companyName}`}
                           >
                             <WhatsAppIcon className="w-3.5 h-3.5" />
                           </a>
@@ -1203,35 +1620,35 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                         title="Modifier la remarque, la réponse ou la note de relance"
                       >
                         <Edit3 className="w-2.5 h-2.5" />
-                        <span>{item.prospect.notes || item.prospect.response ? "Modifier" : "+ Ajouter"}</span>
+                        <span>{contact.notes || contact.response ? "Modifier" : "+ Ajouter"}</span>
                       </button>
                     </div>
 
-                    {getLatestRemarkText(item.prospect.notes) && (
+                    {getLatestRemarkText(contact.notes) && (
                       <div
                         onClick={() => openRemarksModal(item)}
                         className="bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 p-2 rounded-xl text-xs text-amber-200 cursor-pointer transition-colors group"
                         title="Cliquer pour modifier la remarque"
                       >
                         <p className="font-medium text-amber-100 whitespace-normal line-clamp-3">
-                          {getLatestRemarkText(item.prospect.notes)}
+                          {getLatestRemarkText(contact.notes)}
                         </p>
                       </div>
                     )}
 
-                    {item.prospect.response && item.prospect.response !== getLatestRemarkText(item.prospect.notes) && (
+                    {contact.response && contact.response !== getLatestRemarkText(contact.notes) && (
                       <p
                         onClick={() => openRemarksModal(item)}
                         className="text-[11px] text-neutral-300 px-1 cursor-pointer hover:text-white transition-colors"
                         title="Cliquer pour modifier la réponse"
                       >
-                        <span className="text-neutral-500 font-semibold">Réponse :</span> {item.prospect.response}
+                        <span className="text-neutral-500 font-semibold">Réponse :</span> {contact.response}
                       </p>
                     )}
 
                     {getLatestRemarkText(item.notes) &&
                       !getLatestRemarkText(item.notes).startsWith("Relance Étape") &&
-                      getLatestRemarkText(item.notes) !== getLatestRemarkText(item.prospect.notes) && (
+                      getLatestRemarkText(item.notes) !== getLatestRemarkText(contact.notes) && (
                         <p
                           onClick={() => openRemarksModal(item)}
                           className="text-[11px] text-neutral-400 italic bg-neutral-950/40 hover:bg-neutral-950/70 p-2 rounded-lg border border-neutral-850 hover:border-neutral-700 whitespace-normal cursor-pointer transition-colors"
@@ -1241,7 +1658,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                         </p>
                       )}
 
-                    {!item.prospect.notes && !item.prospect.response && (!item.notes || item.notes.startsWith("Relance Étape")) && (
+                    {!contact.notes && !contact.response && (!item.notes || item.notes.startsWith("Relance Étape")) && (
                       <button
                         type="button"
                         onClick={() => openRemarksModal(item)}
@@ -1331,7 +1748,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                   <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
                   <th className="py-3 px-3 min-w-[220px] max-w-[320px] text-amber-700 dark:text-amber-400 font-bold">REMARQUES DU PROSPECT</th>
                   <th className="py-3 px-3">DATE PRÉVUE</th>
-                  <th className="py-3 px-3 text-center">ÉTAPE</th>
+                  <th className="py-3 px-3 text-center">{activeSection === "rdv" ? "DÉLAI / RDV" : "ÉTAPE"}</th>
                   <th className="py-3 px-3">STATUT</th>
                   <th className="py-3 px-3 text-blue-400">COMMERCIAL</th>
                   <th className="py-3 px-3 text-center min-w-[190px]">ACTIONS (+ APPEL)</th>
@@ -1347,6 +1764,9 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                 )}
 
                 {paginatedFollowUps.map((item) => {
+                  const contact = getContactInfo(item);
+                  const rdvCategory = classifyFollowUpCategory(item);
+                  const delayBadge = getRdvFollowUpDelayBadge(item);
                   const isOverdue = new Date(item.scheduledAt) < now && item.status === "SCHEDULED";
                   const isToday = toLocalDateString(item.scheduledAt) === todayStr && item.status === "SCHEDULED";
                   const isPending = loadingId === item.id;
@@ -1356,16 +1776,6 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                     color: "bg-neutral-800 text-neutral-300",
                   };
 
-                  const isRelance7J =
-                    item.stepNumber >= 2 ||
-                    Boolean(
-                      item.notes &&
-                        (item.notes.includes("+7j") ||
-                          item.notes.includes("J+7") ||
-                          item.notes.includes("7 jours") ||
-                          item.notes.includes("7j"))
-                    );
-
                   return (
                     <tr
                       key={item.id}
@@ -1373,18 +1783,41 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                         isOverdue ? "bg-rose-950/10" : isToday ? "bg-blue-950/10" : ""
                       }`}
                     >
-                      {/* 1. Prospect */}
+                      {/* 1. Prospect / Client */}
                       <td className="py-3 px-3">
-                        <div className="flex items-center gap-1.5 max-w-[200px] truncate">
+                        <div className="flex items-center gap-1.5 max-w-[220px] truncate">
                           <Building className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                           <span className="font-bold text-neutral-100 truncate">
-                            {item.prospect.companyName}
+                            {contact.companyName}
                           </span>
+                          {!contact.isProspect && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                              Client
+                            </span>
+                          )}
                         </div>
-                        {item.prospect.contactName && (
+                        {contact.contactName && (
                           <span className="text-[10px] text-neutral-400 pl-5 block truncate">
-                            {item.prospect.contactName}
+                            {contact.contactName}
                           </span>
+                        )}
+                        {rdvCategory !== "PROSPECTION" && (
+                          <div className="flex flex-wrap items-center gap-1 pl-5 mt-0.5">
+                            {rdvCategory === "RDV_COMPLETED" ? (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+                                ✓ Passage effectué
+                              </span>
+                            ) : (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-400 border border-rose-500/20 font-semibold">
+                                ✗ RDV annulé
+                              </span>
+                            )}
+                            {item.appointment && (
+                              <span className="text-[10px] text-purple-300 truncate max-w-[140px]" title={item.appointment.title}>
+                                {APPOINTMENT_TYPES[item.appointment.type as keyof typeof APPOINTMENT_TYPES] || item.appointment.title}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
 
@@ -1392,38 +1825,38 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                       <td className="py-3 px-3 font-mono text-[11px]">
                         <div className="flex items-center gap-2">
                           <a
-                            href={`tel:${item.prospect.phone}`}
+                            href={`tel:${contact.phone}`}
                             onClick={() => {
                               trackCommunicationClick({
                                 type: "PHONE",
-                                targetName: item.prospect.companyName || item.prospect.contactName,
-                                phone: item.prospect.phone,
-                                entityType: "PROSPECT",
-                                entityId: item.prospect.id,
+                                targetName: contact.companyName || contact.contactName,
+                                phone: contact.phone,
+                                entityType: contact.kind,
+                                entityId: contact.id,
                               });
                             }}
                             className="text-emerald-400 hover:underline flex items-center gap-1 font-semibold"
                           >
                             <Phone className="w-3 h-3" />
-                            <span>{item.prospect.phone}</span>
+                            <span>{contact.phone || "—"}</span>
                           </a>
 
-                          {item.prospect.phone && (
+                          {contact.phone && (
                             <a
-                              href={buildWhatsAppUrl(item.prospect.phone, item.prospect.companyName, item.prospect.contactName)}
+                              href={buildWhatsAppUrl(contact.phone, contact.companyName, contact.contactName)}
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={() => {
                                 trackCommunicationClick({
                                   type: "WHATSAPP",
-                                  targetName: item.prospect.companyName || item.prospect.contactName,
-                                  phone: item.prospect.phone,
-                                  entityType: "PROSPECT",
-                                  entityId: item.prospect.id,
+                                  targetName: contact.companyName || contact.contactName,
+                                  phone: contact.phone,
+                                  entityType: contact.kind,
+                                  entityId: contact.id,
                                 });
                               }}
                               className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/15 hover:bg-[#25D366] text-[#25D366] hover:text-white border border-emerald-500/30 hover:border-[#25D366] transition-all shadow-2xs hover:scale-110 cursor-pointer shrink-0"
-                              title={`Envoyer un message WhatsApp à ${item.prospect.companyName}`}
+                              title={`Envoyer un message WhatsApp à ${contact.companyName}`}
                             >
                               <WhatsAppIcon className="w-3.5 h-3.5" />
                             </a>
@@ -1433,97 +1866,115 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
 
                       {/* 3. TYPE */}
                       <td className="py-3 px-3 text-blue-400 font-medium max-w-[140px] truncate">
-                        {item.prospect.sector || "—"}
+                        {contact.sector || "—"}
                       </td>
 
                       {/* 4. ADRESS */}
                       <td className="py-3 px-3 text-neutral-300 max-w-[150px] truncate">
-                        {item.prospect.address || item.prospect.wilaya || "—"}
+                        {contact.address || contact.wilaya || "—"}
                       </td>
 
                       {/* 5. APPEL */}
                       <td className="py-2 px-2">
-                        <select
-                          value={item.prospect.callStatus || ""}
-                          onChange={async (e) => {
-                            const val = e.target.value;
-                            setFollowUps((prev) =>
-                              prev.map((f) =>
-                                f.prospect.id === item.prospect.id
-                                  ? { ...f, prospect: { ...f.prospect, callStatus: val } }
-                                  : f
-                              )
-                            );
-                            await updateProspectField(item.prospect.id, "callStatus", val);
-                          }}
-                          className={`h-7 px-2 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
-                            item.prospect.callStatus === "EFFECTUE"
-                              ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
-                              : item.prospect.callStatus?.includes("PAS") || item.prospect.callStatus?.includes("OCCUPE")
-                              ? "bg-amber-500/20 text-amber-400 border-amber-500/40"
-                              : "bg-neutral-900 text-neutral-300 border-neutral-800 hover:border-neutral-700"
-                          }`}
-                          title="Changer le statut d'appel"
-                        >
-                          <option value="" className="bg-neutral-950 text-neutral-400">— Appel —</option>
-                          <option value="EFFECTUE" className="bg-neutral-950 text-emerald-400 font-bold">✓ EFFECTUE</option>
-                          <option value="PAS DE REPONSE" className="bg-neutral-950 text-amber-400">PAS DE REPONSE</option>
-                          <option value="OCCUPE" className="bg-neutral-950 text-amber-400">OCCUPE</option>
-                          <option value="INJOIGNABLE" className="bg-neutral-950 text-rose-400">INJOIGNABLE</option>
-                          <option value="A RAPPELER" className="bg-neutral-950 text-blue-400">A RAPPELER</option>
-                          <option value="PAS DE CONTACT" className="bg-neutral-950 text-neutral-400">PAS DE CONTACT</option>
-                          <option value="NON EFFECTUE" className="bg-neutral-950 text-neutral-400">NON EFFECTUE</option>
-                        </select>
+                        {contact.isProspect ? (
+                          <select
+                            value={contact.callStatus || ""}
+                            onChange={async (e) => {
+                              const val = e.target.value;
+                              setFollowUps((prev) =>
+                                prev.map((f) =>
+                                  f.prospect?.id === contact.id
+                                    ? { ...f, prospect: { ...f.prospect, callStatus: val } }
+                                    : f
+                                )
+                              );
+                              await updateProspectField(contact.id, "callStatus", val);
+                            }}
+                            className={`h-7 px-2 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
+                              contact.callStatus === "EFFECTUE"
+                                ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
+                                : contact.callStatus?.includes("PAS") || contact.callStatus?.includes("OCCUPE")
+                                ? "bg-amber-500/20 text-amber-400 border-amber-500/40"
+                                : "bg-neutral-900 text-neutral-300 border-neutral-800 hover:border-neutral-700"
+                            }`}
+                            title="Changer le statut d'appel"
+                          >
+                            <option value="" className="bg-neutral-950 text-neutral-400">— Appel —</option>
+                            <option value="EFFECTUE" className="bg-neutral-950 text-emerald-400 font-bold">✓ EFFECTUE</option>
+                            <option value="PAS DE REPONSE" className="bg-neutral-950 text-amber-400">PAS DE REPONSE</option>
+                            <option value="OCCUPE" className="bg-neutral-950 text-amber-400">OCCUPE</option>
+                            <option value="INJOIGNABLE" className="bg-neutral-950 text-rose-400">INJOIGNABLE</option>
+                            <option value="A RAPPELER" className="bg-neutral-950 text-blue-400">A RAPPELER</option>
+                            <option value="PAS DE CONTACT" className="bg-neutral-950 text-neutral-400">PAS DE CONTACT</option>
+                            <option value="NON EFFECTUE" className="bg-neutral-950 text-neutral-400">NON EFFECTUE</option>
+                          </select>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                            Client
+                          </span>
+                        )}
                       </td>
 
                       {/* 6. RÉSULTAT D'APPEL */}
                       <td className="py-2 px-2">
-                        <select
-                          value={item.prospect.rawState || ""}
-                          onChange={async (e) => {
-                            const val = e.target.value;
-                            setFollowUps((prev) =>
-                              prev.map((f) =>
-                                f.prospect.id === item.prospect.id
-                                  ? { ...f, prospect: { ...f.prospect, rawState: val } }
-                                  : f
-                              )
-                            );
-                            await updateProspectField(item.prospect.id, "rawState", val);
-                          }}
-                          className={`h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all max-w-[140px] ${
-                            item.prospect.rawState === "INTERESSE"
-                              ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-bold"
-                              : item.prospect.rawState === "RDV PRIS"
-                              ? "bg-purple-500/20 text-purple-400 border-purple-500/40 font-bold"
-                              : item.prospect.rawState === "A RAPPELER"
-                              ? "bg-blue-500/20 text-blue-400 border-blue-500/40"
-                              : item.prospect.rawState === "PAS INTERESSE"
-                              ? "bg-rose-500/20 text-rose-400 border-rose-500/40"
-                              : item.prospect.rawState === "PAS DE REPONSE" || item.prospect.rawState === "PAS DE CONTACT"
-                              ? "bg-amber-500/20 text-amber-400 border-amber-500/40"
-                              : item.prospect.rawState === "INJOIGNABLE" || item.prospect.rawState === "OCCUPE"
-                              ? "bg-red-500/20 text-red-400 border-red-500/40"
-                              : "bg-neutral-900 text-neutral-400 border-neutral-800 hover:border-neutral-700"
-                          }`}
-                          title="Changer le résultat d'appel"
-                        >
-                          <option value="" className="bg-neutral-950 text-neutral-400">— Résultat —</option>
-                          <option value="INTERESSE" className="bg-neutral-950 text-emerald-400 font-bold">INTERESSE</option>
-                          <option value="RDV PRIS" className="bg-neutral-950 text-purple-400 font-bold">RDV PRIS</option>
-                          <option value="A RAPPELER" className="bg-neutral-950 text-blue-400">A RAPPELER</option>
-                          <option value="PAS INTERESSE" className="bg-neutral-950 text-rose-400">PAS INTERESSE</option>
-                          <option value="OCCUPE" className="bg-neutral-950 text-amber-400">OCCUPE</option>
-                          <option value="INJOIGNABLE" className="bg-neutral-950 text-red-400">INJOIGNABLE</option>
-                          <option value="PAS DE CONTACT" className="bg-neutral-950 text-neutral-400">PAS DE CONTACT</option>
-                        </select>
+                        {contact.isProspect ? (
+                          <select
+                            value={contact.rawState || ""}
+                            onChange={async (e) => {
+                              const val = e.target.value;
+                              setFollowUps((prev) =>
+                                prev.map((f) =>
+                                  f.prospect?.id === contact.id
+                                    ? { ...f, prospect: { ...f.prospect, rawState: val } }
+                                    : f
+                                )
+                              );
+                              await updateProspectField(contact.id, "rawState", val);
+                            }}
+                            className={`h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all max-w-[140px] ${
+                              contact.rawState === "INTERESSE"
+                                ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-bold"
+                                : contact.rawState === "RDV PRIS"
+                                ? "bg-purple-500/20 text-purple-400 border-purple-500/40 font-bold"
+                                : contact.rawState === "RDV EFFECTUE"
+                                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-bold"
+                                : contact.rawState === "RDV ANNULE"
+                                ? "bg-rose-500/20 text-rose-300 border-rose-500/40 font-bold"
+                                : contact.rawState === "A RAPPELER"
+                                ? "bg-blue-500/20 text-blue-400 border-blue-500/40"
+                                : contact.rawState === "PAS INTERESSE"
+                                ? "bg-rose-500/20 text-rose-400 border-rose-500/40"
+                                : contact.rawState === "PAS DE REPONSE" || contact.rawState === "PAS DE CONTACT"
+                                ? "bg-amber-500/20 text-amber-400 border-amber-500/40"
+                                : contact.rawState === "INJOIGNABLE" || contact.rawState === "OCCUPE"
+                                ? "bg-red-500/20 text-red-400 border-red-500/40"
+                                : "bg-neutral-900 text-neutral-400 border-neutral-800 hover:border-neutral-700"
+                            }`}
+                            title="Changer le résultat d'appel"
+                          >
+                            <option value="" className="bg-neutral-950 text-neutral-400">— Résultat —</option>
+                            <option value="INTERESSE" className="bg-neutral-950 text-emerald-400 font-bold">INTERESSE</option>
+                            <option value="RDV PRIS" className="bg-neutral-950 text-purple-400 font-bold">RDV PRIS</option>
+                            <option value="RDV EFFECTUE" className="bg-neutral-950 text-emerald-300 font-bold">RDV EFFECTUE</option>
+                            <option value="RDV ANNULE" className="bg-neutral-950 text-rose-300 font-bold">RDV ANNULE</option>
+                            <option value="A RAPPELER" className="bg-neutral-950 text-blue-400">A RAPPELER</option>
+                            <option value="PAS INTERESSE" className="bg-neutral-950 text-rose-400">PAS INTERESSE</option>
+                            <option value="OCCUPE" className="bg-neutral-950 text-amber-400">OCCUPE</option>
+                            <option value="INJOIGNABLE" className="bg-neutral-950 text-red-400">INJOIGNABLE</option>
+                            <option value="PAS DE CONTACT" className="bg-neutral-950 text-neutral-400">PAS DE CONTACT</option>
+                          </select>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/20">
+                            Client officiel
+                          </span>
+                        )}
                       </td>
 
                       {/* 4. Remarques du prospect */}
                       <td className="py-2.5 px-3 min-w-[240px] max-w-[340px]">
                         <div className="flex items-start justify-between gap-1.5 group">
                           <div className="space-y-1 flex-1 min-w-0">
-                            {getLatestRemarkText(item.prospect.notes) ? (
+                            {getLatestRemarkText(contact.notes) ? (
                               <div
                                 onClick={() => openRemarksModal(item)}
                                 className="text-xs bg-amber-500/10 dark:bg-amber-950/40 hover:bg-amber-500/15 border border-amber-500/30 dark:border-amber-500/30 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors shadow-xs"
@@ -1533,24 +1984,24 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                                   💬 Remarque :
                                 </span>
                                 <p className="font-semibold whitespace-normal line-clamp-2 text-neutral-900 dark:text-amber-100 leading-snug">
-                                  {getLatestRemarkText(item.prospect.notes)}
+                                  {getLatestRemarkText(contact.notes)}
                                 </p>
                               </div>
                             ) : null}
 
-                            {item.prospect.response && item.prospect.response !== getLatestRemarkText(item.prospect.notes) ? (
+                            {contact.response && contact.response !== getLatestRemarkText(contact.notes) ? (
                               <p
                                 onClick={() => openRemarksModal(item)}
                                 className="text-[11px] text-neutral-800 dark:text-neutral-200 whitespace-normal line-clamp-1 truncate pl-1 cursor-pointer hover:text-black dark:hover:text-white transition-colors"
                                 title="Cliquer pour modifier la réponse"
                               >
-                                <span className="text-neutral-600 dark:text-neutral-400 font-bold">Rép :</span> {item.prospect.response}
+                                <span className="text-neutral-600 dark:text-neutral-400 font-bold">Rép :</span> {contact.response}
                               </p>
                             ) : null}
 
                             {getLatestRemarkText(item.notes) &&
                             !getLatestRemarkText(item.notes).startsWith("Relance Étape") &&
-                            getLatestRemarkText(item.notes) !== getLatestRemarkText(item.prospect.notes) ? (
+                            getLatestRemarkText(item.notes) !== getLatestRemarkText(contact.notes) ? (
                               <p
                                 onClick={() => openRemarksModal(item)}
                                 className="text-[10px] text-neutral-700 dark:text-neutral-400 italic whitespace-normal line-clamp-1 pl-1 cursor-pointer hover:text-neutral-900 dark:hover:text-neutral-300 transition-colors"
@@ -1560,7 +2011,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                               </p>
                             ) : null}
 
-                            {!item.prospect.notes && !item.prospect.response && (!item.notes || item.notes.startsWith("Relance Étape")) ? (
+                            {!contact.notes && !contact.response && (!item.notes || item.notes.startsWith("Relance Étape")) ? (
                               <button
                                 type="button"
                                 onClick={() => openRemarksModal(item)}
@@ -1603,11 +2054,21 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                         </div>
                       </td>
 
-                      {/* 5. Étape */}
+                      {/* 5. Étape / Délai RDV */}
                       <td className="py-3 px-3 text-center">
-                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                          Étape {item.stepNumber}
-                        </span>
+                        {rdvCategory === "RDV_COMPLETED" ? (
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30 font-mono">
+                            {delayBadge}
+                          </span>
+                        ) : rdvCategory === "RDV_CANCELLED" ? (
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30 font-mono">
+                            {delayBadge}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                            Étape {item.stepNumber}
+                          </span>
+                        )}
                       </td>
 
                       {/* 6. Statut */}
@@ -1782,26 +2243,43 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
         title="Reporter la relance commerciale"
         description={
           targetFollowUp
-            ? `Fixez une nouvelle date d'échéance pour ${targetFollowUp.prospect.companyName}`
+            ? `Fixez une nouvelle date d'échéance pour ${getContactInfo(targetFollowUp).companyName}`
             : "Fixez une nouvelle date d'échéance"
         }
         maxWidth="md"
       >
-        {targetFollowUp && (
+        {targetFollowUp && (() => {
+          const targetContact = getContactInfo(targetFollowUp);
+          const isRdvItem = isRdvFollowUp(targetFollowUp);
+          const shortcuts = isRdvItem
+            ? [
+                { label: "+1 jour", days: 1, tag: "+1j" },
+                { label: "+2 jours", days: 2, tag: "+2j" },
+                { label: "+3 jours", days: 3, tag: "+3j" },
+                { label: "+1 semaine", days: 7, tag: "+1 sem" },
+                { label: "+1 mois", months: 1, tag: "+1 mois" },
+              ]
+            : [
+                { label: "Demain", days: 1, tag: "+1j" },
+                { label: "+3 jours", days: 3, tag: "+3j" },
+                { label: "+7 jours", days: 7, tag: "+7j" },
+                { label: "+15 jours", days: 15, tag: "+15j" },
+              ];
+          return (
           <form onSubmit={handleRescheduleSubmit} className="space-y-4">
-            {/* Prospect Info Card */}
+            {/* Contact Info Card */}
             <div className="p-3 bg-neutral-950/80 border border-neutral-800 rounded-xl space-y-1.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-neutral-400">Entreprise :</span>
-                <span className="font-bold text-neutral-100">{targetFollowUp.prospect.companyName}</span>
+                <span className="font-bold text-neutral-100">{targetContact.companyName}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-neutral-400">Téléphone :</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-emerald-400">{targetFollowUp.prospect.phone}</span>
-                  {targetFollowUp.prospect.phone && (
+                  <span className="font-mono text-emerald-400">{targetContact.phone || "—"}</span>
+                  {targetContact.phone && (
                     <a
-                      href={buildWhatsAppUrl(targetFollowUp.prospect.phone, targetFollowUp.prospect.companyName, targetFollowUp.prospect.contactName)}
+                      href={buildWhatsAppUrl(targetContact.phone, targetContact.companyName, targetContact.contactName)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-emerald-500/15 hover:bg-[#25D366] text-[#25D366] hover:text-white border border-emerald-500/30 transition-all cursor-pointer"
@@ -1812,11 +2290,11 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                   )}
                 </div>
               </div>
-              {getLatestRemarkText(targetFollowUp.prospect.notes) && (
+              {getLatestRemarkText(targetContact.notes) && (
                 <div className="flex items-start justify-between gap-2 pt-1 border-t border-neutral-900">
                   <span className="text-neutral-400 shrink-0">Remarque existante :</span>
                   <span className="text-amber-300 font-medium text-right">
-                    {getLatestRemarkText(targetFollowUp.prospect.notes)}
+                    {getLatestRemarkText(targetContact.notes)}
                   </span>
                 </div>
               )}
@@ -1894,28 +2372,31 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                 </div>
               )}
 
-              {/* Grille des 4 raccourcis */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[
-                  { label: "Demain", days: 1, tag: "+1j" },
-                  { label: "+3 jours", days: 3, tag: "+3j" },
-                  { label: "+7 jours", days: 7, tag: "+7j" },
-                  { label: "+15 jours", days: 15, tag: "+15j" },
-                ].map((s) => {
+              {/* Grille des raccourcis */}
+              <div className={`grid grid-cols-2 ${isRdvItem ? "sm:grid-cols-3" : "sm:grid-cols-4"} gap-2`}>
+                {shortcuts.map((s) => {
                   let base = new Date();
                   if (rescheduleBase === "initial" && targetFollowUp?.scheduledAt) {
                     const dInit = new Date(targetFollowUp.scheduledAt);
                     if (!isNaN(dInit.getTime())) base = dInit;
                   }
                   const target = new Date(base);
-                  target.setDate(target.getDate() + s.days);
+                  if ("months" in s && s.months) {
+                    const origDay = target.getDate();
+                    target.setDate(1);
+                    target.setMonth(target.getMonth() + s.months);
+                    const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+                    target.setDate(Math.min(origDay, lastDay));
+                  } else if ("days" in s && s.days) {
+                    target.setDate(target.getDate() + s.days);
+                  }
                   const sDateStr = toLocalDateString(target);
                   const isSelected = rescheduleDate === sDateStr;
 
                   return (
                     <div
-                      key={s.days}
-                      onClick={() => handleQuickAddDays(s.days)}
+                      key={s.tag}
+                      onClick={() => handleQuickAddOffset(s)}
                       className={`p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
                         isSelected
                           ? "bg-amber-500/15 border-amber-500 ring-2 ring-amber-500/40 shadow-md shadow-amber-500/10"
@@ -1944,7 +2425,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                           disabled={isRescheduling}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleQuickAddDays(s.days, undefined, true);
+                            handleQuickAddOffset(s, undefined, true);
                           }}
                           className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 hover:bg-amber-500 hover:text-neutral-950 text-amber-300 border border-amber-500/30 transition-colors shrink-0"
                           title="Appliquer et reporter immédiatement en 1 clic"
@@ -2018,7 +2499,8 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               </Button>
             </div>
           </form>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* MODAL: + APPEL (JOURNALISER L'APPEL ET AJOUTER DANS LES APPELS) */}
@@ -2028,11 +2510,13 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
           setCallModalOpen(false);
           setCallTargetFollowUp(null);
         }}
-        title={`+ APPEL : ${callTargetFollowUp?.prospect.companyName || "Prospect"}`}
-        description="Enregistrez l'appel et ajoutez automatiquement le prospect dans la section Appels"
+        title={`+ APPEL : ${callTargetFollowUp ? getContactInfo(callTargetFollowUp).companyName : "Prospect"}`}
+        description="Enregistrez l'appel et ajoutez automatiquement le contact dans la section Appels"
         maxWidth="lg"
       >
-        {callTargetFollowUp && (
+        {callTargetFollowUp && (() => {
+          const callContact = getContactInfo(callTargetFollowUp);
+          return (
           <form onSubmit={handleCallSubmit} className="space-y-4">
             {/* Prospect summary banner */}
             <div className="p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-xl space-y-2">
@@ -2040,57 +2524,59 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                 <div>
                   <h4 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
                     <Building className="w-4 h-4 text-emerald-400" />
-                    {callTargetFollowUp.prospect.companyName}
+                    {callContact.companyName}
                   </h4>
                   <p className="text-xs text-neutral-400">
-                    {callTargetFollowUp.prospect.contactName
-                      ? `${callTargetFollowUp.prospect.contactName} • `
+                    {callContact.contactName
+                      ? `${callContact.contactName} • `
                       : ""}
-                    {callTargetFollowUp.prospect.sector} ({callTargetFollowUp.prospect.wilaya})
+                    {callContact.sector} ({callContact.wilaya})
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <a
-                    href={`tel:${callTargetFollowUp.prospect.phone}`}
+                    href={`tel:${callContact.phone}`}
                     onClick={() => {
                       trackCommunicationClick({
                         type: "PHONE",
-                        targetName: callTargetFollowUp.prospect.companyName,
-                        phone: callTargetFollowUp.prospect.phone,
-                        entityType: "PROSPECT",
-                        entityId: callTargetFollowUp.prospect.id,
+                        targetName: callContact.companyName,
+                        phone: callContact.phone,
+                        entityType: callContact.kind,
+                        entityId: callContact.id,
                       });
                     }}
                     className="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500 hover:text-white text-emerald-400 border border-emerald-500/20 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   >
                     <Phone className="w-3.5 h-3.5" />
-                    <span>{callTargetFollowUp.prospect.phone}</span>
+                    <span>{callContact.phone}</span>
                   </a>
 
-                  <a
-                    href={buildWhatsAppUrl(
-                      callTargetFollowUp.prospect.phone,
-                      callTargetFollowUp.prospect.companyName,
-                      callTargetFollowUp.prospect.contactName
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => {
-                      trackCommunicationClick({
-                        type: "WHATSAPP",
-                        targetName: callTargetFollowUp.prospect.companyName,
-                        phone: callTargetFollowUp.prospect.phone,
-                        entityType: "PROSPECT",
-                        entityId: callTargetFollowUp.prospect.id,
-                      });
-                    }}
-                    className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-[#25D366] text-[#25D366] hover:text-white border border-emerald-500/30 hover:border-[#25D366] rounded-lg text-xs font-medium transition-all flex items-center gap-1"
-                    title="Envoyer message WhatsApp"
-                  >
-                    <WhatsAppIcon className="w-3.5 h-3.5" />
-                    <span>WhatsApp</span>
-                  </a>
+                  {callContact.phone && (
+                    <a
+                      href={buildWhatsAppUrl(
+                        callContact.phone,
+                        callContact.companyName,
+                        callContact.contactName
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        trackCommunicationClick({
+                          type: "WHATSAPP",
+                          targetName: callContact.companyName,
+                          phone: callContact.phone,
+                          entityType: callContact.kind,
+                          entityId: callContact.id,
+                        });
+                      }}
+                      className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-[#25D366] text-[#25D366] hover:text-white border border-emerald-500/30 hover:border-[#25D366] rounded-lg text-xs font-medium transition-all flex items-center gap-1"
+                      title="Envoyer message WhatsApp"
+                    >
+                      <WhatsAppIcon className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                  )}
                 </div>
               </div>
 
@@ -2245,7 +2731,8 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               </Button>
             </div>
           </form>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* MODAL: MODIFIER LES REMARQUES ET RÉPONSES */}
@@ -2258,26 +2745,28 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
         title="Modifier les remarques et réponses"
         description={
           targetRemarksItem
-            ? `Mise à jour des notes commerciales et retours prospect pour ${targetRemarksItem.prospect.companyName}`
+            ? `Mise à jour des notes commerciales et retours pour ${getContactInfo(targetRemarksItem).companyName}`
             : "Mise à jour des remarques et réponses"
         }
         maxWidth="lg"
       >
-        {targetRemarksItem && (
+        {targetRemarksItem && (() => {
+          const remarksContact = getContactInfo(targetRemarksItem);
+          return (
           <form onSubmit={handleSaveRemarksSubmit} className="space-y-4">
-            {/* Prospect Info Card */}
+            {/* Prospect / Client Info Card */}
             <div className="p-3 bg-neutral-950/80 border border-neutral-800 rounded-xl space-y-1.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-neutral-400">Entreprise :</span>
                 <span className="font-bold text-neutral-100 flex items-center gap-1.5">
                   <Building className="w-3.5 h-3.5 text-blue-400" />
-                  <span>{targetRemarksItem.prospect.companyName}</span>
+                  <span>{remarksContact.companyName}</span>
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-neutral-400">Contact / Téléphone :</span>
                 <span className="text-neutral-200 font-mono">
-                  {targetRemarksItem.prospect.contactName || "Contact principal"} ({targetRemarksItem.prospect.phone})
+                  {remarksContact.contactName || "Contact principal"} ({remarksContact.phone || "—"})
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -2293,18 +2782,18 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               </div>
             )}
 
-            {/* 1. Remarque du prospect (Historique) */}
+            {/* 1. Remarque du contact (Historique) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Remarques du prospect (historique) :</span>
+                  <span>Remarques (historique) :</span>
                 </label>
                 <span className="text-[10px] text-neutral-500">Chaque remarque est enregistrée avec date et heure</span>
               </div>
               <RemarkHistory
                 value={editProspectNotes}
-                prospectId={targetRemarksItem?.prospect.id}
+                prospectId={targetRemarksItem.prospect?.id}
                 onChange={setEditProspectNotes}
                 placeholder="Écrire une nouvelle remarque (besoins, objections, contexte...)"
                 addLabel="Ajouter la remarque"
@@ -2312,22 +2801,24 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               />
             </div>
 
-{/* 2. Réponse du prospect */}
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5" />
-                  <span>Réponse du prospect (Retour immédiat ou synthèse de l'échange) :</span>
-                </label>
+            {/* 2. Réponse du prospect */}
+            {remarksContact.isProspect && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5" />
+                    <span>Réponse du prospect (Retour immédiat ou synthèse de l&apos;échange) :</span>
+                  </label>
+                </div>
+                <textarea
+                  rows={2}
+                  value={editProspectResponse}
+                  onChange={(e) => setEditProspectResponse(e.target.value)}
+                  placeholder="Ex: Intéressé par une présentation, envoyer catalogue sur WhatsApp"
+                  className="w-full p-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                />
               </div>
-              <textarea
-                rows={2}
-                value={editProspectResponse}
-                onChange={(e) => setEditProspectResponse(e.target.value)}
-                placeholder="Ex: Intéressé par une présentation, envoyer catalogue sur WhatsApp"
-                className="w-full p-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors"
-              />
-            </div>
+            )}
 
             {/* 3. Note spécifique de la relance */}
             <div className="space-y-1.5 pt-1">
@@ -2337,7 +2828,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               </label>
               <RemarkHistory
                 value={editFollowUpNotes}
-                prospectId={targetRemarksItem?.prospect.id}
+                prospectId={targetRemarksItem.prospect?.id}
                 onChange={setEditFollowUpNotes}
                 placeholder="Ex: Relance prévue le 24/09 pour finaliser la proposition"
                 addLabel="Ajouter la note"
@@ -2368,7 +2859,8 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               </Button>
             </div>
           </form>
-        )}
+          );
+        })()}
       </Modal>
     </div>
   );

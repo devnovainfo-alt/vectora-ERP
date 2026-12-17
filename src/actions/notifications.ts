@@ -5,51 +5,16 @@ import { requireAuth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { Role } from "@prisma/client";
 import { sendNotificationEmail } from "@/lib/email";
+import {
+  DEFAULT_NOTIFICATION_ROUTING_EMAILS,
+  type NotificationCategory,
+} from "@/lib/notification-routing";
+
+export type { NotificationCategory };
 
 /**
  * Créer une notification en base de données et envoyer automatiquement un e-mail au destinataire
  */
-export type NotificationCategory =
-  | "APPOINTMENT"
-  | "CLIENT"
-  | "TASK"
-  | "ATTENDANCE"
-  | "STATS"
-  | "MONTHLY_OBJECTIVES"
-  | "PAYMENT"
-  | "FOLLOWUP"
-  | "CALL"
-  | "SYSTEM";
-
-export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = {
-  APPOINTMENT: "Rendez-vous",
-  CLIENT: "Nouveaux clients",
-  TASK: "T?ches / Production",
-  ATTENDANCE: "Pointages / Pr?sences",
-  STATS: "Statistiques & rapports",
-  MONTHLY_OBJECTIVES: "Objectifs d?but de mois",
-  PAYMENT: "Paiements & facturation",
-  FOLLOWUP: "Relances clients",
-  CALL: "Appels commerciaux",
-  SYSTEM: "Syst?me / Alertes importantes",
-};
-
-export const ROLE_NOTIFICATION_DEFAULTS: Record<string, NotificationCategory[]> = {
-  ADMIN: ["APPOINTMENT", "CLIENT", "TASK", "ATTENDANCE", "STATS", "MONTHLY_OBJECTIVES", "PAYMENT", "FOLLOWUP", "CALL", "SYSTEM"],
-  SALES_DIRECTOR: ["APPOINTMENT", "CLIENT", "STATS", "MONTHLY_OBJECTIVES", "PAYMENT", "FOLLOWUP", "CALL"],
-  SALES_REP: ["APPOINTMENT", "CLIENT", "FOLLOWUP", "CALL", "MONTHLY_OBJECTIVES"],
-  TECH_LEAD: ["TASK", "APPOINTMENT", "MONTHLY_OBJECTIVES", "STATS"],
-  DEVELOPER: ["TASK", "MONTHLY_OBJECTIVES"],
-  DESIGNER: ["TASK", "MONTHLY_OBJECTIVES"],
-  VIDEO_EDITOR: ["TASK", "MONTHLY_OBJECTIVES"],
-  ACCOUNTANT: ["PAYMENT", "STATS", "MONTHLY_OBJECTIVES", "CLIENT"],
-  HR: ["ATTENDANCE", "STATS", "MONTHLY_OBJECTIVES", "SYSTEM"],
-};
-
-export const DEFAULT_NOTIFICATION_ROUTING_EMAILS = [
-  "zidanesidahmed18@gmail.com",
-  "toufikzidane325@gmail.com",
-];
 
 function normalizeCategory(type: string): NotificationCategory {
   const t = (type || "").toUpperCase();
@@ -105,7 +70,7 @@ async function resolveExtraEmailRecipients(
       }
     }
   } catch (err) {
-    console.warn("NotificationEmailRouting indisponible, fallback sur destinataires par d?faut:", err);
+    console.warn("NotificationEmailRouting indisponible, fallback sur destinataires par défaut:", err);
   }
 
   return Array.from(out.entries()).map(([email, name]) => ({ email, name }));

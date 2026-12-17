@@ -295,6 +295,7 @@ export async function getCalledProspects(params: ProspectFilterParams = {}) {
     prisma.followUp.findMany({
       where: {
         status: FollowUpStatus.SCHEDULED,
+        prospectId: { not: null },
       },
       orderBy: [{ scheduledAt: "asc" }, { stepNumber: "asc" }],
       select: {
@@ -316,6 +317,7 @@ export async function getCalledProspects(params: ProspectFilterParams = {}) {
   const followUpCountMap = new Map<string, number>();
 
   for (const f of scheduledFollowUps) {
+    if (!f.prospectId) continue;
     followUpCountMap.set(f.prospectId, (followUpCountMap.get(f.prospectId) ?? 0) + 1);
     if (!followUpMap.has(f.prospectId)) {
       followUpMap.set(f.prospectId, {
@@ -1010,8 +1012,13 @@ function isProspectContactedForRelance(
     return false;
   }
 
-  // 3. Déjà converti en client officiel
-  if (st === ProspectStatus.CONVERTED || rs.includes("CONVERTI")) {
+  // 3. Déjà converti en client officiel ou géré via relance post-RDV
+  if (
+    st === ProspectStatus.CONVERTED ||
+    rs.includes("CONVERTI") ||
+    rs.includes("RDV EFFECTUE") ||
+    rs.includes("RDV ANNULE")
+  ) {
     return false;
   }
 
@@ -1058,6 +1065,7 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
               prospectId: p.id,
               userId: targetUserId,
               stepNumber: 1,
+              sourceType: "PROSPECTION",
               scheduledAt: new Date(now + 3 * 24 * 60 * 60 * 1000),
               status: FollowUpStatus.SCHEDULED,
               notes: "Relance Étape 1 (+3j) : Prospect contacté en prospection",
@@ -1066,6 +1074,7 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
               prospectId: p.id,
               userId: targetUserId,
               stepNumber: 2,
+              sourceType: "PROSPECTION",
               scheduledAt: new Date(now + 7 * 24 * 60 * 60 * 1000),
               status: FollowUpStatus.SCHEDULED,
               notes: "Relance Étape 2 (+7j)",
@@ -1074,6 +1083,7 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
               prospectId: p.id,
               userId: targetUserId,
               stepNumber: 3,
+              sourceType: "PROSPECTION",
               scheduledAt: new Date(now + 15 * 24 * 60 * 60 * 1000),
               status: FollowUpStatus.SCHEDULED,
               notes: "Relance Étape 3 (+15j)",
@@ -1092,6 +1102,13 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
           where: {
             prospectId: p.id,
             status: FollowUpStatus.SCHEDULED,
+            NOT: {
+              OR: [
+                { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
+                { notes: { startsWith: "[RDV EFFECTU" } },
+                { notes: { startsWith: "[RDV ANNUL" } },
+              ],
+            },
           },
           data: {
             status: FollowUpStatus.LOST,
@@ -1150,6 +1167,7 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
                 prospectId: p.id,
                 userId: targetUserId,
                 stepNumber: 1,
+                sourceType: "PROSPECTION",
                 scheduledAt: new Date(now + 3 * 24 * 60 * 60 * 1000),
                 status: FollowUpStatus.SCHEDULED,
                 notes: "Relance Étape 1 (+3j) : Prospect contacté en prospection",
@@ -1158,6 +1176,7 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
                 prospectId: p.id,
                 userId: targetUserId,
                 stepNumber: 2,
+                sourceType: "PROSPECTION",
                 scheduledAt: new Date(now + 7 * 24 * 60 * 60 * 1000),
                 status: FollowUpStatus.SCHEDULED,
                 notes: "Relance Étape 2 (+7j)",
@@ -1166,6 +1185,7 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
                 prospectId: p.id,
                 userId: targetUserId,
                 stepNumber: 3,
+                sourceType: "PROSPECTION",
                 scheduledAt: new Date(now + 15 * 24 * 60 * 60 * 1000),
                 status: FollowUpStatus.SCHEDULED,
                 notes: "Relance Étape 3 (+15j)",
@@ -1177,12 +1197,20 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
       }
     }
 
-    // 2. Annuler les relances pour les prospects inéligibles (pas intéressé, pas de contact)
+    // 2. Annuler les relances prospection pour les prospects inéligibles (pas intéressé, pas de contact)
+    // IMPORTANT : ne jamais clôturer les relances post-RDV (RDV_COMPLETED / RDV_CANCELLED)
     const ineligibles = await prisma.prospect.findMany({
       where: {
         followUps: {
           some: {
             status: FollowUpStatus.SCHEDULED,
+            NOT: {
+              OR: [
+                { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
+                { notes: { startsWith: "[RDV EFFECTU" } },
+                { notes: { startsWith: "[RDV ANNUL" } },
+              ],
+            },
           },
         },
         OR: [
@@ -1203,6 +1231,13 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
         where: {
           prospectId: { in: ids },
           status: FollowUpStatus.SCHEDULED,
+          NOT: {
+            OR: [
+              { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
+              { notes: { startsWith: "[RDV EFFECTU" } },
+              { notes: { startsWith: "[RDV ANNUL" } },
+            ],
+          },
         },
         data: {
           status: FollowUpStatus.LOST,

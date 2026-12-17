@@ -1,9 +1,73 @@
 "use client";
 
 /**
+ * Gestionnaire audio pour les notifications BOOSTERA CRM
+ * Utilise la Web Audio API native pour synthétiser un carillon cristallin élégant et doux,
+ * sans dépendance externe ni latence réseau, compatible tous navigateurs.
+ */
+
+let sharedAudioContext: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+
+  try {
+    if (!sharedAudioContext) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        sharedAudioContext = new AudioCtx();
+      }
+    }
+
+    if (sharedAudioContext && sharedAudioContext.state === "suspended") {
+      sharedAudioContext.resume().catch(() => {});
+    }
+
+    return sharedAudioContext;
+  } catch (err) {
+    console.warn("AudioContext non initialisable:", err);
+    return null;
+  }
+}
+
+/**
+ * Déverrouille le contexte audio lors de la première interaction utilisateur
+ */
+if (typeof window !== "undefined") {
+  const unlockAudio = () => {
+    const ctx = getAudioContext();
+    if (ctx && ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+  };
+
+  window.addEventListener("pointerdown", unlockAudio, { once: true, passive: true });
+  window.addEventListener("keydown", unlockAudio, { once: true, passive: true });
+}
+
+export function isNotificationSoundEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const item = localStorage.getItem("crm_notif_sound_enabled");
+    return item === null ? true : item === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function setNotificationSoundEnabled(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("crm_notif_sound_enabled", enabled ? "true" : "false");
+  } catch {}
+}
+
+/**
  * Joue le carillon harmonieux de notification
- * Son "attirant" : arp?ge cristallin type clochette (Do6 - Mi6 - Sol6 - Do7)
- * avec une l?g?re harmonique pour un rendu plus riche et premium.
+ * Son "attirant" : arpège cristallin type clochette (Do6 - Mi6 - Sol6 - Do7)
+ * avec une légère harmonique pour un rendu plus riche et premium.
  */
 export function playNotificationSound(force = false): void {
   if (typeof window === "undefined") return;
@@ -19,7 +83,7 @@ export function playNotificationSound(force = false): void {
 
     const startTime = ctx.currentTime + 0.01;
 
-    // Arp?ge majeur lumineux et attirant (C6, E6, G6, C7) + petite cloche finale
+    // Arpège majeur lumineux et attirant (C6, E6, G6, C7) + petite cloche finale
     const notes = [
       { freq: 1046.5, time: 0.0, duration: 0.45, gain: 0.18 },   // C6
       { freq: 1318.51, time: 0.09, duration: 0.5, gain: 0.2 },  // E6
@@ -43,7 +107,7 @@ export function playNotificationSound(force = false): void {
       osc.start(startTime + time);
       osc.stop(startTime + time + duration);
 
-      // Harmonique l?g?re (donne l'effet "premium / attirant")
+      // Harmonique légère (donne l'effet "premium / attirant")
       const osc2 = ctx.createOscillator();
       const gain2 = ctx.createGain();
       osc2.type = "sine";
@@ -59,7 +123,7 @@ export function playNotificationSound(force = false): void {
       osc2.stop(startTime + time + duration);
     });
   } catch (err) {
-    console.warn("?chec lecture son notification:", err);
+    console.warn("Échec lecture son notification:", err);
   }
 }
 

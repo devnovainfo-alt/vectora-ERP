@@ -6,13 +6,18 @@ import { createAuditLog } from "@/lib/audit";
 import { FollowUpStatus, ProspectStatus, CallResult, AppointmentType, AppointmentStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { autoSyncFollowUpsInternal } from "@/actions/prospects";
+import { syncPostAppointmentFollowUpsInternal } from "@/actions/appointments";
+import { isRdvFollowUp } from "@/lib/followups-rdv";
 
 export async function getFollowUps(params: { status?: FollowUpStatus; userId?: string } = {}) {
   const user = await requireAuth();
 
-  // Actualisation automatique transparente des relances
+  // Actualisation automatique transparente des relances (Prospection + Post-RDV)
   try {
-    await autoSyncFollowUpsInternal(user.id);
+    await Promise.all([
+      autoSyncFollowUpsInternal(user.id),
+      syncPostAppointmentFollowUpsInternal(user.id),
+    ]);
   } catch (syncErr) {
     console.error("Auto-sync follow-ups error in getFollowUps:", syncErr);
   }
@@ -45,6 +50,31 @@ export async function getFollowUps(params: { status?: FollowUpStatus; userId?: s
           response: true,
           rawState: true,
           callStatus: true,
+          status: true,
+        },
+      },
+      client: {
+        select: {
+          id: true,
+          companyName: true,
+          contactName: true,
+          phone: true,
+          sector: true,
+          wilaya: true,
+          address: true,
+          notes: true,
+          status: true,
+        },
+      },
+      appointment: {
+        select: {
+          id: true,
+          title: true,
+          type: true,
+          status: true,
+          startTime: true,
+          location: true,
+          notes: true,
         },
       },
       user: { select: { id: true, name: true } },
@@ -423,6 +453,9 @@ export async function processFollowUpAction(data: {
       nextFollowUp = await prisma.followUp.create({
         data: {
           prospectId: currentFollowUp.prospectId,
+          clientId: currentFollowUp.clientId,
+          appointmentId: currentFollowUp.appointmentId,
+          sourceType: currentFollowUp.sourceType,
           userId: currentFollowUp.userId || user.id,
           stepNumber: currentFollowUp.stepNumber + 1,
           scheduledAt: scheduledIn3Days,
@@ -501,6 +534,9 @@ export async function processFollowUpAction(data: {
       nextFollowUp = await prisma.followUp.create({
         data: {
           prospectId: currentFollowUp.prospectId,
+          clientId: currentFollowUp.clientId,
+          appointmentId: currentFollowUp.appointmentId,
+          sourceType: currentFollowUp.sourceType,
           userId: currentFollowUp.userId || user.id,
           stepNumber: currentFollowUp.stepNumber + 1,
           scheduledAt: scheduledDate,
@@ -557,20 +593,23 @@ export async function logFollowUpCallAction(data: {
 
   const followUp = await prisma.followUp.findUnique({
     where: { id: data.followUpId },
-    include: { prospect: true },
+    include: { prospect: true, client: true },
   });
 
-  if (!followUp || !followUp.prospectId) {
-    throw new Error("Relance ou prospect introuvable.");
+  if (!followUp || (!followUp.prospectId && !followUp.clientId)) {
+    throw new Error("Relance ou contact introuvable.");
   }
 
   const now = new Date();
   const prospectId = followUp.prospectId;
+  const clientId = followUp.clientId;
+  const rdvMode = isRdvFollowUp(followUp);
 
   // 1. Enregistrer dans la table Call (historique des appels)
   const call = await prisma.call.create({
     data: {
-      prospectId,
+      prospectId: prospectId || null,
+      clientId: clientId || null,
       userId: user.id,
       result: data.result,
       comment: data.comment?.trim() || `Appel de relance (Étape ${followUp.stepNumber})`,
@@ -579,46 +618,51 @@ export async function logFollowUpCallAction(data: {
     },
   });
 
-  // 2. Mettre à jour le prospect pour qu'il soit dans la liste des Appels
-  let newStatus: ProspectStatus | null = null;
-  let callStatus = "EFFECTUE";
+  // 2. Mettre à jour le prospect s'il s'agit d'un prospect
+  if (prospectId && followUp.prospect) {
+    let newStatus: ProspectStatus | null = null;
+    let callStatus = "EFFECTUE";
 
-  if (data.result === CallResult.INTERESTED) {
-    newStatus = ProspectStatus.INTERESTED;
-    callStatus = "EFFECTUE";
-  } else if (data.result === CallResult.NOT_INTERESTED) {
-    newStatus = ProspectStatus.NOT_INTERESTED;
-    callStatus = "EFFECTUE";
-  } else if (data.result === CallResult.NO_ANSWER) {
-    newStatus = ProspectStatus.CONTACTED;
-    callStatus = "PAS DE REPONSE";
-  } else if (data.result === CallResult.UNREACHABLE) {
-    newStatus = ProspectStatus.CONTACTED;
-    callStatus = "INJOIGNABLE";
-  } else if (data.result === CallResult.CALLBACK_REQUESTED) {
-    newStatus = ProspectStatus.CONTACTED;
-    callStatus = "A RAPPELER";
-  } else if (data.result === CallResult.APPOINTMENT_BOOKED) {
-    newStatus = ProspectStatus.MEETING_SCHEDULED;
-    callStatus = "EFFECTUE";
+    if (data.result === CallResult.INTERESTED) {
+      newStatus = ProspectStatus.INTERESTED;
+      callStatus = "EFFECTUE";
+    } else if (data.result === CallResult.NOT_INTERESTED) {
+      newStatus = ProspectStatus.NOT_INTERESTED;
+      callStatus = "EFFECTUE";
+    } else if (data.result === CallResult.NO_ANSWER) {
+      newStatus = ProspectStatus.CONTACTED;
+      callStatus = "PAS DE REPONSE";
+    } else if (data.result === CallResult.UNREACHABLE) {
+      newStatus = ProspectStatus.CONTACTED;
+      callStatus = "INJOIGNABLE";
+    } else if (data.result === CallResult.CALLBACK_REQUESTED) {
+      newStatus = ProspectStatus.CONTACTED;
+      callStatus = "A RAPPELER";
+    } else if (data.result === CallResult.APPOINTMENT_BOOKED) {
+      newStatus = ProspectStatus.MEETING_SCHEDULED;
+      callStatus = "EFFECTUE";
+    }
+
+    const isConverted = followUp.prospect.status === ProspectStatus.CONVERTED;
+    const updateData: any = {
+      callStatus,
+      prospectionDate: now,
+      assignedToId: followUp.userId || user.id,
+    };
+    if (!isConverted && !rdvMode) {
+      updateData.rawState = "TRANSFERE_APPELS";
+      updateData.source = "APPELS";
+    }
+    if (!isConverted && newStatus) updateData.status = newStatus;
+    if (data.comment?.trim()) {
+      updateData.response = data.comment.trim();
+    }
+
+    await prisma.prospect.update({
+      where: { id: prospectId },
+      data: updateData,
+    });
   }
-
-  const updateData: any = {
-    rawState: "TRANSFERE_APPELS",
-    callStatus,
-    source: "APPELS",
-    prospectionDate: now,
-    assignedToId: followUp.userId || user.id,
-  };
-  if (newStatus) updateData.status = newStatus;
-  if (data.comment?.trim()) {
-    updateData.response = data.comment.trim();
-  }
-
-  await prisma.prospect.update({
-    where: { id: prospectId },
-    data: updateData,
-  });
 
   // 3. Mettre à jour la relance et programmer l'étape suivante si applicable
   let nextFollowUp: any = null;
@@ -644,7 +688,10 @@ export async function logFollowUpCallAction(data: {
     const day3 = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 3);
     nextFollowUp = await prisma.followUp.create({
       data: {
-        prospectId,
+        prospectId: prospectId || null,
+        clientId: clientId || null,
+        appointmentId: followUp.appointmentId,
+        sourceType: followUp.sourceType,
         userId: followUp.userId || user.id,
         stepNumber: followUp.stepNumber + 1,
         scheduledAt: day3,
@@ -669,7 +716,10 @@ export async function logFollowUpCallAction(data: {
     const day7 = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 7);
     nextFollowUp = await prisma.followUp.create({
       data: {
-        prospectId,
+        prospectId: prospectId || null,
+        clientId: clientId || null,
+        appointmentId: followUp.appointmentId,
+        sourceType: followUp.sourceType,
         userId: followUp.userId || user.id,
         stepNumber: followUp.stepNumber + 1,
         scheduledAt: day7,
@@ -698,6 +748,7 @@ export async function logFollowUpCallAction(data: {
       entityId: call.id,
       details: {
         prospectId,
+        clientId,
         followUpId: followUp.id,
         result: data.result,
         comment: data.comment,
@@ -724,20 +775,23 @@ export async function directCompleteFollowUpCallAction(followUpId: string) {
 
   const followUp = await prisma.followUp.findUnique({
     where: { id: followUpId },
-    include: { prospect: true },
+    include: { prospect: true, client: true },
   });
 
-  if (!followUp || !followUp.prospectId) {
-    throw new Error("Relance ou prospect introuvable.");
+  if (!followUp || (!followUp.prospectId && !followUp.clientId)) {
+    throw new Error("Relance ou contact introuvable.");
   }
 
   const now = new Date();
   const prospectId = followUp.prospectId;
+  const clientId = followUp.clientId;
+  const rdvMode = isRdvFollowUp(followUp);
 
   // 1. Enregistrer dans la table Call (historique des appels)
   const call = await prisma.call.create({
     data: {
-      prospectId,
+      prospectId: prospectId || null,
+      clientId: clientId || null,
       userId: user.id,
       result: CallResult.INTERESTED,
       comment: `Appel effectué (+ APPEL direct) — Relance étape ${followUp.stepNumber} clôturée`,
@@ -746,16 +800,19 @@ export async function directCompleteFollowUpCallAction(followUpId: string) {
     },
   });
 
-  // 2. Mettre à jour le prospect (statut d'appel et transfert vers appels)
-  await prisma.prospect.update({
-    where: { id: prospectId },
-    data: {
-      callStatus: "EFFECTUE",
-      rawState: "TRANSFERE_APPELS",
-      prospectionDate: now,
-      assignedToId: followUp.userId || user.id,
-    },
-  });
+  // 2. Mettre à jour le prospect s'il existe
+  if (prospectId && followUp.prospect) {
+    const isConverted = followUp.prospect.status === ProspectStatus.CONVERTED;
+    await prisma.prospect.update({
+      where: { id: prospectId },
+      data: {
+        callStatus: "EFFECTUE",
+        ...(!isConverted && !rdvMode ? { rawState: "TRANSFERE_APPELS" } : {}),
+        prospectionDate: now,
+        assignedToId: followUp.userId || user.id,
+      },
+    });
+  }
 
   // 3. Mettre à jour la relance directement en TERMINÉE (COMPLETED)
   const updatedFollowUp = await prisma.followUp.update({
@@ -777,7 +834,8 @@ export async function directCompleteFollowUpCallAction(followUpId: string) {
       entityId: followUp.id,
       details: {
         prospectId,
-        prospectName: followUp.prospect?.companyName,
+        clientId,
+        prospectName: followUp.prospect?.companyName || followUp.client?.companyName,
         callId: call.id,
       },
     });
@@ -795,25 +853,36 @@ export async function directCompleteFollowUpCallAction(followUpId: string) {
 
 export async function updateFollowUpRemarksAndNotesAction(data: {
   followUpId: string;
-  prospectId: string;
+  prospectId?: string | null;
+  clientId?: string | null;
   notes?: string | null;
   response?: string | null;
   followUpNotes?: string | null;
 }) {
   const user = await requireAuth();
 
-  const prospectUpdateData: any = {};
-  if (data.notes !== undefined) {
-    prospectUpdateData.notes = data.notes?.trim() || null;
-  }
-  if (data.response !== undefined) {
-    prospectUpdateData.response = data.response?.trim() || null;
-  }
+  let updatedProspect = null;
+  if (data.prospectId) {
+    const prospectUpdateData: any = {};
+    if (data.notes !== undefined) {
+      prospectUpdateData.notes = data.notes?.trim() || null;
+    }
+    if (data.response !== undefined) {
+      prospectUpdateData.response = data.response?.trim() || null;
+    }
 
-  const updatedProspect = await prisma.prospect.update({
-    where: { id: data.prospectId },
-    data: prospectUpdateData,
-  });
+    updatedProspect = await prisma.prospect.update({
+      where: { id: data.prospectId },
+      data: prospectUpdateData,
+    });
+  } else if (data.clientId && data.notes !== undefined) {
+    await prisma.client.update({
+      where: { id: data.clientId },
+      data: {
+        notes: data.notes?.trim() || null,
+      },
+    });
+  }
 
   let updatedFollowUp = null;
   if (data.followUpNotes !== undefined) {
@@ -833,6 +902,7 @@ export async function updateFollowUpRemarksAndNotesAction(data: {
       entityId: data.followUpId,
       details: {
         prospectId: data.prospectId,
+        clientId: data.clientId,
         notes: data.notes,
         response: data.response,
         followUpNotes: data.followUpNotes,

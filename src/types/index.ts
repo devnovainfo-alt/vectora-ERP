@@ -92,13 +92,18 @@ export interface AppointmentDTO {
 
 export interface FollowUpDTO {
   id: string;
-  prospectId: string;
+  prospectId?: string | null;
+  clientId?: string | null;
+  appointmentId?: string | null;
   userId: string;
   stepNumber: number;
+  sourceType?: string | null;
+  delayLabel?: string | null;
   scheduledAt: string;
   status: FollowUpStatus;
   notes?: string | null;
   completedAt?: string | null;
-  prospect: { id: string; companyName: string; phone: string; sector: string };
+  prospect?: { id: string; companyName: string; phone: string; sector: string } | null;
+  client?: { id: string; companyName: string; phone: string; sector: string } | null;
   user: { id: string; name: string };
 }

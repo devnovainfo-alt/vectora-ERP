@@ -1,6 +1,6 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { getAppointments, getPostAppointmentFollowUps } from "@/actions/appointments";
+import { getAppointments, getPostAppointmentFollowUpsCount } from "@/actions/appointments";
 import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
 import { getCurrentUser } from "@/lib/auth";
@@ -10,9 +10,9 @@ export default async function RendezVousPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [appointments, followUps] = await Promise.all([
+  const [appointments, postAppointmentFollowUpsCount] = await Promise.all([
     getAppointments(),
-    getPostAppointmentFollowUps(),
+    getPostAppointmentFollowUpsCount(),
   ]);
 
   const prospectsList = await prisma.prospect.findMany({
@@ -35,7 +35,7 @@ export default async function RendezVousPage() {
     <AppShell>
       <AppointmentsClient
         initialAppointments={appointments}
-        initialFollowUps={followUps}
+        postAppointmentFollowUpsCount={postAppointmentFollowUpsCount}
         prospectsList={prospectsList}
         clientsList={clientsList}
         salesUsers={salesUsers}

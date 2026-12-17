@@ -488,6 +488,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
         take: 6,
         include: {
           prospect: { select: { companyName: true, contactName: true, phone: true } },
+          client: { select: { companyName: true, contactName: true, phone: true } },
         },
       }),
       prisma.prospect.findMany({
@@ -533,9 +534,9 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
         id: fol.id,
         stepNumber: fol.stepNumber,
         scheduledAt: fol.scheduledAt.toISOString(),
-        contactName: fol.prospect?.contactName || null,
-        companyName: fol.prospect?.companyName || null,
-        phone: fol.prospect?.phone || null,
+        contactName: fol.prospect?.contactName || fol.client?.contactName || null,
+        companyName: fol.prospect?.companyName || fol.client?.companyName || null,
+        phone: fol.prospect?.phone || fol.client?.phone || null,
         notes: fol.notes,
       })),
       recentProspectsList: rawRecentProspects.map((p) => {

@@ -8,7 +8,140 @@ import { revalidatePath } from "next/cache";
 import { dispatchAppointmentCreatedNotifications } from "@/actions/notifications";
 import { buildGoogleCalendarUrl } from "@/lib/googleCalendar";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
-import { addRemarkEntry } from "@/lib/remarks";
+import { addRemarkEntry, getLatestRemarkText } from "@/lib/remarks";
+import { buildRdvFollowUpSchedule } from "@/lib/followups-rdv";
+
+/**
+ * Crée (de manière idempotente) les relances post-RDV :
+ * - Passage / RDV Effectué : +1 semaine, +1 mois, +3 mois
+ * - RDV Annulé : +1 jour, +2 jours, +3 jours
+ */
+async function syncSingleAppointmentFollowUps(params: {
+  appointmentId: string;
+  status: AppointmentStatus;
+  prospectId: string | null;
+  clientId: string | null;
+  userId: string;
+  refDate: Date;
+  remark: string;
+}) {
+  const { appointmentId, status, prospectId, clientId, userId, refDate, remark } = params;
+  if (status !== AppointmentStatus.COMPLETED && status !== AppointmentStatus.CANCELLED) {
+    return 0;
+  }
+  if (!prospectId && !clientId) {
+    return 0;
+  }
+
+  const targetSourceType = status === AppointmentStatus.COMPLETED ? "RDV_COMPLETED" : "RDV_CANCELLED";
+  const oppositeSourceType = status === AppointmentStatus.COMPLETED ? "RDV_CANCELLED" : "RDV_COMPLETED";
+
+  // Clôturer d'éventuelles relances en attente du statut opposé pour ce même RDV
+  await prisma.followUp.updateMany({
+    where: {
+      appointmentId,
+      sourceType: oppositeSourceType,
+      status: FollowUpStatus.SCHEDULED,
+    },
+    data: {
+      status: FollowUpStatus.LOST,
+      notes: `Clôturée automatiquement suite au passage du RDV en ${status === AppointmentStatus.COMPLETED ? "Effectué" : "Annulé"}`,
+    },
+  });
+
+  // Vérifier si les relances pour ce RDV et ce statut existent déjà
+  const existingCount = await prisma.followUp.count({
+    where: {
+      appointmentId,
+      sourceType: targetSourceType,
+    },
+  });
+  if (existingCount > 0) {
+    return 0;
+  }
+
+  const schedule = buildRdvFollowUpSchedule(
+    status === AppointmentStatus.COMPLETED ? "COMPLETED" : "CANCELLED",
+    refDate,
+    remark
+  );
+
+  await prisma.followUp.createMany({
+    data: schedule.map((item) => ({
+      prospectId,
+      clientId,
+      appointmentId,
+      userId,
+      stepNumber: item.stepNumber,
+      sourceType: item.sourceType,
+      delayLabel: item.delayLabel,
+      scheduledAt: item.scheduledAt,
+      status: FollowUpStatus.SCHEDULED,
+      notes: item.notes,
+    })),
+  });
+
+  return schedule.length;
+}
+
+export async function syncPostAppointmentFollowUpsInternal(fallbackUserId?: string) {
+  try {
+    const finishedAppts = await prisma.appointment.findMany({
+      where: {
+        status: { in: [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED] },
+        OR: [{ prospectId: { not: null } }, { clientId: { not: null } }],
+        followUps: { none: {} },
+        ...NON_RELANCE_APPOINTMENT_WHERE,
+      },
+      include: {
+        prospect: {
+          select: {
+            id: true,
+            followUps: {
+              select: { id: true, notes: true, sourceType: true },
+            },
+          },
+        },
+      },
+      take: 100,
+    });
+
+    let synced = 0;
+    for (const appt of finishedAppts) {
+      const hasLegacyRdv = Boolean(
+        appt.prospect?.followUps?.some(
+          (f) =>
+            f.sourceType === "RDV_COMPLETED" ||
+            f.sourceType === "RDV_CANCELLED" ||
+            (f.notes || "").toUpperCase().includes("[RDV EFFECTU") ||
+            (f.notes || "").toUpperCase().includes("[RDV ANNUL")
+        )
+      );
+      if (hasLegacyRdv) continue;
+
+      const isCompleted = appt.status === AppointmentStatus.COMPLETED;
+      const remark =
+        getLatestRemarkText(appt.notes) ||
+        (isCompleted ? "Passage / RDV effectué" : "Rendez-vous annulé");
+
+      const created = await syncSingleAppointmentFollowUps({
+        appointmentId: appt.id,
+        status: appt.status,
+        prospectId: appt.prospectId,
+        clientId: appt.clientId,
+        userId: appt.userId || fallbackUserId || "",
+        refDate: appt.startTime || appt.updatedAt || new Date(),
+        remark,
+      });
+      if (created > 0) synced++;
+    }
+
+    return { synced };
+  } catch (e) {
+    console.warn("Auto sync post appointment followups error:", e);
+    return { synced: 0 };
+  }
+}
 
 export async function createAppointmentAction(data: {
   title: string;
@@ -177,81 +310,63 @@ export async function updateAppointmentStatus(
     },
   });
 
-  // Automatically schedule +3j, +7j, +15j followups when RDV is Effectué or Annulé
+  // Automatically schedule RDV follow-ups when RDV / Passage is Effectué or Annulé :
+  // - Effectué : +1 semaine, +1 mois, +3 mois
+  // - Annulé   : +1 jour, +2 jours, +3 jours
   if (
-    existing?.prospectId &&
+    existing &&
+    (existing.prospectId || existing.clientId) &&
     (status === AppointmentStatus.COMPLETED || status === AppointmentStatus.CANCELLED)
   ) {
-    const prospectId = existing.prospectId;
     const now = new Date();
     const isCompleted = status === AppointmentStatus.COMPLETED;
     const typeLabel = isCompleted ? "RDV EFFECTUÉ" : "RDV ANNULÉ";
-    const remarkClean = notes?.trim() || (isCompleted ? "Rendez-vous effectué" : "Rendez-vous annulé");
+    const remarkClean =
+      notes?.trim() ||
+      getLatestRemarkText(existing.notes) ||
+      (isCompleted ? "Passage / RDV effectué" : "Rendez-vous annulé");
 
-    // Update prospect with remark and state
-    await prisma.prospect.update({
-      where: { id: prospectId },
-      data: {
-        notes: addRemarkEntry(existing?.prospect?.notes, `[${typeLabel}] ${remarkClean}`, user.name),
-        rawState: isCompleted ? "RDV EFFECTUE" : "RDV ANNULE",
-        callStatus: "EFFECTUE",
-      },
-    });
+    if (existing.prospectId) {
+      const prospectId = existing.prospectId;
 
-    try {
-      await prisma.call.create({
+      // Update prospect with remark and state (preserve CONVERTED status if already converted)
+      await prisma.prospect.update({
+        where: { id: prospectId },
         data: {
-          prospectId,
-          userId: user.id,
-          result: isCompleted ? CallResult.INTERESTED : CallResult.NOT_INTERESTED,
-          comment: `[${typeLabel}] ${remarkClean}`,
-          durationSeconds: isCompleted ? 300 : 60,
-          calledAt: now,
+          notes: addRemarkEntry(existing?.prospect?.notes, `[${typeLabel}] ${remarkClean}`, user.name),
+          ...(existing?.prospect?.status !== ProspectStatus.CONVERTED
+            ? {
+                rawState: isCompleted ? "RDV EFFECTUE" : "RDV ANNULE",
+                callStatus: "EFFECTUE",
+              }
+            : {}),
         },
       });
-    } catch (e) {
-      console.warn("Call log skipped:", e);
+
+      try {
+        await prisma.call.create({
+          data: {
+            prospectId,
+            userId: user.id,
+            result: isCompleted ? CallResult.INTERESTED : CallResult.NOT_INTERESTED,
+            comment: `[${typeLabel}] ${remarkClean}`,
+            durationSeconds: isCompleted ? 300 : 60,
+            calledAt: now,
+          },
+        });
+      } catch (e) {
+        console.warn("Call log skipped:", e);
+      }
     }
 
-    // Automatically create 3 follow-ups (+3j, +7j, +15j)
-    const day3 = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 3);
-    const day7 = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 7);
-    const day15 = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 15);
-
-    // Étape 1 (+3j)
-    await prisma.followUp.create({
-      data: {
-        prospectId,
-        userId: existing.userId || user.id,
-        stepNumber: 1,
-        scheduledAt: day3,
-        status: FollowUpStatus.SCHEDULED,
-        notes: `[${typeLabel} +3j] ${remarkClean}`,
-      },
-    });
-
-    // Étape 2 (+7j)
-    await prisma.followUp.create({
-      data: {
-        prospectId,
-        userId: existing.userId || user.id,
-        stepNumber: 2,
-        scheduledAt: day7,
-        status: FollowUpStatus.SCHEDULED,
-        notes: `[${typeLabel} +7j] Relance Étape 2 — ${remarkClean}`,
-      },
-    });
-
-    // Étape 3 (+15j)
-    await prisma.followUp.create({
-      data: {
-        prospectId,
-        userId: existing.userId || user.id,
-        stepNumber: 3,
-        scheduledAt: day15,
-        status: FollowUpStatus.SCHEDULED,
-        notes: `[${typeLabel} +15j] Relance Étape 3 (Finale) — ${remarkClean}`,
-      },
+    await syncSingleAppointmentFollowUps({
+      appointmentId: existing.id,
+      status,
+      prospectId: existing.prospectId,
+      clientId: existing.clientId,
+      userId: existing.userId || user.id,
+      refDate: now,
+      remark: remarkClean,
     });
   }
 
@@ -336,6 +451,42 @@ export async function updateAppointmentAction(data: {
         data: { notes: data.notes.trim() },
       });
     } catch {}
+  }
+
+  // If status transitioned to COMPLETED or CANCELLED via edit modal, schedule RDV follow-ups
+  if (
+    data.status !== undefined &&
+    data.status !== existing.status &&
+    (data.status === AppointmentStatus.COMPLETED || data.status === AppointmentStatus.CANCELLED) &&
+    (updated.prospectId || updated.clientId)
+  ) {
+    const isCompleted = data.status === AppointmentStatus.COMPLETED;
+    const remarkClean =
+      data.notes?.trim() ||
+      getLatestRemarkText(updated.notes) ||
+      (isCompleted ? "Passage / RDV effectué" : "Rendez-vous annulé");
+
+    if (updated.prospectId && existing.prospect?.status !== ProspectStatus.CONVERTED) {
+      try {
+        await prisma.prospect.update({
+          where: { id: updated.prospectId },
+          data: {
+            rawState: isCompleted ? "RDV EFFECTUE" : "RDV ANNULE",
+            callStatus: "EFFECTUE",
+          },
+        });
+      } catch {}
+    }
+
+    await syncSingleAppointmentFollowUps({
+      appointmentId: updated.id,
+      status: data.status,
+      prospectId: updated.prospectId,
+      clientId: updated.clientId,
+      userId: updated.userId || user.id,
+      refDate: new Date(),
+      remark: remarkClean,
+    });
   }
 
   await createAuditLog({
@@ -423,88 +574,53 @@ export async function getPostAppointmentFollowUps(params: {
 } = {}) {
   const user = await requireAuth();
 
-  const whereClause: any = {};
+  await syncPostAppointmentFollowUpsInternal(user.id);
+
+  const whereClause: any = {
+    OR: [
+      { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
+      { notes: { startsWith: "[RDV EFFECTU" } },
+      { notes: { startsWith: "[RDV ANNUL" } },
+    ],
+  };
   if (params.userId && params.userId !== "ALL") {
     whereClause.userId = params.userId;
   }
 
-  // Ensure any completed or cancelled appointment has its 3 follow-up steps
-  try {
-    const finishedAppts = await prisma.appointment.findMany({
-      where: {
-        status: { in: [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED] },
-        prospectId: { not: null },
-        ...NON_RELANCE_APPOINTMENT_WHERE,
-      },
-      include: {
-        prospect: {
-          include: {
-            followUps: true,
-          },
-        },
-      },
-    });
-
-    for (const appt of finishedAppts) {
-      if (appt.prospect && appt.prospect.followUps.length === 0) {
-        const isCompleted = appt.status === AppointmentStatus.COMPLETED;
-        const typeLabel = isCompleted ? "RDV EFFECTUÉ" : "RDV ANNULÉ";
-        const remark = appt.notes || (isCompleted ? "Rendez-vous effectué" : "Rendez-vous annulé");
-        const refDate = appt.startTime || new Date();
-
-        await prisma.followUp.createMany({
-          data: [
-            {
-              prospectId: appt.prospect.id,
-              userId: appt.userId || user.id,
-              stepNumber: 1,
-              scheduledAt: new Date(refDate.getTime() + 1000 * 60 * 60 * 24 * 3),
-              status: FollowUpStatus.SCHEDULED,
-              notes: `[${typeLabel} +3j] ${remark}`,
-            },
-            {
-              prospectId: appt.prospect.id,
-              userId: appt.userId || user.id,
-              stepNumber: 2,
-              scheduledAt: new Date(refDate.getTime() + 1000 * 60 * 60 * 24 * 7),
-              status: FollowUpStatus.SCHEDULED,
-              notes: `[${typeLabel} +7j] Relance Étape 2 — ${remark}`,
-            },
-            {
-              prospectId: appt.prospect.id,
-              userId: appt.userId || user.id,
-              stepNumber: 3,
-              scheduledAt: new Date(refDate.getTime() + 1000 * 60 * 60 * 24 * 15),
-              status: FollowUpStatus.SCHEDULED,
-              notes: `[${typeLabel} +15j] Relance Étape 3 (Finale) — ${remark}`,
-            },
-          ],
-        });
-      }
-    }
-  } catch (e) {
-    console.warn("Auto sync post appointment followups error:", e);
-  }
-
   const followUps = await prisma.followUp.findMany({
-    where: {
-      ...whereClause,
-      prospect: {
-        appointments: {
-          some: {
-            ...NON_RELANCE_APPOINTMENT_WHERE,
-          },
-        },
-      },
-    },
+    where: whereClause,
     include: {
       prospect: {
         include: {
           assignedTo: { select: { id: true, name: true } },
           appointments: {
-            select: { id: true, status: true, title: true, startTime: true, notes: true },
+            select: { id: true, status: true, title: true, type: true, startTime: true, notes: true },
             orderBy: { startTime: "desc" },
           },
+        },
+      },
+      client: {
+        select: {
+          id: true,
+          companyName: true,
+          contactName: true,
+          phone: true,
+          sector: true,
+          wilaya: true,
+          address: true,
+          notes: true,
+          email: true,
+        },
+      },
+      appointment: {
+        select: {
+          id: true,
+          title: true,
+          type: true,
+          status: true,
+          startTime: true,
+          location: true,
+          notes: true,
         },
       },
       user: { select: { id: true, name: true } },
@@ -513,6 +629,24 @@ export async function getPostAppointmentFollowUps(params: {
   });
 
   return followUps;
+}
+
+export async function getPostAppointmentFollowUpsCount() {
+  const user = await requireAuth();
+  await syncPostAppointmentFollowUpsInternal(user.id);
+  const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
+
+  return prisma.followUp.count({
+    where: {
+      ...(isPrivileged ? {} : { userId: user.id }),
+      status: FollowUpStatus.SCHEDULED,
+      OR: [
+        { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
+        { notes: { startsWith: "[RDV EFFECTU" } },
+        { notes: { startsWith: "[RDV ANNUL" } },
+      ],
+    },
+  });
 }
 
 export async function deleteAppointmentAction(id: string) {

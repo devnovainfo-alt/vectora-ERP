@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   APPOINTMENT_TYPES,
@@ -31,7 +32,6 @@ import {
   rescheduleAppointmentAction,
   deleteAppointmentAction,
 } from "@/actions/appointments";
-import { processFollowUpAction, rescheduleFollowUpAction, logFollowUpCallAction } from "@/actions/followups";
 import { convertProspectToClient } from "@/actions/prospects";
 import {
   CustomOfferConfigurator,
@@ -120,7 +120,7 @@ interface AppointmentItem {
 
 interface Props {
   initialAppointments: AppointmentItem[];
-  initialFollowUps?: any[];
+  postAppointmentFollowUpsCount?: number;
   prospectsList: {
     id: string;
     companyName: string;
@@ -173,7 +173,7 @@ const MANUAL_APPOINTMENT_PRESETS = [
 
 export function AppointmentsClient({
   initialAppointments,
-  initialFollowUps = [],
+  postAppointmentFollowUpsCount = 0,
   prospectsList,
   clientsList,
   salesUsers = [],
@@ -181,31 +181,25 @@ export function AppointmentsClient({
 }: Props) {
   const router = useRouter();
   const [appointments, setAppointments] = useState<AppointmentItem[]>(initialAppointments);
-  const [followUps, setFollowUps] = useState<any[]>(initialFollowUps);
-  const [viewMode, setViewMode] = useState<"calendar" | "list" | "relances_rdv">("calendar");
+  const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem("crm_appointments_view_mode");
-      if (saved === "calendar" || saved === "list" || saved === "relances_rdv") {
-        setViewMode(saved as any);
+      if (saved === "calendar" || saved === "list") {
+        setViewMode(saved);
       } else if (typeof window !== "undefined" && window.innerWidth < 768) {
         setViewMode("list");
       }
     } catch {}
   }, []);
 
-  const handleSetViewMode = (mode: "calendar" | "list" | "relances_rdv") => {
+  const handleSetViewMode = (mode: "calendar" | "list") => {
     setViewMode(mode);
     try {
       localStorage.setItem("crm_appointments_view_mode", mode);
     } catch {}
   };
-
-  // Filters for Relances Post-RDV
-  const [relanceSearch, setRelanceSearch] = useState("");
-  const [relanceStepFilter, setRelanceStepFilter] = useState("");
-  const [relanceStatusFilter, setRelanceStatusFilter] = useState("");
 
   // Commercial Filter: "ALL" for all commercials, or specific user ID
   const [selectedCommercialId, setSelectedCommercialId] = useState<string>("ALL");
@@ -256,23 +250,6 @@ export function AppointmentsClient({
     type: "success" | "error";
     text: string;
   } | null>(null);
-
-  // Follow-up Reschedule Modal State (Post-RDV)
-  const [rescheduleFollowUpModalOpen, setRescheduleFollowUpModalOpen] = useState(false);
-  const [targetFollowUp, setTargetFollowUp] = useState<any | null>(null);
-  const [followUpRescheduleDate, setFollowUpRescheduleDate] = useState("");
-  const [followUpRescheduleNotes, setFollowUpRescheduleNotes] = useState("");
-  const [followUpRescheduleBase, setFollowUpRescheduleBase] = useState<"today" | "initial">("today");
-  const [followUpModalError, setFollowUpModalError] = useState<string | null>(null);
-  const [isFollowUpRescheduling, setIsFollowUpRescheduling] = useState(false);
-
-  // Follow-up Call Modal State (+ APPEL)
-  const [followUpCallModalOpen, setFollowUpCallModalOpen] = useState(false);
-  const [targetFollowUpCall, setTargetFollowUpCall] = useState<any | null>(null);
-  const [followUpCallResult, setFollowUpCallResult] = useState<CallResult>(CallResult.INTERESTED);
-  const [followUpCallComment, setFollowUpCallComment] = useState("");
-  const [followUpCallDuration, setFollowUpCallDuration] = useState("60");
-  const [isLoggingFollowUpCall, setIsLoggingFollowUpCall] = useState(false);
 
   // New Appointment Form State
   const [form, setForm] = useState({
@@ -712,9 +689,9 @@ export function AppointmentsClient({
       setFeedbackMessage({
         type: "success",
         text: isCompleted
-          ? `Rendez-vous marqué "Effectué" ! Les relances automatiques à +3j, +7j et +15j ont été programmées.`
+          ? `Rendez-vous marqué "Effectué" ! Les relances automatiques (+1 semaine, +1 mois, +3 mois) ont été programmées dans la section Relances.`
           : isCancelled
-          ? `Rendez-vous Annulé (Motif enregistré). Les relances automatiques à +3j, +7j et +15j ont été programmées.`
+          ? `Rendez-vous Annulé (Motif enregistré). Les relances automatiques (+1j, +2j, +3j) ont été programmées dans la section Relances.`
           : `Statut du rendez-vous mis à jour : ${APPOINTMENT_STATUSES[newStatus]?.label}`,
       });
       router.refresh();
@@ -765,155 +742,6 @@ export function AppointmentsClient({
     }
   };
 
-  // Follow-up action buttons handler
-  const handleFollowUpDecision = async (
-    followUpId: string,
-    decision: "NOT_INTERESTED" | "INTERESTED" | "RETRY" | "RETRY_15"
-  ) => {
-    setIsLoading(true);
-    try {
-      const res = await processFollowUpAction({
-        followUpId,
-        decision,
-      });
-      if (res.success) {
-        setFeedbackMessage({
-          type: "success",
-          text:
-            decision === "NOT_INTERESTED"
-              ? "Relance clôturée : Prospect marqué non intéressé."
-              : decision === "INTERESTED"
-              ? "Relance validée ! Nouvelle relance programmée à J+3."
-              : decision === "RETRY_15"
-              ? "Relance reportée : Nouvelle relance programmée à J+15."
-              : "Relance reportée : Nouvelle relance programmée à J+7.",
-        });
-        window.location.reload();
-      }
-    } catch (err: any) {
-      setFeedbackMessage({
-        type: "error",
-        text: err?.message || "Erreur lors du traitement de la relance",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const openFollowUpReschedule = (item: any) => {
-    setTargetFollowUp(item);
-    setFollowUpModalError(null);
-    const itemDate = new Date(item.scheduledAt);
-    const isFuture = !isNaN(itemDate.getTime()) && itemDate > new Date();
-    const defaultBase: "today" | "initial" = isFuture ? "initial" : "today";
-    setFollowUpRescheduleBase(defaultBase);
-
-    const baseDate = defaultBase === "initial" ? itemDate : new Date();
-    const nextDay = new Date(baseDate);
-    nextDay.setDate(nextDay.getDate() + 1);
-    const targetStr = toLocalDateString(nextDay);
-    setFollowUpRescheduleDate(targetStr);
-    setFollowUpRescheduleNotes(
-      getLatestRemarkText(item.notes) || `Relance reportée au ${formatDate(nextDay)} (+1j)`
-    );
-    setRescheduleFollowUpModalOpen(true);
-  };
-
-  const handleFollowUpQuickAddDays = (days: number, forceBase?: "today" | "initial", executeNow = false) => {
-    const baseChoice = forceBase || followUpRescheduleBase;
-    let baseDate = new Date();
-    if (baseChoice === "initial" && targetFollowUp?.scheduledAt) {
-      const dInit = new Date(targetFollowUp.scheduledAt);
-      if (!isNaN(dInit.getTime())) {
-        baseDate = dInit;
-      }
-    }
-    const target = new Date(baseDate);
-    target.setDate(target.getDate() + days);
-    const dateStr = toLocalDateString(target);
-    setFollowUpRescheduleDate(dateStr);
-
-    const label = days === 1 ? "Demain (+1j)" : `+${days} jours`;
-    const newNote = `Relance reportée de ${days} jour${days > 1 ? "s" : ""} au ${formatDate(target)} (${label})`;
-    setFollowUpRescheduleNotes(newNote);
-
-    if (executeNow) {
-      handleExecuteFollowUpReschedule(dateStr, newNote);
-    }
-  };
-
-  const handleExecuteFollowUpReschedule = async (targetDate: string, targetNotes: string) => {
-    if (!targetFollowUp || !targetDate) return;
-    setIsFollowUpRescheduling(true);
-    setFollowUpModalError(null);
-    try {
-      const res = await rescheduleFollowUpAction({
-        followUpId: targetFollowUp.id,
-        scheduledAt: targetDate,
-        notes: targetNotes,
-      });
-      if (res.success) {
-        setFeedbackMessage({
-          type: "success",
-          text: `Relance reportée avec succès au ${formatDate(targetDate)}.`,
-        });
-        setRescheduleFollowUpModalOpen(false);
-        setTargetFollowUp(null);
-        window.location.reload();
-      }
-    } catch (err: any) {
-      setFollowUpModalError(err?.message || "Erreur lors du report de la relance");
-    } finally {
-      setIsFollowUpRescheduling(false);
-    }
-  };
-
-  const handleFollowUpRescheduleSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!targetFollowUp || !followUpRescheduleDate) return;
-    await handleExecuteFollowUpReschedule(followUpRescheduleDate, followUpRescheduleNotes);
-  };
-
-  const openFollowUpCallModal = (item: any) => {
-    setTargetFollowUpCall(item);
-    setFollowUpCallResult(CallResult.INTERESTED);
-    setFollowUpCallComment(getLatestRemarkText(item.notes));
-    setFollowUpCallDuration("60");
-    setFollowUpCallModalOpen(true);
-  };
-
-  const handleFollowUpCallSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetFollowUpCall) return;
-
-    setIsLoggingFollowUpCall(true);
-    try {
-      const res = await logFollowUpCallAction({
-        followUpId: targetFollowUpCall.id,
-        result: followUpCallResult,
-        comment: followUpCallComment,
-        durationSeconds: Number(followUpCallDuration) || 60,
-      });
-
-      if (res.success) {
-        setFeedbackMessage({
-          type: "success",
-          text: `✓ Appel enregistré avec succès ! Le prospect "${targetFollowUpCall.prospect?.companyName || "Prospect"}" a été ajouté dans la section Appels.`,
-        });
-        setFollowUpCallModalOpen(false);
-        setTargetFollowUpCall(null);
-        window.location.reload();
-      }
-    } catch (err: any) {
-      setFeedbackMessage({
-        type: "error",
-        text: err?.message || "Erreur lors de l'enregistrement de l'appel",
-      });
-    } finally {
-      setIsLoggingFollowUpCall(false);
-    }
-  };
-
   // Convert Prospect to Client (Directly from Rendez-vous!)
   const handleConvertSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -948,36 +776,6 @@ export function AppointmentsClient({
     });
     window.location.reload();
   };
-
-  // Filtered follow-ups for post-RDV relances
-  const filteredFollowUps = useMemo(() => {
-    return followUps.filter((item: any) => {
-      const prospect = item.prospect;
-      if (!prospect) return false;
-
-      const matchesCommercial =
-        !selectedCommercialId ||
-        selectedCommercialId === "ALL" ||
-        item.userId === selectedCommercialId ||
-        item.user?.id === selectedCommercialId;
-
-      const matchesSearch =
-        !relanceSearch ||
-        prospect.companyName?.toLowerCase().includes(relanceSearch.toLowerCase()) ||
-        prospect.phone?.includes(relanceSearch) ||
-        item.user?.name?.toLowerCase().includes(relanceSearch.toLowerCase());
-
-      const matchesStep = !relanceStepFilter || String(item.stepNumber) === relanceStepFilter;
-
-      const lastAppt = prospect.appointments?.[0];
-      const matchesStatus =
-        !relanceStatusFilter ||
-        (relanceStatusFilter === "COMPLETED" && lastAppt?.status === "COMPLETED") ||
-        (relanceStatusFilter === "CANCELLED" && lastAppt?.status === "CANCELLED");
-
-      return matchesCommercial && matchesSearch && matchesStep && matchesStatus;
-    });
-  }, [followUps, selectedCommercialId, relanceSearch, relanceStepFilter, relanceStatusFilter]);
 
   const filteredAppointments = useMemo(() => {
     const isCallRelance = (a: AppointmentItem) => {
@@ -1136,7 +934,7 @@ export function AppointmentsClient({
             {/* View Toggle */}
             <div className="flex flex-wrap bg-neutral-900 border border-neutral-800 rounded-xl p-1 text-xs">
               <button
-                onClick={() => setViewMode("calendar")}
+                onClick={() => handleSetViewMode("calendar")}
                 className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 font-semibold rounded-lg transition-colors cursor-pointer ${
                   viewMode === "calendar"
                     ? "bg-neutral-800 text-white shadow-xs"
@@ -1147,7 +945,7 @@ export function AppointmentsClient({
                 <span>Calendrier</span>
               </button>
               <button
-                onClick={() => setViewMode("list")}
+                onClick={() => handleSetViewMode("list")}
                 className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 font-semibold rounded-lg transition-colors cursor-pointer ${
                   viewMode === "list"
                     ? "bg-neutral-800 text-white shadow-xs"
@@ -1157,17 +955,14 @@ export function AppointmentsClient({
                 <List className="w-3.5 h-3.5" />
                 <span>Liste ({filteredAppointments.length})</span>
               </button>
-              <button
-                onClick={() => setViewMode("relances_rdv")}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 font-semibold rounded-lg transition-colors cursor-pointer ${
-                  viewMode === "relances_rdv"
-                    ? "bg-neutral-800 text-white shadow-xs"
-                    : "text-neutral-400 hover:text-neutral-200"
-                }`}
+              <Link
+                href="/relances?tab=rdv"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 font-semibold rounded-lg transition-colors text-purple-300 hover:text-white hover:bg-purple-500/20"
+                title="Ouvrir la partie spéciale Relances RDV dans la section Relances"
               >
                 <Clock className="w-3.5 h-3.5" />
-                <span>Relances ({filteredFollowUps.length})</span>
-              </button>
+                <span>Relances RDV ({postAppointmentFollowUpsCount})</span>
+              </Link>
             </div>
 
             <Button
@@ -1842,275 +1637,6 @@ export function AppointmentsClient({
               </div>
             );
           })}
-        </div>
-      )}
-
-      {/* 3. VUE RELANCES POST-RDV (EFFECTUES & ANNULES : +3J, +7J, +15J) */}
-      {viewMode === "relances_rdv" && (
-        <div className="space-y-4">
-          {/* Filters Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-neutral-900/60 border border-neutral-800 p-3 rounded-2xl">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
-              <input
-                type="text"
-                placeholder="Rechercher prospect, téléphone..."
-                value={relanceSearch}
-                onChange={(e) => setRelanceSearch(e.target.value)}
-                className="w-full h-9 pl-9 pr-3 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-200 placeholder:text-neutral-500 focus:outline-none focus:border-purple-500"
-              />
-            </div>
-
-            <select
-              value={relanceStepFilter}
-              onChange={(e) => setRelanceStepFilter(e.target.value)}
-              className="h-9 px-3 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-200 focus:outline-none focus:border-purple-500"
-            >
-              <option value="">Toutes les étapes (+3j, +7j, +15j)</option>
-              <option value="1">Étape 1 (+3 jours)</option>
-              <option value="2">Étape 2 (+7 jours)</option>
-              <option value="3">Étape 3 (+15 jours)</option>
-            </select>
-
-            <select
-              value={relanceStatusFilter}
-              onChange={(e) => setRelanceStatusFilter(e.target.value)}
-              className="h-9 px-3 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-200 focus:outline-none focus:border-purple-500"
-            >
-              <option value="">Tous les types de RDV</option>
-              <option value="COMPLETED">RDV Effectués (✓)</option>
-              <option value="CANCELLED">RDV Annulés (✗)</option>
-            </select>
-
-            <div className="flex items-center justify-between px-3 py-1 bg-neutral-950/60 border border-neutral-800/80 rounded-xl text-xs text-neutral-400">
-              <span>Total relances :</span>
-              <span className="font-bold text-purple-400 text-sm">
-                {filteredFollowUps.length} relance(s)
-              </span>
-            </div>
-          </div>
-
-          {/* TABLEAU 10 COLONNES DE PROSPECTION */}
-          <div className="bg-neutral-900/80 border border-neutral-800/80 rounded-2xl overflow-hidden shadow-xl">
-            <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700">
-              <table className="w-full text-left text-xs whitespace-nowrap">
-                <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3 px-3">CLIENT</th>
-                    <th className="py-3 px-3">NUMERO</th>
-                    <th className="py-3 px-3">DATE</th>
-                    <th className="py-3 px-3">TYPE</th>
-                    <th className="py-3 px-3">ADRESS</th>
-                    <th className="py-3 px-3">APPEL</th>
-                    <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
-                    <th className="py-3 px-3">PERSONNE CONTACTÉE</th>
-                    <th className="py-3 px-3">MAIL</th>
-                    <th className="py-3 px-3">REPENSE</th>
-                    <th className="py-3 px-3">REMARQUE</th>
-                    <th className="py-3 px-3 text-blue-400 bg-blue-950/20">COMMERCIAL</th>
-                    <th className="py-3 px-3 text-right">ACTIONS</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
-                  {filteredFollowUps.length === 0 && (
-                    <tr>
-                      <td colSpan={13} className="py-12 text-center text-neutral-500 font-normal">
-                        Aucune relance post-rendez-vous enregistrée. Dès qu'un RDV est marqué "Effectué" ou "Annulé", ses relances automatiques à +3j, +7j et +15j apparaîtront directement ici.
-                      </td>
-                    </tr>
-                  )}
-
-                  {filteredFollowUps.map((item: any) => {
-                    const prospect = item.prospect;
-                    if (!prospect) return null;
-
-                    const lastAppt = prospect.appointments?.[0];
-                    const isCompleted = lastAppt?.status === "COMPLETED";
-                    const isCancelled = lastAppt?.status === "CANCELLED";
-
-                    const stepBadge =
-                      item.stepNumber === 1
-                        ? "+3j"
-                        : item.stepNumber === 2
-                        ? "+7j"
-                        : "+15j";
-
-                    return (
-                      <tr key={item.id} className="hover:bg-neutral-800/40 transition-colors">
-                        {/* 1. CLIENT */}
-                        <td className="py-2.5 px-3 font-semibold text-neutral-100 max-w-[200px]">
-                          <div className="flex items-center gap-1.5 truncate">
-                            <Building className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                            <span className="truncate">{prospect.companyName}</span>
-                          </div>
-                          <div className="flex items-center gap-1 mt-0.5">
-                            {isCompleted && (
-                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
-                                ✓ RDV Effectué
-                              </span>
-                            )}
-                            {isCancelled && (
-                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-400 border border-rose-500/20 font-semibold">
-                                ✗ RDV Annulé
-                              </span>
-                            )}
-                            {!isCompleted && !isCancelled && (
-                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-semibold">
-                                RDV
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* 2. NUMERO */}
-                        <td className="py-2.5 px-3 font-mono text-[11px]">
-                          <a
-                            href={`tel:${prospect.phone}`}
-                            onClick={() => {
-                              trackCommunicationClick({
-                                type: "PHONE",
-                                targetName: prospect.companyName || prospect.contactName,
-                                phone: prospect.phone,
-                                entityType: "PROSPECT",
-                                entityId: prospect.id,
-                              });
-                            }}
-                            className="text-emerald-400 hover:underline flex items-center gap-1"
-                          >
-                            <Phone className="w-3 h-3" />
-                            <span>{prospect.phone}</span>
-                          </a>
-                        </td>
-
-                        {/* 3. DATE */}
-                        <td className="py-2.5 px-3">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-neutral-200 font-medium">
-                              {formatDate(item.scheduledAt)}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[10px] font-bold font-mono">
-                              {stepBadge}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* 4. TYPE */}
-                        <td className="py-2.5 px-3">
-                          <span className="text-blue-400 font-medium">{prospect.sector || "Général"}</span>
-                        </td>
-
-                        {/* 5. ADRESS */}
-                        <td className="py-2.5 px-3 text-neutral-400">
-                          {prospect.wilaya || prospect.address || "Alger"}
-                        </td>
-
-                        {/* 6. APPEL */}
-                        <td className="py-2.5 px-3">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] bg-neutral-800 text-neutral-300 border border-neutral-700 font-medium">
-                            {prospect.callStatus || "EFFECTUE"}
-                          </span>
-                        </td>
-
-                        {/* 7. RÉSULTAT D'APPEL */}
-                        <td className="py-2.5 px-3">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                            {isCompleted ? "Intéressé (Post-RDV)" : isCancelled ? "À rappeler" : "RDV Fixé"}
-                          </span>
-                        </td>
-
-                        {/* 7b. PERSONNE CONTACTÉE */}
-                        <td className="py-2.5 px-3 text-neutral-300 text-[11px] max-w-[140px] truncate" title={prospect.contactName || ""}>
-                          {prospect.contactName || "—"}
-                        </td>
-
-                        {/* 8. MAIL */}
-                        <td className="py-2.5 px-3 text-neutral-400 font-mono text-[11px]">
-                          {prospect.email || "—"}
-                        </td>
-
-                        {/* 9. REPENSE */}
-                        <td className="py-2.5 px-3 text-neutral-300 max-w-[140px] truncate" title={prospect.response || ""}>
-                          {prospect.response || (isCompleted ? "RDV effectué" : isCancelled ? "RDV non honoré" : "En attente")}
-                        </td>
-
-                        {/* 10. REMARQUE (historique) */}
-                      <td className="py-3 px-3 text-[11px] text-neutral-400 max-w-[220px] align-top">
-                        {(() => {
-                          const v = item.notes || lastAppt?.notes || "";
-                          const latest = getLatestRemarkText(v);
-                          return latest ? (
-                            <div className="whitespace-normal line-clamp-3">
-                              <span className="text-neutral-300">{latest}</span>
-                            </div>
-                          ) : (
-                            <span className="italic text-neutral-500">Aucune remarque</span>
-                          );
-                        })()}
-                      </td>
-
-                        {/* 11. COMMERCIAL */}
-                        <td className="py-2.5 px-3 text-neutral-300 font-medium bg-blue-950/10">
-                          {prospect.assignedTo?.name || item.user?.name || "Non assigné"}
-                        </td>
-
-                        {/* 12. ACTIONS */}
-                        <td className="py-2.5 px-3 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            {/* REPORTER */}
-                            <button
-                              type="button"
-                              onClick={() => openFollowUpReschedule(item)}
-                              className="px-2 py-1 bg-amber-500/10 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/20 rounded-md text-[10px] font-semibold transition-colors cursor-pointer"
-                              title="Reporter la relance à une date personnalisée"
-                            >
-                              Reporter
-                            </button>
-
-                            {/* + APPEL (AJOUTER DANS LES APPELS) */}
-                            <button
-                              type="button"
-                              onClick={() => openFollowUpCallModal(item)}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-sm active:scale-[0.98]"
-                              title="Enregistrer un appel et ajouter dans les appels"
-                            >
-                              <PhoneCall className="w-3 h-3" />
-                              <span>+ APPEL</span>
-                            </button>
-
-                            {prospect.status !== "CONVERTED" && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  openConvertModal({
-                                    id: lastAppt?.id || item.id,
-                                    title: `RDV - ${prospect.companyName}`,
-                                    type: "COMMERCIAL_VISIT",
-                                    status: "COMPLETED",
-                                    startTime: new Date(),
-                                    endTime: new Date(),
-                                    durationMin: 60,
-                                    location: null,
-                                    notes: item.notes,
-                                    user: item.user,
-                                    prospect: prospect,
-                                    client: null,
-                                  });
-                                }}
-                                className="px-2 py-1 bg-gradient-to-r from-emerald-600 to-blue-600 hover:from-emerald-500 hover:to-blue-500 text-white rounded-md text-[10px] font-bold transition-colors cursor-pointer"
-                                title="Convertir ce prospect en client officiel"
-                              >
-                                Convertir
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
         </div>
       )}
 
@@ -3461,468 +2987,6 @@ export function AppointmentsClient({
         </form>
       </Modal>
 
-      {/* MODAL 4: REPORTER UNE RELANCE POST-RDV */}
-      <Modal
-        isOpen={rescheduleFollowUpModalOpen}
-        onClose={() => {
-          setRescheduleFollowUpModalOpen(false);
-          setTargetFollowUp(null);
-        }}
-        title="Reporter la relance post-RDV"
-        description={
-          targetFollowUp
-            ? `Fixez une nouvelle date d'échéance pour ${targetFollowUp.prospect?.companyName || "le prospect"}`
-            : "Fixez une nouvelle date d'échéance"
-        }
-        maxWidth="md"
-      >
-        {targetFollowUp && (
-          <form onSubmit={handleFollowUpRescheduleSubmit} className="space-y-4">
-            {/* Prospect Info Card */}
-            <div className="p-3 bg-neutral-950/80 border border-neutral-800 rounded-xl space-y-1.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-neutral-400">Entreprise :</span>
-                <span className="font-bold text-neutral-100">
-                  {targetFollowUp.prospect?.companyName || "Prospect"}
-                </span>
-              </div>
-              {targetFollowUp.prospect?.phone && (
-                <div className="flex items-center justify-between">
-                  <span className="text-neutral-400">Téléphone :</span>
-                  <span className="font-mono text-emerald-400">
-                    {targetFollowUp.prospect.phone}
-                  </span>
-                </div>
-              )}
-              <div className="flex items-center justify-between">
-                <span className="text-neutral-400">Date initiale :</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-neutral-200 font-semibold">
-                    {formatDate(targetFollowUp.scheduledAt)}
-                  </span>
-                  {new Date(targetFollowUp.scheduledAt) < new Date() ? (
-                    <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                      Échue
-                    </span>
-                  ) : (
-                    <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                      À venir
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Error in modal if any */}
-            {followUpModalError && (
-              <div className="p-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-                <span>{followUpModalError}</span>
-              </div>
-            )}
-
-            {/* Raccourcis rapides */}
-            <div className="space-y-2">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                <label className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Raccourcis rapides d'échéance :</span>
-                </label>
-
-                {/* Sélecteur de base de calcul */}
-                <div className="flex items-center bg-neutral-900 border border-neutral-800 rounded-lg p-0.5 text-[10px] self-start sm:self-auto">
-                  <button
-                    type="button"
-                    onClick={() => setFollowUpRescheduleBase("today")}
-                    className={`px-2 py-0.5 rounded-md font-medium transition-all cursor-pointer ${
-                      followUpRescheduleBase === "today"
-                        ? "bg-amber-500 text-neutral-950 font-bold shadow-xs"
-                        : "text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    Depuis Aujourd'hui ({formatDate(new Date())})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFollowUpRescheduleBase("initial")}
-                    className={`px-2 py-0.5 rounded-md font-medium transition-all cursor-pointer ${
-                      followUpRescheduleBase === "initial"
-                        ? "bg-amber-500 text-neutral-950 font-bold shadow-xs"
-                        : "text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    Depuis Date Initiale ({formatDate(targetFollowUp.scheduledAt)})
-                  </button>
-                </div>
-              </div>
-
-              {/* Context notification */}
-              {new Date(targetFollowUp.scheduledAt) < new Date() && followUpRescheduleBase === "today" && (
-                <div className="px-2.5 py-1 rounded-lg bg-blue-950/30 border border-blue-500/30 text-[11px] text-blue-300 flex items-center gap-1.5">
-                  <Clock className="w-3 h-3 text-blue-400 shrink-0" />
-                  <span>
-                    La date initiale ({formatDate(targetFollowUp.scheduledAt)}) étant déjà passée, les délais ci-dessous sont calculés à partir <strong>d'aujourd'hui ({formatDate(new Date())})</strong>.
-                  </span>
-                </div>
-              )}
-
-              {/* Grille des 4 raccourcis */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[
-                  { label: "Demain", days: 1, tag: "+1j" },
-                  { label: "+3 jours", days: 3, tag: "+3j" },
-                  { label: "+7 jours", days: 7, tag: "+7j" },
-                  { label: "+15 jours", days: 15, tag: "+15j" },
-                ].map((s) => {
-                  let base = new Date();
-                  if (followUpRescheduleBase === "initial" && targetFollowUp?.scheduledAt) {
-                    const dInit = new Date(targetFollowUp.scheduledAt);
-                    if (!isNaN(dInit.getTime())) base = dInit;
-                  }
-                  const target = new Date(base);
-                  target.setDate(target.getDate() + s.days);
-                  const sDateStr = toLocalDateString(target);
-                  const isSelected = followUpRescheduleDate === sDateStr;
-
-                  return (
-                    <div
-                      key={s.days}
-                      onClick={() => handleFollowUpQuickAddDays(s.days)}
-                      className={`p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                        isSelected
-                          ? "bg-amber-500/15 border-amber-500 ring-2 ring-amber-500/40 shadow-md shadow-amber-500/10"
-                          : "bg-neutral-900/80 border-neutral-800 hover:border-neutral-700 hover:bg-neutral-850"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className={`text-xs font-bold ${isSelected ? "text-amber-300" : "text-neutral-200"}`}>
-                          {s.label}
-                        </span>
-                        {isSelected ? (
-                          <span className="w-3.5 h-3.5 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center text-[10px] font-extrabold">
-                            ✓
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-mono text-neutral-500 font-semibold">{s.tag}</span>
-                        )}
-                      </div>
-
-                      <div className="mt-2 pt-1.5 border-t border-neutral-800/80 flex items-center justify-between gap-1">
-                        <span className={`text-[11px] font-mono font-semibold truncate ${isSelected ? "text-amber-400 font-bold" : "text-neutral-400"}`}>
-                          {formatDate(target)}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={isFollowUpRescheduling}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleFollowUpQuickAddDays(s.days, undefined, true);
-                          }}
-                          className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 hover:bg-amber-500 hover:text-neutral-950 text-amber-300 border border-amber-500/30 transition-colors shrink-0"
-                          title="Appliquer et reporter immédiatement en 1 clic"
-                        >
-                          ⚡ 1-clic
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Date Input */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-neutral-300">
-                  Nouvelle date de relance * :
-                </label>
-                {followUpRescheduleDate && (
-                  <span className="text-[11px] font-mono text-amber-400 font-semibold">
-                    Échéance : {formatDate(followUpRescheduleDate)}
-                  </span>
-                )}
-              </div>
-              <Input
-                type="date"
-                value={followUpRescheduleDate}
-                onChange={(e) => {
-                  setFollowUpRescheduleDate(e.target.value);
-                  setFollowUpRescheduleNotes(
-                    `Relance reportée manuellement au ${formatDate(e.target.value)}`
-                  );
-                }}
-                required
-              />
-            </div>
-
-            {/* Notes / Reason */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-neutral-300">Note ou raison du report :</label>
-              <textarea
-                rows={2}
-                value={followUpRescheduleNotes}
-                onChange={(e) => setFollowUpRescheduleNotes(e.target.value)}
-                placeholder="ex: Client demande un délai supplémentaire..."
-                className="w-full p-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-amber-500 transition-colors"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-neutral-800">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setRescheduleFollowUpModalOpen(false);
-                  setTargetFollowUp(null);
-                  setFollowUpModalError(null);
-                }}
-              >
-                Annuler
-              </Button>
-              <Button
-                type="submit"
-                isLoading={isFollowUpRescheduling}
-                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold"
-              >
-                {followUpRescheduleDate
-                  ? `✓ Confirmer le report au ${formatDate(followUpRescheduleDate)}`
-                  : "Confirmer le report"}
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-
-      {/* MODAL: + APPEL (JOURNALISER L'APPEL ET AJOUTER DANS LES APPELS) */}
-      <Modal
-        isOpen={followUpCallModalOpen}
-        onClose={() => {
-          setFollowUpCallModalOpen(false);
-          setTargetFollowUpCall(null);
-        }}
-        title={`+ APPEL : ${targetFollowUpCall?.prospect?.companyName || "Prospect"}`}
-        description="Enregistrez l'appel et ajoutez automatiquement le prospect dans la section Appels"
-        maxWidth="lg"
-      >
-        {targetFollowUpCall && (
-          <form onSubmit={handleFollowUpCallSubmit} className="space-y-4">
-            {/* Prospect summary banner */}
-            <div className="p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-xl space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h4 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
-                    <Building className="w-4 h-4 text-emerald-400" />
-                    {targetFollowUpCall.prospect?.companyName}
-                  </h4>
-                  <p className="text-xs text-neutral-400">
-                    {targetFollowUpCall.prospect?.contactName
-                      ? `${targetFollowUpCall.prospect.contactName} • `
-                      : ""}
-                    {targetFollowUpCall.prospect?.sector} ({targetFollowUpCall.prospect?.wilaya || "Alger"})
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <a
-                    href={`tel:${targetFollowUpCall.prospect?.phone}`}
-                    onClick={() => {
-                      trackCommunicationClick({
-                        type: "PHONE",
-                        targetName: targetFollowUpCall.prospect?.companyName,
-                        phone: targetFollowUpCall.prospect?.phone,
-                        entityType: "PROSPECT",
-                        entityId: targetFollowUpCall.prospect?.id,
-                      });
-                    }}
-                    className="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500 hover:text-white text-emerald-400 border border-emerald-500/20 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                  >
-                    <Phone className="w-3.5 h-3.5" />
-                    <span>{targetFollowUpCall.prospect?.phone}</span>
-                  </a>
-
-                  {targetFollowUpCall.prospect?.phone && (
-                    <a
-                      href={buildWhatsAppUrl(
-                        targetFollowUpCall.prospect.phone,
-                        targetFollowUpCall.prospect.companyName,
-                        targetFollowUpCall.prospect.contactName
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => {
-                        trackCommunicationClick({
-                          type: "WHATSAPP",
-                          targetName: targetFollowUpCall.prospect.companyName,
-                          phone: targetFollowUpCall.prospect.phone,
-                          entityType: "PROSPECT",
-                          entityId: targetFollowUpCall.prospect.id,
-                        });
-                      }}
-                      className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-[#25D366] text-[#25D366] hover:text-white border border-emerald-500/30 hover:border-[#25D366] rounded-lg text-xs font-medium transition-all flex items-center gap-1"
-                      title="Envoyer message WhatsApp"
-                    >
-                      <WhatsAppIcon className="w-3.5 h-3.5" />
-                      <span>WhatsApp</span>
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              {getLatestRemarkText(targetFollowUpCall.notes) && (
-                <div className="pt-2 border-t border-neutral-800/80 text-[11px] text-neutral-400 flex items-center gap-1.5">
-                  <span className="font-semibold text-neutral-300">Note précédente :</span>
-                  <span className="italic truncate">
-                    {getLatestRemarkText(targetFollowUpCall.notes)}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Call Result Selection */}
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-neutral-200">
-                Résultat de l'appel *
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {[
-                  {
-                    value: CallResult.INTERESTED,
-                    label: "Intéressé (+3j)",
-                    desc: "Programmer relance J+3",
-                    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20",
-                    activeColor: "border-emerald-500 bg-emerald-500/25 ring-1 ring-emerald-500 text-white",
-                  },
-                  {
-                    value: CallResult.CALLBACK_REQUESTED,
-                    label: "À relancer (+7j)",
-                    desc: "Programmer relance J+7",
-                    color: "border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20",
-                    activeColor: "border-blue-500 bg-blue-500/25 ring-1 ring-blue-500 text-white",
-                  },
-                  {
-                    value: CallResult.APPOINTMENT_BOOKED,
-                    label: "RDV fixé",
-                    desc: "Rendez-vous convenu",
-                    color: "border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20",
-                    activeColor: "border-purple-500 bg-purple-500/25 ring-1 ring-purple-500 text-white",
-                  },
-                  {
-                    value: CallResult.NO_ANSWER,
-                    label: "Pas de réponse",
-                    desc: "Ne décroche pas",
-                    color: "border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20",
-                    activeColor: "border-amber-500 bg-amber-500/25 ring-1 ring-amber-500 text-white",
-                  },
-                  {
-                    value: CallResult.NOT_INTERESTED,
-                    label: "Pas intéressé",
-                    desc: "Clôturer le prospect",
-                    color: "border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20",
-                    activeColor: "border-rose-500 bg-rose-500/25 ring-1 ring-rose-500 text-white",
-                  },
-                  {
-                    value: CallResult.UNREACHABLE,
-                    label: "Injoignable / Faux n°",
-                    desc: "Numéro erroné ou éteint",
-                    color: "border-neutral-700 bg-neutral-900 text-neutral-300 hover:bg-neutral-800",
-                    activeColor: "border-neutral-500 bg-neutral-800 ring-1 ring-neutral-400 text-white",
-                  },
-                ].map((item) => {
-                  const isSelected = followUpCallResult === item.value;
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      onClick={() => setFollowUpCallResult(item.value)}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        isSelected ? item.activeColor : item.color
-                      }`}
-                    >
-                      <div className="font-bold text-xs">{item.label}</div>
-                      <div className="text-[10px] opacity-75 mt-0.5">{item.desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Call Duration */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-neutral-200">
-                Durée de l'appel
-              </label>
-              <div className="flex items-center gap-2">
-                {[
-                  { label: "30s", val: "30" },
-                  { label: "1 min", val: "60" },
-                  { label: "2 min", val: "120" },
-                  { label: "3 min", val: "180" },
-                  { label: "5 min", val: "300" },
-                ].map((d) => (
-                  <button
-                    key={d.val}
-                    type="button"
-                    onClick={() => setFollowUpCallDuration(d.val)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
-                      followUpCallDuration === d.val
-                        ? "bg-emerald-600 border-emerald-500 text-white"
-                        : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-                <div className="flex items-center gap-1.5 ml-auto">
-                  <Input
-                    type="number"
-                    min="0"
-                    value={followUpCallDuration}
-                    onChange={(e) => setFollowUpCallDuration(e.target.value)}
-                    className="w-20 text-center text-xs h-8"
-                  />
-                  <span className="text-xs text-neutral-400">sec</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Call Comment / Notes */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-neutral-200">
-                Remarques / Compte-rendu de l'appel :
-              </label>
-              <textarea
-                rows={3}
-                value={followUpCallComment}
-                onChange={(e) => setFollowUpCallComment(e.target.value)}
-                placeholder="Ex: Le prospect souhaite une démo mardi prochain, très intéressé par le pack Gold..."
-                className="w-full p-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors"
-              />
-            </div>
-
-            {/* Action buttons */}
-            <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setFollowUpCallModalOpen(false);
-                  setTargetFollowUpCall(null);
-                }}
-              >
-                Annuler
-              </Button>
-              <Button
-                type="submit"
-                isLoading={isLoggingFollowUpCall}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold gap-1.5 shadow-lg shadow-emerald-600/20"
-              >
-                <PhoneCall className="w-4 h-4" />
-                <span>+ Enregistrer & Transférer dans les Appels</span>
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
     </div>
   );
 }
