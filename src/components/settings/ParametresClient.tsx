@@ -42,6 +42,9 @@ import {
   updateCommissionRuleAction,
   adminSaveAttendanceAction,
   adminDeleteAttendanceAction,
+  createNotificationRoutingAction,
+  updateNotificationRoutingAction,
+  deleteNotificationRoutingAction,
 } from "@/actions/settings";
 import {
   adminDirectSetUserPasswordAction,
@@ -53,6 +56,34 @@ import { autoSyncDailyAbsencesAction } from "@/actions/attendance";
 import { Role, CommissionRuleType, AttendanceStatus, DepartmentType } from "@prisma/client";
 import { SystemUpdatesTab } from "./SystemUpdatesTab";
 import { DatabaseBackupTab } from "./DatabaseBackupTab";
+
+type NotificationCategoryKey =
+  | "APPOINTMENT"
+  | "CLIENT"
+  | "TASK"
+  | "ATTENDANCE"
+  | "STATS"
+  | "MONTHLY_OBJECTIVES"
+  | "PAYMENT"
+  | "FOLLOWUP"
+  | "CALL"
+  | "SYSTEM";
+
+export interface NotificationRoutingItem {
+  id: string;
+  label?: string;
+  email: string;
+  role?: Role | null;
+  categories: NotificationCategoryKey[];
+  isActive: boolean;
+  createdAt?: string | null;
+}
+
+export interface NotificationRoutingDefaults {
+  defaultEmails: string[];
+  roleDefaults: Record<string, NotificationCategoryKey[]>;
+  categoryLabels: Record<NotificationCategoryKey, string>;
+}
 
 export interface RegistrationRequestItem {
   id: string;
@@ -153,6 +184,8 @@ interface ParametresClientProps {
   attendanceStats?: AttendanceStats;
   registrationRequests?: RegistrationRequestItem[];
   initialTab?: string;
+  notificationRoutings?: NotificationRoutingItem[];
+  notificationRoutingDefaults?: NotificationRoutingDefaults;
 }
 
 const ROLES: { key: Role; label: string }[] = [
@@ -203,10 +236,12 @@ export function ParametresClient({
   attendanceStats = { totalRecorded: 0, todayCount: 0, todayCompleted: 0, todayLates: 0 },
   registrationRequests = [],
   initialTab,
+  notificationRoutings = [],
+  notificationRoutingDefaults,
 }: ParametresClientProps) {
   const router = useRouter();
-  type TabType = "USERS" | "COMMISSIONS" | "AGENCY" | "AUDIT" | "ATTENDANCE" | "UPDATES" | "BACKUP";
-  const validTabs: TabType[] = ["ATTENDANCE", "USERS", "COMMISSIONS", "AGENCY", "AUDIT", "UPDATES", "BACKUP"];
+  type TabType = "USERS" | "COMMISSIONS" | "AGENCY" | "AUDIT" | "ATTENDANCE" | "UPDATES" | "BACKUP" | "NOTIFICATIONS";
+  const validTabs: TabType[] = ["ATTENDANCE", "USERS", "COMMISSIONS", "AGENCY", "AUDIT", "UPDATES", "BACKUP", "NOTIFICATIONS"];
 
   const getInitialTab = (): TabType => {
     if (initialTab && validTabs.includes(initialTab as TabType)) {
@@ -351,6 +386,69 @@ export function ParametresClient({
   const [agencyEmail, setAgencyEmail] = useState(agencyConfig.email);
   const [agencyRip, setAgencyRip] = useState(agencyConfig.baridiMobRip);
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  // Notification email routing
+  const categoryLabels: Record<NotificationCategoryKey, string> = notificationRoutingDefaults?.categoryLabels || {
+    APPOINTMENT: "Rendez-vous",
+    CLIENT: "Nouveaux clients",
+    TASK: "T?ches / Production",
+    ATTENDANCE: "Pointages / Pr?sences",
+    STATS: "Statistiques & rapports",
+    MONTHLY_OBJECTIVES: "Objectifs d?but de mois",
+    PAYMENT: "Paiements & facturation",
+    FOLLOWUP: "Relances clients",
+    CALL: "Appels commerciaux",
+    SYSTEM: "Syst?me / Alertes importantes",
+  };
+  const roleDefaults = notificationRoutingDefaults?.roleDefaults || {};
+  const defaultRoutingEmails = notificationRoutingDefaults?.defaultEmails || ["zidanesidahmed18@gmail.com", "toufikzidane325@gmail.com"];
+  const [routingLabel, setRoutingLabel] = useState("");
+  const [routingEmail, setRoutingEmail] = useState("");
+  const [routingRole, setRoutingRole] = useState<string>("ALL");
+  const [routingCategories, setRoutingCategories] = useState<NotificationCategoryKey[]>(["APPOINTMENT", "CLIENT"]);
+  const [routingIsActive, setRoutingIsActive] = useState(true);
+  const [routingSaving, setRoutingSaving] = useState(false);
+  const [routingFeedback, setRoutingFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  const toggleRoutingCategory = (cat: NotificationCategoryKey) => {
+    setRoutingCategories((prev) => prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]);
+  };
+  const applyRoleDefaultsToRouting = (roleKey: string) => {
+    setRoutingRole(roleKey);
+    if (roleKey !== "ALL" && (roleDefaults as any)[roleKey]?.length) {
+      setRoutingCategories((roleDefaults as any)[roleKey] as NotificationCategoryKey[]);
+    }
+  };
+  const handleCreateRouting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRoutingFeedback(null);
+    if (!routingEmail.trim()) { setRoutingFeedback({ type: "error", message: "Veuillez saisir une adresse e-mail." }); return; }
+    if (routingCategories.length === 0) { setRoutingFeedback({ type: "error", message: "S?lectionnez au moins un type de notification." }); return; }
+    try {
+      setRoutingSaving(true);
+      await createNotificationRoutingAction({
+        label: routingLabel.trim() || undefined,
+        email: routingEmail.trim(),
+        role: routingRole === "ALL" ? null : (routingRole as Role),
+        categories: routingCategories,
+        isActive: routingIsActive,
+      });
+      setRoutingLabel(""); setRoutingEmail(""); setRoutingRole("ALL"); setRoutingCategories(["APPOINTMENT","CLIENT"]); setRoutingIsActive(true);
+      setRoutingFeedback({ type: "success", message: "Destinataire ajout? avec succ?s. Les notifications s?lectionn?es lui seront envoy?es par e-mail." });
+      router.refresh();
+    } catch (err: any) {
+      setRoutingFeedback({ type: "error", message: err?.message || "Erreur lors de l'ajout du destinataire." });
+    } finally { setRoutingSaving(false); }
+  };
+  const handleToggleRoutingActive = async (item: NotificationRoutingItem) => {
+    try { setRoutingSaving(true); await updateNotificationRoutingAction(item.id, { isActive: !item.isActive }); router.refresh(); }
+    catch (err:any) { alert(err?.message || "Erreur lors de la mise ? jour"); } finally { setRoutingSaving(false); }
+  };
+  const handleDeleteRouting = async (item: NotificationRoutingItem) => {
+    if (!confirm(`Supprimer le routage e-mail pour ${item.email} ?`)) return;
+    try { setRoutingSaving(true); await deleteNotificationRoutingAction(item.id); router.refresh(); }
+    catch (err:any) { alert(err?.message || "Erreur lors de la suppression"); } finally { setRoutingSaving(false); }
+  };
 
   const handleOpenNewAttendance = () => {
     setEditingAttendance(null);
@@ -718,6 +816,17 @@ export function ParametresClient({
         >
           <RefreshCw className="w-4 h-4" />
           Mises à jour & Déploiement
+        </button>
+        <button
+          onClick={() => handleSelectTab("NOTIFICATIONS")}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 ${
+            activeTab === "NOTIFICATIONS"
+              ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20"
+              : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/50"
+          }`}
+        >
+          <Mail className="w-4 h-4" />
+          Notifications & Emails
         </button>
         <button
           onClick={() => handleSelectTab("BACKUP")}
@@ -1535,6 +1644,132 @@ export function ParametresClient({
 
       {/* TAB 5: SYSTEM UPDATES & DEPLOYMENT */}
       {activeTab === "UPDATES" && <SystemUpdatesTab />}
+
+      {/* TAB NOTIFICATIONS & EMAILS */}
+      {activeTab === "NOTIFICATIONS" && (
+        <div className="space-y-6">
+          <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-5 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-neutral-100 flex items-center gap-2">
+                  <Mail className="w-5 h-5 text-indigo-400" />
+                  Routage des notifications par e-mail (selon le r?le)
+                </h3>
+                <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
+                  Ajoutez des adresses e-mail qui recevront automatiquement les notifications selon le r?le et le type d'?v?nement (rendez-vous, pointages, statistiques, objectifs, nouveaux clients, etc.).
+                </p>
+              </div>
+              <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs">
+                <div className="font-semibold">Destinataires par d?faut actifs</div>
+                <div className="mt-1 space-y-0.5">
+                  {defaultRoutingEmails.map((em) => (<div key={em} className="font-mono text-[11px]">{em}</div>))}
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+              {(Object.keys(categoryLabels) as NotificationCategoryKey[]).map((cat) => (
+                <div key={cat} className="rounded-xl border border-neutral-800 bg-neutral-950/50 p-3">
+                  <p className="text-xs font-semibold text-neutral-200">{categoryLabels[cat]}</p>
+                  <p className="text-[11px] text-neutral-500 mt-1">
+                    {cat === "APPOINTMENT" && "Nouveaux RDV et rappels."}
+                    {cat === "CLIENT" && "Cr?ation / conversion de clients."}
+                    {cat === "TASK" && "T?ches assign?es et production."}
+                    {cat === "ATTENDANCE" && "Pointages, retards, absences."}
+                    {cat === "STATS" && "Rapports et statistiques."}
+                    {cat === "MONTHLY_OBJECTIVES" && "Objectifs fix?s d?but de mois."}
+                    {cat === "PAYMENT" && "Paiements et facturation."}
+                    {cat === "FOLLOWUP" && "Relances clients/prospects."}
+                    {cat === "CALL" && "Appels commerciaux."}
+                    {cat === "SYSTEM" && "Alertes syst?me importantes."}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-[420px_1fr] gap-6">
+            <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-5">
+              <h4 className="text-sm font-bold text-neutral-100 mb-3">Ajouter un destinataire e-mail</h4>
+              <form onSubmit={handleCreateRouting} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-400 mb-1.5">Nom / Libell? (optionnel)</label>
+                  <input value={routingLabel} onChange={(e) => setRoutingLabel(e.target.value)} placeholder="Ex: Direction, Manager Commercial..." className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-400 mb-1.5">Adresse e-mail *</label>
+                  <input type="email" value={routingEmail} onChange={(e) => setRoutingEmail(e.target.value)} placeholder="exemple@domaine.com" required className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-400 mb-1.5">R?le concern? (filtre)</label>
+                  <select value={routingRole} onChange={(e) => applyRoleDefaultsToRouting(e.target.value)} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500">
+                    <option value="ALL">Tous les r?les (global)</option>
+                    {ROLES.map((r) => (<option key={r.key} value={r.key}>{r.label}</option>))}
+                  </select>
+                  <p className="text-[11px] text-neutral-500 mt-1">Choisir un r?le pr?-remplit les types recommand?s (modifiable).</p>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-400 mb-2">Types de notifications ? recevoir *</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(Object.keys(categoryLabels) as NotificationCategoryKey[]).map((cat) => (
+                      <label key={cat} className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer transition ${routingCategories.includes(cat) ? "bg-indigo-500/10 border-indigo-500/30 text-indigo-200" : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-neutral-700"}`}>
+                        <input type="checkbox" checked={routingCategories.includes(cat)} onChange={() => toggleRoutingCategory(cat)} className="rounded border-neutral-600 bg-neutral-900 text-indigo-500 focus:ring-indigo-500" />
+                        <span>{categoryLabels[cat]}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-neutral-300">
+                  <input type="checkbox" checked={routingIsActive} onChange={(e) => setRoutingIsActive(e.target.checked)} className="rounded border-neutral-600 bg-neutral-900 text-indigo-500 focus:ring-indigo-500" />
+                  Routage actif
+                </label>
+                {routingFeedback && (<div className={`p-2.5 rounded-xl text-xs border ${routingFeedback.type === "success" ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300" : "bg-rose-500/10 border-rose-500/30 text-rose-300"}`}>{routingFeedback.message}</div>)}
+                <button type="submit" disabled={routingSaving} className="w-full px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition disabled:opacity-50">{routingSaving ? "Enregistrement..." : "Ajouter le destinataire"}</button>
+              </form>
+            </div>
+
+            <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl overflow-hidden">
+              <div className="p-4 border-b border-neutral-800 flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-bold text-neutral-100">Destinataires configur?s</h4>
+                  <p className="text-[11px] text-neutral-400 mt-0.5">Liste des e-mails qui re?oivent les notifications selon les r?gles choisies.</p>
+                </div>
+                <span className="text-xs px-2 py-1 rounded-lg bg-neutral-800 text-neutral-300 border border-neutral-700">{notificationRoutings.length}</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-neutral-800 bg-neutral-950/40 text-neutral-400 text-xs uppercase font-semibold">
+                      <th className="py-3 px-4">Destinataire</th>
+                      <th className="py-3 px-4">R?le</th>
+                      <th className="py-3 px-4">Types de notifications</th>
+                      <th className="py-3 px-4 text-center">Statut</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-800/60">
+                    {notificationRoutings.length === 0 ? (
+                      <tr><td colSpan={5} className="py-10 px-4 text-center text-neutral-400"><div className="space-y-1"><p className="font-medium text-neutral-300">Aucun routage personnalis? pour le moment.</p><p className="text-xs text-neutral-500">Les deux e-mails par d?faut de la direction recevront d?j? les notifications principales.</p></div></td></tr>
+                    ) : (
+                      notificationRoutings.map((r) => (
+                        <tr key={r.id} className="hover:bg-neutral-800/20 align-top">
+                          <td className="py-3 px-4"><div className="font-semibold text-neutral-200">{r.label || "Sans libell?"}</div><div className="text-xs text-neutral-400 font-mono break-all">{r.email}</div></td>
+                          <td className="py-3 px-4 text-xs text-neutral-300">{r.role ? (ROLES.find((x) => x.key === r.role)?.label || r.role) : <span className="text-indigo-300 font-medium">Tous les r?les</span>}</td>
+                          <td className="py-3 px-4"><div className="flex flex-wrap gap-1.5">{(r.categories || []).map((c) => (<span key={c} className="px-2 py-0.5 rounded-md bg-neutral-800 border border-neutral-700 text-[11px] text-neutral-300">{categoryLabels[c as NotificationCategoryKey] || c}</span>))}</div></td>
+                          <td className="py-3 px-4 text-center"><span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border ${r.isActive ? "bg-emerald-950/60 text-emerald-400 border-emerald-800/40" : "bg-neutral-800 text-neutral-400 border-neutral-700"}`}>{r.isActive ? "Actif" : "Inactif"}</span></td>
+                          <td className="py-3 px-4"><div className="flex items-center justify-end gap-2">
+                            <button onClick={() => handleToggleRoutingActive(r)} disabled={routingSaving} className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 disabled:opacity-50">{r.isActive ? "D?sactiver" : "Activer"}</button>
+                            <button onClick={() => handleDeleteRouting(r)} disabled={routingSaving} className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border border-rose-800/40 disabled:opacity-50">Supprimer</button>
+                          </div></td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* TAB 6: DATABASE BACKUP */}
       {activeTab === "BACKUP" && <DatabaseBackupTab />}

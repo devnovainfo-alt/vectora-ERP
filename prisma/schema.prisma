@@ -316,6 +316,21 @@ model Notification {
   @@index([userId, isRead])
 }
 
+model NotificationEmailRouting {
+  id         String   @id @default(uuid()) @map("_id")
+  label      String?
+  email      String
+  role       Role?
+  categories String[] // e.g. ["APPOINTMENT","CLIENT","TASK","ATTENDANCE","STATS","MONTHLY_OBJECTIVES","PAYMENT","FOLLOWUP","CALL","SYSTEM"]
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([email])
+  @@index([role])
+  @@index([isActive])
+}
+
 model ChatMessage {
   id          String   @id @default(uuid()) @map("_id")
   content     String
@@ -414,6 +429,7 @@ model Client {
   convertedFrom    Prospect[]        @relation("ProspectConversion")
   calls            Call[]
   appointments     Appointment[]
+  followUps        FollowUp[]
   projects         Project[]
   invoices         Invoice[]
   payments         Payment[]
@@ -472,6 +488,7 @@ model Appointment {
   prospect    Prospect?         @relation(fields: [prospectId], references: [id], onDelete: Cascade)
   client      Client?           @relation(fields: [clientId], references: [id], onDelete: Cascade)
   user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  followUps   FollowUp[]
 
   @@index([userId])
   @@index([startTime])
@@ -481,24 +498,33 @@ model Appointment {
 }
 
 model FollowUp {
-  id          String         @id @default(uuid()) @map("_id")
-  prospectId  String
-  userId      String
-  stepNumber  Int            // 1 (+3 jours), 2 (+7 jours), 3 (+15 jours)
-  scheduledAt DateTime
-  status      FollowUpStatus @default(SCHEDULED)
-  notes       String?
-  completedAt DateTime?
+  id            String         @id @default(uuid()) @map("_id")
+  prospectId    String?
+  clientId      String?
+  appointmentId String?
+  userId        String
+  stepNumber    Int            // Prospection: 1 (+3j), 2 (+7j), 3 (+15j) | RDV Effectué: 1 (+1 sem), 2 (+1 mois), 3 (+3 mois) | RDV Annulé: 1 (+1j), 2 (+2j), 3 (+3j)
+  sourceType    String?        // "PROSPECTION" | "RDV_COMPLETED" | "RDV_CANCELLED"
+  delayLabel    String?        // "1 semaine", "1 mois", "3 mois", "1 jour", "2 jours", "3 jours"
+  scheduledAt   DateTime
+  status        FollowUpStatus @default(SCHEDULED)
+  notes         String?
+  completedAt   DateTime?
 
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
-  prospect    Prospect       @relation(fields: [prospectId], references: [id], onDelete: Cascade)
-  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prospect      Prospect?      @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  client        Client?        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  appointment   Appointment?   @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([scheduledAt])
   @@index([status])
   @@index([prospectId])
+  @@index([clientId])
+  @@index([appointmentId])
+  @@index([sourceType])
   @@index([userId])
   @@index([userId, status])
   @@index([status, scheduledAt])

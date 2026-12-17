@@ -107,6 +107,16 @@ export async function getSettingsDataAction() {
   const isTodayWeekend = [5, 6].includes(now.getDay());
   const todayAbsents = isTodayWeekend ? 0 : todayAttendances.filter((a) => a.status === "ABSENT").length;
 
+  let notificationRoutings: any[] = [];
+  try {
+    notificationRoutings = await (prisma as any).notificationEmailRouting.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+  } catch (err) {
+    console.warn("NotificationEmailRouting table unavailable:", err);
+    notificationRoutings = [];
+  }
+
   return {
     users,
     registrationRequests: registrationRequests.map((r) => ({
@@ -171,12 +181,26 @@ export async function getSettingsDataAction() {
     },
     agencyConfig: {
       name: "Vectora Digital Agency",
-      address: "Kouba, Alger, Algérie",
+      address: "Kouba, Alger, Alg?rie",
       phone: "+213 (0) 550 00 00 00",
       email: "contact@boostera.dz",
-      currency: "DA (Dinar Algérien)",
+      currency: "DA (Dinar Alg?rien)",
       defaultVatRate: 0,
       baridiMobRip: "00799999002233445521",
+    },
+    notificationRoutings: (notificationRoutings || []).map((r: any) => ({
+      id: r.id,
+      label: r.label || "",
+      email: r.email,
+      role: r.role || null,
+      categories: Array.isArray(r.categories) ? r.categories : [],
+      isActive: !!r.isActive,
+      createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
+    })),
+    notificationRoutingDefaults: {
+      defaultEmails: DEFAULT_NOTIFICATION_ROUTING_EMAILS,
+      roleDefaults: ROLE_NOTIFICATION_DEFAULTS,
+      categoryLabels: NOTIFICATION_CATEGORY_LABELS,
     },
   };
 }
@@ -419,4 +443,138 @@ export async function updateCommissionRuleAction(
 
   revalidatePath("/parametres");
   return { success: true };
+}
+
+export async function createNotificationRoutingAction(data: {
+  label?: string;
+  email: string;
+  role?: Role | null;
+  categories: NotificationCategory[];
+  isActive?: boolean;
+}) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "ADMIN") {
+    throw new Error("Permission refus?e");
+  }
+
+  const email = (data.email || "").trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("Adresse e-mail invalide");
+  }
+
+  const categories = Array.from(new Set((data.categories || []).filter(Boolean)));
+  if (categories.length === 0) {
+    throw new Error("S?lectionnez au moins un type de notification");
+  }
+
+  try {
+    const created = await (prisma as any).notificationEmailRouting.create({
+      data: {
+        label: data.label?.trim() || null,
+        email,
+        role: data.role || null,
+        categories,
+        isActive: data.isActive !== false,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: user.id,
+        action: "CREATE_NOTIFICATION_ROUTING",
+        module: "SETTINGS",
+        entityId: created.id,
+        details: JSON.stringify({ email, role: data.role || null, categories }),
+      },
+    });
+
+    revalidatePath("/parametres");
+    return { success: true, id: created.id };
+  } catch (err: any) {
+    const msg = err?.message || "Erreur lors de l'enregistrement";
+    if (msg.includes("notificationEmailRouting") || msg.includes("does not exist")) {
+      throw new Error("La table de routage des notifications n'existe pas encore. Appliquez la migration Prisma (db push) puis r?essayez.");
+    }
+    throw new Error(msg);
+  }
+}
+
+export async function updateNotificationRoutingAction(
+  id: string,
+  data: Partial<{
+    label: string;
+    email: string;
+    role: Role | null;
+    categories: NotificationCategory[];
+    isActive: boolean;
+  }>
+) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "ADMIN") {
+    throw new Error("Permission refus?e");
+  }
+
+  const updateData: any = {};
+  if (data.label !== undefined) updateData.label = data.label?.trim() || null;
+  if (data.email !== undefined) {
+    const email = data.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Adresse e-mail invalide");
+    updateData.email = email;
+  }
+  if (data.role !== undefined) updateData.role = data.role || null;
+  if (data.categories !== undefined) {
+    const categories = Array.from(new Set((data.categories || []).filter(Boolean)));
+    if (categories.length === 0) throw new Error("S?lectionnez au moins un type de notification");
+    updateData.categories = categories;
+  }
+  if (data.isActive !== undefined) updateData.isActive = data.isActive;
+
+  try {
+    await (prisma as any).notificationEmailRouting.update({ where: { id }, data: updateData });
+    await prisma.auditLog.create({
+      data: {
+        userId: user.id,
+        action: "UPDATE_NOTIFICATION_ROUTING",
+        module: "SETTINGS",
+        entityId: id,
+        details: JSON.stringify(updateData),
+      },
+    });
+    revalidatePath("/parametres");
+    return { success: true };
+  } catch (err: any) {
+    const msg = err?.message || "Erreur lors de la mise ? jour";
+    if (msg.includes("notificationEmailRouting") || msg.includes("does not exist")) {
+      throw new Error("La table de routage des notifications n'existe pas encore. Appliquez la migration Prisma (db push).");
+    }
+    throw new Error(msg);
+  }
+}
+
+export async function deleteNotificationRoutingAction(id: string) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "ADMIN") {
+    throw new Error("Permission refus?e");
+  }
+
+  try {
+    await (prisma as any).notificationEmailRouting.delete({ where: { id } });
+    await prisma.auditLog.create({
+      data: {
+        userId: user.id,
+        action: "DELETE_NOTIFICATION_ROUTING",
+        module: "SETTINGS",
+        entityId: id,
+        details: JSON.stringify({ id }),
+      },
+    });
+    revalidatePath("/parametres");
+    return { success: true };
+  } catch (err: any) {
+    const msg = err?.message || "Erreur lors de la suppression";
+    if (msg.includes("notificationEmailRouting") || msg.includes("does not exist")) {
+      throw new Error("La table de routage des notifications n'existe pas encore. Appliquez la migration Prisma (db push).");
+    }
+    throw new Error(msg);
+  }
 }

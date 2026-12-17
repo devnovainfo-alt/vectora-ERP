@@ -33,6 +33,8 @@ export default async function ParametresPage({
         attendanceStats={data.attendanceStats}
         registrationRequests={data.registrationRequests as any}
         initialTab={resolvedSearchParams?.tab}
+        notificationRoutings={(data as any).notificationRoutings || []}
+        notificationRoutingDefaults={(data as any).notificationRoutingDefaults}
       />
     </AppShell>
   );

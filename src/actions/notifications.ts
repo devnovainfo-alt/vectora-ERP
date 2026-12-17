@@ -9,6 +9,126 @@ import { sendNotificationEmail } from "@/lib/email";
 /**
  * Créer une notification en base de données et envoyer automatiquement un e-mail au destinataire
  */
+export type NotificationCategory =
+  | "APPOINTMENT"
+  | "CLIENT"
+  | "TASK"
+  | "ATTENDANCE"
+  | "STATS"
+  | "MONTHLY_OBJECTIVES"
+  | "PAYMENT"
+  | "FOLLOWUP"
+  | "CALL"
+  | "SYSTEM";
+
+export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = {
+  APPOINTMENT: "Rendez-vous",
+  CLIENT: "Nouveaux clients",
+  TASK: "T?ches / Production",
+  ATTENDANCE: "Pointages / Pr?sences",
+  STATS: "Statistiques & rapports",
+  MONTHLY_OBJECTIVES: "Objectifs d?but de mois",
+  PAYMENT: "Paiements & facturation",
+  FOLLOWUP: "Relances clients",
+  CALL: "Appels commerciaux",
+  SYSTEM: "Syst?me / Alertes importantes",
+};
+
+export const ROLE_NOTIFICATION_DEFAULTS: Record<string, NotificationCategory[]> = {
+  ADMIN: ["APPOINTMENT", "CLIENT", "TASK", "ATTENDANCE", "STATS", "MONTHLY_OBJECTIVES", "PAYMENT", "FOLLOWUP", "CALL", "SYSTEM"],
+  SALES_DIRECTOR: ["APPOINTMENT", "CLIENT", "STATS", "MONTHLY_OBJECTIVES", "PAYMENT", "FOLLOWUP", "CALL"],
+  SALES_REP: ["APPOINTMENT", "CLIENT", "FOLLOWUP", "CALL", "MONTHLY_OBJECTIVES"],
+  TECH_LEAD: ["TASK", "APPOINTMENT", "MONTHLY_OBJECTIVES", "STATS"],
+  DEVELOPER: ["TASK", "MONTHLY_OBJECTIVES"],
+  DESIGNER: ["TASK", "MONTHLY_OBJECTIVES"],
+  VIDEO_EDITOR: ["TASK", "MONTHLY_OBJECTIVES"],
+  ACCOUNTANT: ["PAYMENT", "STATS", "MONTHLY_OBJECTIVES", "CLIENT"],
+  HR: ["ATTENDANCE", "STATS", "MONTHLY_OBJECTIVES", "SYSTEM"],
+};
+
+export const DEFAULT_NOTIFICATION_ROUTING_EMAILS = [
+  "zidanesidahmed18@gmail.com",
+  "toufikzidane325@gmail.com",
+];
+
+function normalizeCategory(type: string): NotificationCategory {
+  const t = (type || "").toUpperCase();
+  if (t.includes("APPOINTMENT")) return "APPOINTMENT";
+  if (t.includes("CLIENT")) return "CLIENT";
+  if (t.includes("TASK") || t.includes("WEEKLY_THEMES")) return "TASK";
+  if (t.includes("ATTENDANCE") || t.includes("POINTAGE")) return "ATTENDANCE";
+  if (t.includes("STATS") || t.includes("REPORT") || t.includes("RAPPORT")) return "STATS";
+  if (t.includes("MONTHLY") || t.includes("OBJECTIVE") || t.includes("OBJECTIF")) return "MONTHLY_OBJECTIVES";
+  if (t.includes("PAYMENT") || t.includes("INVOICE") || t.includes("FACTURE")) return "PAYMENT";
+  if (t.includes("FOLLOWUP") || t.includes("RELANCE")) return "FOLLOWUP";
+  if (t.includes("CALL") || t.includes("APPEL")) return "CALL";
+  return "SYSTEM";
+}
+
+async function resolveExtraEmailRecipients(
+  category: NotificationCategory,
+  recipientRole?: string | null
+): Promise<Array<{ email: string; name: string }>> {
+  const out = new Map<string, string>();
+
+  const defaultCategories: NotificationCategory[] = [
+    "APPOINTMENT",
+    "CLIENT",
+    "TASK",
+    "ATTENDANCE",
+    "STATS",
+    "MONTHLY_OBJECTIVES",
+    "PAYMENT",
+    "FOLLOWUP",
+    "SYSTEM",
+  ];
+  if (defaultCategories.includes(category)) {
+    for (const email of DEFAULT_NOTIFICATION_ROUTING_EMAILS) {
+      out.set(email.toLowerCase(), "Direction Vectora Digital");
+    }
+  }
+
+  try {
+    const rules = await (prisma as any).notificationEmailRouting.findMany({
+      where: { isActive: true },
+      select: { email: true, label: true, role: true, categories: true },
+    });
+
+    for (const rule of rules as Array<{ email: string; label?: string | null; role?: string | null; categories: string[] }>) {
+      const email = (rule.email || "").trim().toLowerCase();
+      if (!email) continue;
+      const categories = Array.isArray(rule.categories) ? rule.categories : [];
+      const matchesCategory = categories.length === 0 || categories.includes(category);
+      const matchesRole = !rule.role || !recipientRole || rule.role === recipientRole;
+      if (matchesCategory && matchesRole) {
+        out.set(email, rule.label || "Destinataire notification");
+      }
+    }
+  } catch (err) {
+    console.warn("NotificationEmailRouting indisponible, fallback sur destinataires par d?faut:", err);
+  }
+
+  return Array.from(out.entries()).map(([email, name]) => ({ email, name }));
+}
+
+async function sendNotificationEmailSafe(params: {
+  to: string;
+  userName?: string;
+  title: string;
+  message: string;
+  link?: string | null;
+  type?: string;
+}) {
+  try {
+    await sendNotificationEmail(params);
+  } catch (err) {
+    console.warn(`?chec envoi e-mail notification ? ${params.to}:`, err);
+  }
+}
+
+/**
+ * Cr?er une notification en base de donn?es et envoyer automatiquement un e-mail au destinataire
+ */
 export async function createNotificationWithEmail(params: {
   userId: string;
   title: string;
@@ -32,10 +152,17 @@ export async function createNotificationWithEmail(params: {
       try {
         const recipient = await prisma.user.findUnique({
           where: { id: params.userId },
-          select: { email: true, name: true, isActive: true },
+          select: { email: true, name: true, isActive: true, role: true },
         });
+        const category = normalizeCategory(params.type);
+        const extraRecipients = await resolveExtraEmailRecipients(category, recipient?.role);
+
+        const sent = new Set<string>();
+
         if (recipient && recipient.isActive && recipient.email) {
-          await sendNotificationEmail({
+          const primary = recipient.email.toLowerCase();
+          sent.add(primary);
+          await sendNotificationEmailSafe({
             to: recipient.email,
             userName: recipient.name,
             title: params.title,
@@ -44,8 +171,22 @@ export async function createNotificationWithEmail(params: {
             type: params.type,
           });
         }
+
+        for (const extra of extraRecipients) {
+          const key = extra.email.toLowerCase();
+          if (sent.has(key)) continue;
+          sent.add(key);
+          await sendNotificationEmailSafe({
+            to: extra.email,
+            userName: extra.name,
+            title: params.title,
+            message: `[Copie notification${recipient?.name ? ` pour ${recipient.name}` : ""}] ${params.message}`,
+            link: params.link,
+            type: params.type,
+          });
+        }
       } catch (err) {
-        console.warn("Échec envoi e-mail de notification:", err);
+        console.warn("?chec envoi e-mail de notification:", err);
       }
     })();
   }
@@ -54,7 +195,7 @@ export async function createNotificationWithEmail(params: {
 }
 
 /**
- * Créer plusieurs notifications en base de données et envoyer les e-mails automatiques à tous les destinataires
+ * Cr?er plusieurs notifications en base de donn?es et envoyer les e-mails automatiques ? tous les destinataires
  */
 export async function createManyNotificationsWithEmail(
   notificationsData: Array<{
@@ -78,25 +219,56 @@ export async function createManyNotificationsWithEmail(
         const userIds = [...new Set(notificationsData.map((n) => n.userId))];
         const users = await prisma.user.findMany({
           where: { id: { in: userIds }, isActive: true },
-          select: { id: true, email: true, name: true },
+          select: { id: true, email: true, name: true, role: true },
         });
         const userMap = new Map(users.map((u) => [u.id, u]));
 
+        const directSentKeys = new Set<string>();
         for (const notif of notificationsData) {
           const user = userMap.get(notif.userId);
           if (user?.email) {
-            await sendNotificationEmail({
-              to: user.email,
-              userName: user.name,
-              title: notif.title,
-              message: notif.message,
-              link: notif.link,
-              type: notif.type,
-            }).catch(() => {});
+            const dedupeKey = `${user.email.toLowerCase()}|${notif.type}|${notif.title}|${notif.message}`;
+            if (!directSentKeys.has(dedupeKey)) {
+              directSentKeys.add(dedupeKey);
+              await sendNotificationEmailSafe({
+                to: user.email,
+                userName: user.name,
+                title: notif.title,
+                message: notif.message,
+                link: notif.link,
+                type: notif.type,
+              });
+            }
+          }
+        }
+
+        const payloadMap = new Map<string, { title: string; message: string; type: string; link?: string | null; category: NotificationCategory }>();
+        for (const n of notificationsData) {
+          const category = normalizeCategory(n.type);
+          const key = `${category}|${n.type}|${n.title}|${n.message}|${n.link || ""}`;
+          if (!payloadMap.has(key)) {
+            payloadMap.set(key, { title: n.title, message: n.message, type: n.type, link: n.link, category });
+          }
+        }
+
+        for (const payload of payloadMap.values()) {
+          const extras = await resolveExtraEmailRecipients(payload.category, null);
+          for (const extra of extras) {
+            const dedupeKey = `${extra.email.toLowerCase()}|${payload.type}|${payload.title}|${payload.message}`;
+            if (directSentKeys.has(dedupeKey)) continue;
+            directSentKeys.add(dedupeKey);
+            await sendNotificationEmailSafe({
+              to: extra.email,
+              userName: extra.name,
+              title: payload.title,
+              message: `[Copie ?quipe] ${payload.message}`,
+              link: payload.link,
+              type: payload.type,
+            });
           }
         }
       } catch (err) {
-        console.warn("Échec envoi e-mails groupés de notification:", err);
+        console.warn("?chec envoi e-mails group?s de notification:", err);
       }
     })();
   }
