@@ -15,6 +15,8 @@ import {
 } from "@/actions/followups";
 import { updateProspectField } from "@/actions/prospects";
 import { Modal } from "@/components/ui/Modal";
+import { RemarkHistory } from "@/components/common/RemarkHistory";
+import { getLatestRemarkText, getRemarksSearchText } from "@/lib/remarks";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
@@ -358,7 +360,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
       f.prospect.wilaya.toLowerCase().includes(q) ||
       f.user.name.toLowerCase().includes(q) ||
       (f.notes && f.notes.toLowerCase().includes(q)) ||
-      (f.prospect.notes && f.prospect.notes.toLowerCase().includes(q)) ||
+      getRemarksSearchText(f.prospect.notes).includes(q) ||
       (f.prospect.response && f.prospect.response.toLowerCase().includes(q))
     );
   });
@@ -1205,17 +1207,19 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                       </button>
                     </div>
 
-                    {item.prospect.notes && (
+                    {getLatestRemarkText(item.prospect.notes) && (
                       <div
                         onClick={() => openRemarksModal(item)}
                         className="bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 p-2 rounded-xl text-xs text-amber-200 cursor-pointer transition-colors group"
                         title="Cliquer pour modifier la remarque"
                       >
-                        <p className="font-medium text-amber-100 whitespace-normal line-clamp-3">{item.prospect.notes}</p>
+                        <p className="font-medium text-amber-100 whitespace-normal line-clamp-3">
+                          {getLatestRemarkText(item.prospect.notes)}
+                        </p>
                       </div>
                     )}
 
-                    {item.prospect.response && item.prospect.response !== item.prospect.notes && (
+                    {item.prospect.response && item.prospect.response !== getLatestRemarkText(item.prospect.notes) && (
                       <p
                         onClick={() => openRemarksModal(item)}
                         className="text-[11px] text-neutral-300 px-1 cursor-pointer hover:text-white transition-colors"
@@ -1225,15 +1229,17 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                       </p>
                     )}
 
-                    {item.notes && !item.notes.startsWith("Relance Étape") && item.notes !== item.prospect.notes && (
-                      <p
-                        onClick={() => openRemarksModal(item)}
-                        className="text-[11px] text-neutral-400 italic bg-neutral-950/40 hover:bg-neutral-950/70 p-2 rounded-lg border border-neutral-850 hover:border-neutral-700 whitespace-normal cursor-pointer transition-colors"
-                        title="Cliquer pour modifier la note"
-                      >
-                        Note relance : "{item.notes}"
-                      </p>
-                    )}
+                    {getLatestRemarkText(item.notes) &&
+                      !getLatestRemarkText(item.notes).startsWith("Relance Étape") &&
+                      getLatestRemarkText(item.notes) !== getLatestRemarkText(item.prospect.notes) && (
+                        <p
+                          onClick={() => openRemarksModal(item)}
+                          className="text-[11px] text-neutral-400 italic bg-neutral-950/40 hover:bg-neutral-950/70 p-2 rounded-lg border border-neutral-850 hover:border-neutral-700 whitespace-normal cursor-pointer transition-colors"
+                          title="Cliquer pour modifier la note"
+                        >
+                          Note relance : "{getLatestRemarkText(item.notes)}"
+                        </p>
+                      )}
 
                     {!item.prospect.notes && !item.prospect.response && (!item.notes || item.notes.startsWith("Relance Étape")) && (
                       <button
@@ -1517,7 +1523,7 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                       <td className="py-2.5 px-3 min-w-[240px] max-w-[340px]">
                         <div className="flex items-start justify-between gap-1.5 group">
                           <div className="space-y-1 flex-1 min-w-0">
-                            {item.prospect.notes ? (
+                            {getLatestRemarkText(item.prospect.notes) ? (
                               <div
                                 onClick={() => openRemarksModal(item)}
                                 className="text-xs bg-amber-500/10 dark:bg-amber-950/40 hover:bg-amber-500/15 border border-amber-500/30 dark:border-amber-500/30 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors shadow-xs"
@@ -1527,12 +1533,12 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                                   💬 Remarque :
                                 </span>
                                 <p className="font-semibold whitespace-normal line-clamp-2 text-neutral-900 dark:text-amber-100 leading-snug">
-                                  {item.prospect.notes}
+                                  {getLatestRemarkText(item.prospect.notes)}
                                 </p>
                               </div>
                             ) : null}
 
-                            {item.prospect.response && item.prospect.response !== item.prospect.notes ? (
+                            {item.prospect.response && item.prospect.response !== getLatestRemarkText(item.prospect.notes) ? (
                               <p
                                 onClick={() => openRemarksModal(item)}
                                 className="text-[11px] text-neutral-800 dark:text-neutral-200 whitespace-normal line-clamp-1 truncate pl-1 cursor-pointer hover:text-black dark:hover:text-white transition-colors"
@@ -1542,13 +1548,15 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                               </p>
                             ) : null}
 
-                            {item.notes && !item.notes.startsWith("Relance Étape") && item.notes !== item.prospect.notes ? (
+                            {getLatestRemarkText(item.notes) &&
+                            !getLatestRemarkText(item.notes).startsWith("Relance Étape") &&
+                            getLatestRemarkText(item.notes) !== getLatestRemarkText(item.prospect.notes) ? (
                               <p
                                 onClick={() => openRemarksModal(item)}
                                 className="text-[10px] text-neutral-700 dark:text-neutral-400 italic whitespace-normal line-clamp-1 pl-1 cursor-pointer hover:text-neutral-900 dark:hover:text-neutral-300 transition-colors"
                                 title="Cliquer pour modifier la note"
                               >
-                                Note : {item.notes}
+                                Note : {getLatestRemarkText(item.notes)}
                               </p>
                             ) : null}
 
@@ -1804,10 +1812,12 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                   )}
                 </div>
               </div>
-              {targetFollowUp.prospect.notes && (
+              {getLatestRemarkText(targetFollowUp.prospect.notes) && (
                 <div className="flex items-start justify-between gap-2 pt-1 border-t border-neutral-900">
                   <span className="text-neutral-400 shrink-0">Remarque existante :</span>
-                  <span className="text-amber-300 font-medium text-right">{targetFollowUp.prospect.notes}</span>
+                  <span className="text-amber-300 font-medium text-right">
+                    {getLatestRemarkText(targetFollowUp.prospect.notes)}
+                  </span>
                 </div>
               )}
               <div className="flex items-center justify-between">
@@ -2283,52 +2293,26 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
               </div>
             )}
 
-            {/* 1. Remarque du prospect */}
+            {/* 1. Remarque du prospect (Historique) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Remarque du prospect (Besoins, objections, contexte) :</span>
+                  <span>Remarques du prospect (historique) :</span>
                 </label>
-                <span className="text-[10px] text-neutral-500">Visible dans tout le CRM</span>
+                <span className="text-[10px] text-neutral-500">Chaque remarque est enregistrée avec date et heure</span>
               </div>
-              <textarea
-                rows={3}
+              <RemarkHistory
                 value={editProspectNotes}
-                onChange={(e) => setEditProspectNotes(e.target.value)}
-                placeholder="Ex: Le prospect est très intéressé par la gestion des factures et du stock. Souhaite être rappelé mardi matin..."
-                className="w-full p-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-amber-500 transition-colors"
+                prospectId={targetRemarksItem?.prospect.id}
+                onChange={setEditProspectNotes}
+                placeholder="Écrire une nouvelle remarque (besoins, objections, contexte...)"
+                addLabel="Ajouter la remarque"
+                maxHeightClass="max-h-44"
               />
-
-              {/* Quick tags for remarks */}
-              <div className="space-y-1">
-                <span className="text-[10px] font-semibold text-neutral-400">Suggestions rapides :</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    "Très intéressé par l'ERP",
-                    "Demande de devis détaillé",
-                    "Rappeler le gérant la semaine prochaine",
-                    "Décisionnaire en déplacement",
-                    "Budget à valider pour le mois prochain",
-                    "Déjà équipé, comparer les offres",
-                    "Demande une démonstration à distance",
-                  ].map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => {
-                        setEditProspectNotes((prev) => (prev ? `${prev} • ${tag}` : tag));
-                      }}
-                      className="px-2 py-0.5 rounded-md bg-neutral-950 hover:bg-amber-500/15 border border-neutral-800 hover:border-amber-500/30 text-[10px] text-neutral-400 hover:text-amber-300 transition-colors cursor-pointer"
-                    >
-                      + {tag}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
 
-            {/* 2. Réponse du prospect */}
+{/* 2. Réponse du prospect */}
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
@@ -2343,26 +2327,6 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                 placeholder="Ex: Intéressé par une présentation, envoyer catalogue sur WhatsApp"
                 className="w-full p-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors"
               />
-
-              {/* Quick tags for responses */}
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  "Intéressé, à relancer",
-                  "Envoyer présentation par WhatsApp",
-                  "Demande de rappel",
-                  "Refus temporaire",
-                  "Ne répond pas pour le moment",
-                ].map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setEditProspectResponse(tag)}
-                    className="px-2 py-0.5 rounded-md bg-neutral-950 hover:bg-emerald-500/15 border border-neutral-800 hover:border-emerald-500/30 text-[10px] text-neutral-400 hover:text-emerald-300 transition-colors cursor-pointer"
-                  >
-                    = {tag}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* 3. Note spécifique de la relance */}
@@ -2371,12 +2335,14 @@ export function FollowUpsClient({ initialFollowUps }: Props) {
                 <Clock className="w-3.5 h-3.5 text-blue-400" />
                 <span>Note interne de suivi de la relance :</span>
               </label>
-              <input
-                type="text"
+              <RemarkHistory
                 value={editFollowUpNotes}
-                onChange={(e) => setEditFollowUpNotes(e.target.value)}
+                prospectId={targetRemarksItem?.prospect.id}
+                onChange={setEditFollowUpNotes}
                 placeholder="Ex: Relance prévue le 24/09 pour finaliser la proposition"
-                className="w-full h-9 px-3 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-blue-500 transition-colors"
+                addLabel="Ajouter la note"
+                maxHeightClass="max-h-36"
+                compact
               />
             </div>
 

@@ -22,6 +22,8 @@ import { Modal } from "@/components/ui/Modal";
 import { formatDate, formatDateTime, toLocalDateString, buildWhatsAppUrl } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { trackCommunicationClick } from "@/lib/tracking";
+import { RemarkCell, RemarkHistory } from "@/components/common/RemarkHistory";
+import { getRemarksSearchText } from "@/lib/remarks";
 import {
   updateProspect,
   updateProspectField,
@@ -686,7 +688,7 @@ export function CallsClient({
       p.phone.includes(search) ||
       (p.email && p.email.toLowerCase().includes(search.toLowerCase())) ||
       (p.response && p.response.toLowerCase().includes(search.toLowerCase())) ||
-      (p.notes && p.notes.toLowerCase().includes(search.toLowerCase())) ||
+      getRemarksSearchText(p.notes).includes(search.toLowerCase()) ||
       (p.assignedTo?.name && p.assignedTo.name.toLowerCase().includes(search.toLowerCase()));
 
     const matchesSector = !selectedSector || p.sector === selectedSector;
@@ -1020,7 +1022,7 @@ export function CallsClient({
                               });
                             }}
                             className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500/15 hover:bg-[#25D366] text-[#25D366] hover:text-white border border-emerald-500/30 hover:border-[#25D366] transition-all shadow-xs hover:scale-110 cursor-pointer"
-                            title={`Envoyer un message WhatsApp standard à ${prospect.companyName}`}
+                            title={`Envoyer le message WhatsApp commercial + présentation PDF à ${prospect.companyName}`}
                           >
                             <WhatsAppIcon className="w-4 h-4" />
                           </a>
@@ -1170,28 +1172,17 @@ export function CallsClient({
                         />
                       </td>
 
-                      {/* 10. REMARQUE (Édition directe en ligne) */}
-                      <td className="py-2 px-2">
-                        <input
-                          type="text"
-                          defaultValue={prospect.notes || ""}
-                          onBlur={(e) => {
-                            if (e.target.value !== (prospect.notes || "")) {
-                              handleInlineFieldChange(prospect.id, "notes", e.target.value);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              (e.target as HTMLInputElement).blur();
-                            }
-                          }}
-                          placeholder="Remarque..."
-                          className="w-32 h-7 px-2 text-[11px] bg-neutral-950/70 border border-transparent hover:border-neutral-700 focus:border-blue-500 focus:bg-neutral-900 rounded-lg text-neutral-300 placeholder:text-neutral-600 focus:outline-none font-sans truncate transition-colors"
-                          title="Modifier directement la remarque (Entrée pour valider)"
+                      {/* 10. REMARQUE (Historique: ajouter + date/heure) */}
+                      <td className="py-2 px-2 align-top">
+                        <RemarkCell
+                          value={prospect.notes}
+                          prospectId={prospect.id}
+                          placeholder="Nouvelle remarque..."
+                          onAdd={(nextValue) => handleInlineFieldChange(prospect.id, "notes", nextValue)}
                         />
                       </td>
 
-                      {/* 11. COLONNE COMMERCIALE (Synchronisation directe) */}
+{/* 11. COLONNE COMMERCIALE (Synchronisation directe) */}
                       <td className="py-2.5 px-3 bg-blue-950/10">
                         <div className="flex items-center gap-1.5">
                           <User className="w-3 h-3 text-blue-400 shrink-0" />
@@ -1518,7 +1509,7 @@ export function CallsClient({
                     });
                   }}
                   className="px-2.5 py-1 bg-emerald-500/15 hover:bg-[#25D366] text-[#25D366] hover:text-white border border-emerald-500/30 hover:border-[#25D366] rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
-                  title="Envoyer un message WhatsApp standard"
+                  title="Envoyer le message WhatsApp commercial + présentation PDF"
                 >
                   <WhatsAppIcon className="w-3.5 h-3.5" />
                   <span>WhatsApp</span>
@@ -1711,12 +1702,17 @@ export function CallsClient({
             />
           </div>
 
-          <Input
-            label="REMARQUE & Notes complémentaires"
-            value={editForm.notes}
-            onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
-            placeholder="Détails, besoins, retours d'échanges..."
-          />
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-neutral-300">REMARQUE & Notes (historique)</label>
+            <RemarkHistory
+              value={editForm.notes}
+              prospectId={editForm.id}
+              onChange={(next) => setEditForm({ ...editForm, notes: next })}
+              placeholder="Écrire une nouvelle remarque (détails, besoins, retours d'échanges...)"
+              addLabel="Ajouter la remarque"
+              maxHeightClass="max-h-44"
+            />
+          </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
             <Button type="button" variant="outline" onClick={() => setEditModalOpen(false)}>

@@ -22,6 +22,8 @@ import { formatDateTime, formatDate, toLocalDateString, formatCurrency, buildWha
 import { trackCommunicationClick } from "@/lib/tracking";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { LocationLink } from "@/components/common/LocationLink";
+import { RemarkHistory } from "@/components/common/RemarkHistory";
+import { getLatestRemarkText } from "@/lib/remarks";
 import {
   createAppointmentAction,
   updateAppointmentStatus,
@@ -65,6 +67,9 @@ import {
   ExternalLink,
   Download,
   Pencil,
+  PenLine,
+  Camera,
+  KeyRound,
 } from "lucide-react";
 
 const getCommercialBadgeStyle = (name?: string, id?: string) => {
@@ -144,6 +149,27 @@ const MONTH_NAMES = [
 ];
 
 const WEEK_DAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+
+const MANUAL_APPOINTMENT_PRESETS = [
+  {
+    type: "SIGNATURE" as AppointmentType,
+    label: "Passage signature",
+    icon: PenLine,
+    notes: "Passage pour signature des documents contractuels.",
+  },
+  {
+    type: "PHOTOGRAPHER" as AppointmentType,
+    label: "Passage photographe",
+    icon: Camera,
+    notes: "Séance photo / shooting sur site.",
+  },
+  {
+    type: "SOCIAL_ACCESS" as AppointmentType,
+    label: "Ajout accès FB & Insta",
+    icon: KeyRound,
+    notes: "Ajout / configuration des accès Facebook et Instagram.",
+  },
+];
 
 export function AppointmentsClient({
   initialAppointments,
@@ -262,6 +288,15 @@ export function AppointmentsClient({
     notes: "",
   });
 
+  const applyManualAppointmentPreset = (preset: (typeof MANUAL_APPOINTMENT_PRESETS)[number]) => {
+    setForm((prev) => ({
+      ...prev,
+      type: preset.type,
+      title: prev.title.trim() ? prev.title : preset.label,
+      notes: prev.notes.trim() ? prev.notes : preset.notes,
+    }));
+  };
+
   // Google Calendar Auto-sync option
   const [syncGoogleCalendar, setSyncGoogleCalendar] = useState(true);
 
@@ -332,11 +367,13 @@ export function AppointmentsClient({
 
     // Synchronisation automatique avec la remarque existante du prospect et du RDV
     const remarksParts: string[] = [];
-    if (appt.prospect?.notes?.trim()) {
-      remarksParts.push(`[Remarque Prospection] : ${appt.prospect.notes.trim()}`);
+    const prospectRemark = getLatestRemarkText(appt.prospect?.notes).trim();
+    const appointmentRemark = getLatestRemarkText(appt.notes).trim();
+    if (prospectRemark) {
+      remarksParts.push(`[Remarque Prospection] : ${prospectRemark}`);
     }
-    if (appt.notes?.trim() && appt.notes.trim() !== appt.prospect?.notes?.trim()) {
-      remarksParts.push(`[Remarque RDV] : ${appt.notes.trim()}`);
+    if (appointmentRemark && appointmentRemark !== prospectRemark) {
+      remarksParts.push(`[Remarque RDV] : ${appointmentRemark}`);
     }
     const initialRemark =
       remarksParts.length > 0
@@ -474,7 +511,7 @@ export function AppointmentsClient({
     setSelectedAppointment(appt);
     setIsRescheduling(false);
     setIsEditingInfo(false);
-    setStatusRemark(appt.notes || "");
+    setStatusRemark("");
     const d = new Date(appt.startTime);
     setRescheduleDate(toLocalDateString(d));
     const h = String(d.getHours()).padStart(2, "0");
@@ -573,7 +610,7 @@ export function AppointmentsClient({
         date: rescheduleDate,
         startTime: rescheduleStartTime,
         endTime: rescheduleEndTime,
-        notes: statusRemark.trim() !== "" ? statusRemark.trim() : selectedAppointment.notes || undefined,
+        notes: statusRemark.trim() !== "" ? statusRemark.trim() : undefined,
       });
       if (res.success && res.appointment) {
         setAppointments((prev) =>
@@ -581,6 +618,7 @@ export function AppointmentsClient({
         );
         setSelectedAppointment(res.appointment as any);
         setIsRescheduling(false);
+        setStatusRemark("");
         setFeedbackMessage({
           type: "success",
           text: `Rendez-vous reporté avec succès au ${formatDate(res.appointment.startTime)} !`,
@@ -654,15 +692,19 @@ export function AppointmentsClient({
     setIsLoading(true);
     try {
       const remarkToSave = customRemark !== undefined ? customRemark : statusRemark;
-      await updateAppointmentStatus(id, newStatus, remarkToSave);
+      const res = await updateAppointmentStatus(id, newStatus, remarkToSave);
+      const updated = res?.success && res.appointment ? (res.appointment as any) : null;
       setAppointments((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, status: newStatus, notes: remarkToSave || a.notes } : a))
+        prev.map((a) =>
+          a.id === id
+            ? { ...a, ...(updated || { status: newStatus }), notes: updated?.notes ?? a.notes }
+            : a
+        )
       );
       if (selectedAppointment && selectedAppointment.id === id) {
-        setSelectedAppointment((prev) =>
-          prev ? { ...prev, status: newStatus, notes: remarkToSave || prev.notes } : null
-        );
+        setSelectedAppointment((prev) => (prev ? { ...prev, ...(updated || { status: newStatus }) } : null));
       }
+      setStatusRemark("");
 
       const isCompleted = newStatus === AppointmentStatus.COMPLETED;
       const isCancelled = newStatus === AppointmentStatus.CANCELLED;
@@ -771,7 +813,9 @@ export function AppointmentsClient({
     nextDay.setDate(nextDay.getDate() + 1);
     const targetStr = toLocalDateString(nextDay);
     setFollowUpRescheduleDate(targetStr);
-    setFollowUpRescheduleNotes(item.notes || `Relance reportée au ${formatDate(nextDay)} (+1j)`);
+    setFollowUpRescheduleNotes(
+      getLatestRemarkText(item.notes) || `Relance reportée au ${formatDate(nextDay)} (+1j)`
+    );
     setRescheduleFollowUpModalOpen(true);
   };
 
@@ -833,7 +877,7 @@ export function AppointmentsClient({
   const openFollowUpCallModal = (item: any) => {
     setTargetFollowUpCall(item);
     setFollowUpCallResult(CallResult.INTERESTED);
-    setFollowUpCallComment(item.notes || "");
+    setFollowUpCallComment(getLatestRemarkText(item.notes));
     setFollowUpCallDuration("60");
     setFollowUpCallModalOpen(true);
   };
@@ -1710,9 +1754,9 @@ export function AppointmentsClient({
                     )}
                   </div>
 
-                  {appt.notes && (
+                  {getLatestRemarkText(appt.notes) && (
                     <p className="p-2.5 bg-neutral-950/60 border border-neutral-800/80 rounded-xl text-[11px] text-neutral-400">
-                      {appt.notes}
+                      {getLatestRemarkText(appt.notes)}
                     </p>
                   )}
                 </div>
@@ -1989,10 +2033,20 @@ export function AppointmentsClient({
                           {prospect.response || (isCompleted ? "RDV effectué" : isCancelled ? "RDV non honoré" : "En attente")}
                         </td>
 
-                        {/* 10. REMARQUE (Raison d'annulation ou Remarque post-RDV) */}
-                        <td className="py-2.5 px-3 text-neutral-200 max-w-[220px] truncate" title={item.notes || lastAppt?.notes || ""}>
-                          {item.notes || lastAppt?.notes || "Aucune remarque"}
-                        </td>
+                        {/* 10. REMARQUE (historique) */}
+                      <td className="py-3 px-3 text-[11px] text-neutral-400 max-w-[220px] align-top">
+                        {(() => {
+                          const v = item.notes || lastAppt?.notes || "";
+                          const latest = getLatestRemarkText(v);
+                          return latest ? (
+                            <div className="whitespace-normal line-clamp-3">
+                              <span className="text-neutral-300">{latest}</span>
+                            </div>
+                          ) : (
+                            <span className="italic text-neutral-500">Aucune remarque</span>
+                          );
+                        })()}
+                      </td>
 
                         {/* 11. COMMERCIAL */}
                         <td className="py-2.5 px-3 text-neutral-300 font-medium bg-blue-950/10">
@@ -2223,9 +2277,9 @@ export function AppointmentsClient({
                         </p>
                       )}
 
-                      {appt.notes && (
+                      {getLatestRemarkText(appt.notes) && (
                         <p className="text-[11px] text-neutral-400 mt-1 italic bg-neutral-900/60 p-2 rounded-lg border border-neutral-800/60">
-                          « {appt.notes} »
+                          « {getLatestRemarkText(appt.notes)} »
                         </p>
                       )}
 
@@ -2510,12 +2564,13 @@ export function AppointmentsClient({
                     <label className="block text-xs font-medium text-neutral-300 mb-1">
                       Remarques & Historique :
                     </label>
-                    <textarea
-                      rows={3}
+                    <RemarkHistory
                       value={editForm.notes}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, notes: e.target.value }))}
-                      placeholder="Détails du prospect, besoins discutés, remarques..."
-                      className="w-full p-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-blue-500"
+                      prospectId={selectedAppointment?.prospect?.id}
+                      onChange={(next) => setEditForm((prev) => ({ ...prev, notes: next }))}
+                      placeholder="Ajouter une remarque (détails du prospect, besoins discutés...)"
+                      addLabel="Ajouter la remarque"
+                      maxHeightClass="max-h-44"
                     />
                   </div>
 
@@ -2625,11 +2680,11 @@ export function AppointmentsClient({
                     </div>
                   )}
 
-                  {selectedAppointment.notes && !isRescheduling && (
+                  {getLatestRemarkText(selectedAppointment.notes) && !isRescheduling && (
                     <div className="space-y-1 col-span-2">
-                      <span className="text-neutral-400 font-medium">Remarques & Historique :</span>
+                      <span className="text-neutral-400 font-medium">Dernière remarque :</span>
                       <p className="text-neutral-300 italic p-2.5 bg-neutral-950 rounded-xl border border-neutral-800/80">
-                        "{selectedAppointment.notes}"
+                        "{getLatestRemarkText(selectedAppointment.notes)}"
                       </p>
                     </div>
                   )}
@@ -2687,7 +2742,7 @@ export function AppointmentsClient({
                   className="w-full p-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-blue-500 transition-colors"
                 />
                 <div className="flex items-center justify-between text-[11px] text-neutral-500">
-                  <span>💡 Cette remarque sera enregistrée et alimentera les relances automatiques à +3j, +7j et +15j.</span>
+                  <span>💡 Cette remarque sera ajoutée à l'historique avec date et heure, et alimentera les relances automatiques.</span>
                   {selectedAppointment.notes !== statusRemark && statusRemark.trim() !== "" && (
                     <button
                       type="button"
@@ -2868,6 +2923,37 @@ export function AppointmentsClient({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-neutral-300 flex items-center gap-1.5">
+                <PenLine className="w-3.5 h-3.5 text-amber-400" />
+                <span>Programmation manuelle (raccourcis)</span>
+              </label>
+              <span className="text-[10px] text-neutral-500">Remplit automatiquement le type et l'objet</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {MANUAL_APPOINTMENT_PRESETS.map((preset) => {
+                const Icon = preset.icon;
+                const active = form.type === preset.type;
+                return (
+                  <button
+                    key={preset.type}
+                    type="button"
+                    onClick={() => applyManualAppointmentPreset(preset)}
+                    className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold transition-colors ${
+                      active
+                        ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                        : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-amber-500/30 hover:text-amber-300"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{preset.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -3682,10 +3768,12 @@ export function AppointmentsClient({
                 </div>
               </div>
 
-              {targetFollowUpCall.notes && (
+              {getLatestRemarkText(targetFollowUpCall.notes) && (
                 <div className="pt-2 border-t border-neutral-800/80 text-[11px] text-neutral-400 flex items-center gap-1.5">
                   <span className="font-semibold text-neutral-300">Note précédente :</span>
-                  <span className="italic truncate">{targetFollowUpCall.notes}</span>
+                  <span className="italic truncate">
+                    {getLatestRemarkText(targetFollowUpCall.notes)}
+                  </span>
                 </div>
               )}
             </div>

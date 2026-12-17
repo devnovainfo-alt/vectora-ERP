@@ -1,10 +1,18 @@
 import nodemailer from "nodemailer";
 
+interface EmailAttachment {
+  filename: string;
+  path?: string;
+  content?: Buffer | string;
+  contentType?: string;
+}
+
 interface SendEmailParams {
   to: string;
   subject: string;
   html: string;
   text?: string;
+  attachments?: EmailAttachment[];
 }
 
 type Transporter = ReturnType<typeof nodemailer.createTransport>;
@@ -38,7 +46,7 @@ function getTransporter(): Transporter | null {
   return transporter;
 }
 
-export async function sendEmail({ to, subject, html, text }: SendEmailParams): Promise<{ success: boolean; simulated?: boolean }> {
+export async function sendEmail({ to, subject, html, text, attachments }: SendEmailParams): Promise<{ success: boolean; simulated?: boolean }> {
   const from = process.env.SMTP_FROM || '"VECTORA DIGITAL ERP" <devnovainfo@gmail.com>';
   const transport = getTransporter();
 
@@ -48,6 +56,7 @@ export async function sendEmail({ to, subject, html, text }: SendEmailParams): P
     console.log(`📌 Sujet: ${subject}`);
     console.log("-------------------------------------------------");
     console.log(text || html.replace(/<[^>]+>/g, " ").slice(0, 300) + "...");
+    if (attachments?.length) console.log("📎 Pièces jointes:", attachments.map(a => a.filename).join(", "));
     console.log("=================================================");
     return { success: true, simulated: true };
   }
@@ -59,6 +68,7 @@ export async function sendEmail({ to, subject, html, text }: SendEmailParams): P
       subject,
       html,
       text: text || html.replace(/<[^>]+>/g, " "),
+      attachments,
     });
     return { success: true };
   } catch (error) {

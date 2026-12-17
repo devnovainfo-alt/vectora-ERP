@@ -76,6 +76,9 @@ enum AppointmentType {
   VIDEO
   PHONE
   PRESENTATION
+  SIGNATURE
+  PHOTOGRAPHER
+  SOCIAL_ACCESS
 }
 
 enum AppointmentStatus {

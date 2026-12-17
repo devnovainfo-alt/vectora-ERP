@@ -62,7 +62,7 @@ export function formatBytes(bytes: number | null | undefined, decimals = 1): str
 export function formatAlgerianWhatsAppNumber(phone: string | null | undefined): string {
   if (!phone) return "";
   // Si plusieurs numéros séparés par un slash ou virgule, on prend le premier
-  let firstPhone = phone.split(/[/,;]/)[0].trim();
+  const firstPhone = phone.split(/[/,;]/)[0].trim();
   const cleaned = firstPhone.replace(/\D/g, "");
   if (!cleaned) return "";
 
@@ -89,24 +89,38 @@ export function buildWhatsAppUrl(
   const formattedPhone = formatAlgerianWhatsAppNumber(phone);
   if (!formattedPhone) return "#";
 
-  const targetName = contactName?.trim() || companyName?.trim() || "Bonjour";
-  const message = `Bonjour ${targetName},
+  const targetName = contactName?.trim() || companyName?.trim() || "";
+  const greeting = targetName ? `Bonjour ${targetName},` : "Bonjour,";
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000")).replace(/\/$/, "");
+  const presentationUrl = `${baseUrl}/presentation-vectora-digital.pdf`;
 
-Suite à notre échange téléphonique, je vous transmets comme convenu un récapitulatif de nos services chez Vectora Digital Agency.
+  const message = `${greeting}
 
-Nous accompagnons les professionnels et entreprises dans le développement de leur visibilité et l'acquisition de nouveaux clients :
-🎬 Production vidéo & Reels percutants (tournage pro sur site & montage dynamique)
-🎨 Création graphique & identité visuelle (Carrousels, Maquettes et visuels réseaux)
-📱 Gestion complète & Campagnes sponsorisées Meta (Facebook Ads / Instagram Ads)
-💻 Conception de sites web professionnels & référencement Google
+Nous vous contactons au nom de Vectora Digital, une agence spécialisée en stratégie digitale, communication et développement web.
 
-Nous proposons des formules complètes clé en main adaptées à vos besoins (Pack Starter, Silver, Gold ou Sur-mesure).
+Nous accompagnons les entreprises dans le développement de leur présence en ligne, l'amélioration de leur visibilité et l'augmentation de leurs ventes grâce à plusieurs solutions :
 
-N'hésitez pas si vous avez des questions ou pour convenir d'un rendez-vous de présentation.
+🔹 Visibilité sur Google : Création et optimisation de fiches Google Business Profile et référencement local.
 
-Bien cordialement,
-L'équipe Vectora Digital Agency
-contact@boostera.dz`;
+🔹 Réseaux sociaux : Stratégie de communication, création de contenu et gestion de vos pages.
+
+🔹 Publicité digitale (Ads) : Création et gestion de campagnes publicitaires ciblées sur Facebook, Instagram, TikTok et Google.
+
+🔹 Développement web : Conception de sites vitrines et de boutiques e-commerce sur mesure.
+
+🔹 Shooting professionnel : Réalisation de séances photo et vidéo pour mettre en valeur votre entreprise et vos produits.
+
+📎 Vous trouverez notre présentation commerciale (détaillant nos différentes offres et solutions d'accompagnement) ici :
+${presentationUrl}
+
+Nous serions ravis d'échanger avec vous afin d'identifier les solutions les mieux adaptées à vos besoins.
+
+Seriez-vous disponible pour un bref appel ou un rendez-vous ?
+
+Au plaisir d'échanger avec vous !
+
+Vectora Digital
+https://vectora-portfolio.vercel.app/`;
 
   return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
 }

@@ -35,6 +35,7 @@ import {
   MessagesSquare,
   MapPin,
   ShieldCheck,
+  PanelLeftOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./SidebarContext";
@@ -186,6 +187,36 @@ export function Sidebar({
   const navRef = useRef<HTMLDivElement>(null);
   const mobileNavRef = useRef<HTMLDivElement>(null);
   const isRestoringRef = useRef(true);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // La sidebar se masque dès que la souris n'est plus dessus (desktop uniquement).
+  const [hoverHidden, setHoverHidden] = useState(false);
+
+  const revealSidebar = () => {
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    setHoverHidden(false);
+  };
+
+  const scheduleSidebarHide = () => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = setTimeout(() => {
+      setHoverHidden(true);
+      hideTimerRef.current = null;
+    }, 120);
+  };
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (window.innerWidth >= 768) setHoverHidden(true);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, []);
 
   // Sync state with localStorage on client mount
   useEffect(() => {
@@ -321,11 +352,35 @@ export function Sidebar({
 
   return (
     <>
+      {hoverHidden && (
+        <button
+          type="button"
+          aria-label="Afficher le menu"
+          title="Afficher le menu"
+          onMouseEnter={revealSidebar}
+          onFocus={revealSidebar}
+          onClick={revealSidebar}
+          className="fixed left-0 top-1/2 z-40 hidden md:flex -translate-y-1/2 items-center justify-center w-5 h-16 rounded-r-lg bg-neutral-900 border border-l-0 border-neutral-700 text-neutral-400 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
+        >
+          <PanelLeftOpen className="w-3.5 h-3.5" />
+        </button>
+      )}
+
       {/* Desktop Sidebar */}
       <aside
+        onMouseEnter={revealSidebar}
+        onMouseLeave={scheduleSidebarHide}
+        onFocusCapture={revealSidebar}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) scheduleSidebarHide();
+        }}
         className={cn(
           "app-sidebar hidden md:flex h-screen sticky top-0 flex-col bg-neutral-950 border-r border-neutral-800/80 transition-all duration-300 z-30 select-none shrink-0",
-          collapsed ? "w-18" : "w-64"
+          hoverHidden
+            ? "w-0 opacity-0 -translate-x-full pointer-events-none overflow-hidden border-r-0"
+            : collapsed
+              ? "w-18"
+              : "w-64"
         )}
       >
         {/* Brand Header */}

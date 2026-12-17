@@ -10,6 +10,8 @@ import { Modal } from "@/components/ui/Modal";
 import { formatDate, toLocalDateString, buildWhatsAppUrl, isVirginProspect } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { trackCommunicationClick } from "@/lib/tracking";
+import { RemarkHistory } from "@/components/common/RemarkHistory";
+import { getLatestRemarkText, getRemarksSearchText } from "@/lib/remarks";
 import {
   createProspect,
   updateProspect,
@@ -502,7 +504,7 @@ export function BaseProspectsClient({
       "Statut Appel": p.callStatus || "",
       "Résultat / État": p.rawState || "",
       "Réponse Client": p.response || "",
-      "Remarque / Notes": p.notes || "",
+      "Remarque / Notes": getLatestRemarkText(p.notes),
       "Commercial Assigné": p.assignedTo?.name || "Non assigné",
       "Date d'ajout": formatDate(p.createdAt),
     }));
@@ -724,7 +726,7 @@ export function BaseProspectsClient({
         p.phone.includes(search) ||
         (p.email && p.email.toLowerCase().includes(search.toLowerCase())) ||
         (p.response && p.response.toLowerCase().includes(search.toLowerCase())) ||
-        (p.notes && p.notes.toLowerCase().includes(search.toLowerCase())) ||
+        getRemarksSearchText(p.notes).includes(search.toLowerCase()) ||
         (p.assignedTo?.name && p.assignedTo.name.toLowerCase().includes(search.toLowerCase()));
 
       const matchesSector = !selectedSector || p.sector === selectedSector;
@@ -1311,9 +1313,9 @@ export function BaseProspectsClient({
                                 </span>
                               )}
                             </div>
-                            {prospect.notes && (
+                            {getLatestRemarkText(prospect.notes) && (
                               <p className="text-[11px] text-neutral-400 line-clamp-1 mt-0.5 italic">
-                                {prospect.notes}
+                                {getLatestRemarkText(prospect.notes)}
                               </p>
                             )}
                           </div>
@@ -1359,7 +1361,7 @@ export function BaseProspectsClient({
                                 });
                               }}
                               className="text-emerald-400 hover:text-emerald-300 transition-colors shrink-0 p-0.5 rounded hover:bg-emerald-500/10"
-                              title="Envoyer un message WhatsApp standard après appel"
+                              title="Envoyer le message WhatsApp commercial + présentation PDF"
                             >
                               <WhatsAppIcon className="w-3.5 h-3.5" />
                             </a>
@@ -1924,12 +1926,14 @@ export function BaseProspectsClient({
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-neutral-300 mb-1">Remarques / Notes</label>
-            <textarea
-              rows={3}
+            <label className="block text-xs font-medium text-neutral-300 mb-1">Remarques / Notes (historique)</label>
+            <RemarkHistory
               value={editForm.notes}
-              onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
-              className="w-full p-3 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-200"
+              prospectId={editForm.id}
+              onChange={(next) => setEditForm({ ...editForm, notes: next })}
+              placeholder="Écrire une nouvelle remarque..."
+              addLabel="Ajouter la remarque"
+              maxHeightClass="max-h-44"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

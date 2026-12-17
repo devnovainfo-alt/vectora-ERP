@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { dispatchAppointmentCreatedNotifications } from "@/actions/notifications";
 import { buildGoogleCalendarUrl } from "@/lib/googleCalendar";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
+import { addRemarkEntry } from "@/lib/remarks";
 
 export async function createAppointmentAction(data: {
   title: string;
@@ -169,7 +170,10 @@ export async function updateAppointmentStatus(
     where: { id },
     data: {
       status,
-      notes: notes !== undefined && notes.trim() !== "" ? notes.trim() : existing?.notes,
+      notes:
+        notes !== undefined && notes.trim() !== ""
+          ? addRemarkEntry(existing?.notes, notes.trim(), user.name)
+          : existing?.notes,
     },
   });
 
@@ -188,7 +192,7 @@ export async function updateAppointmentStatus(
     await prisma.prospect.update({
       where: { id: prospectId },
       data: {
-        notes: remarkClean,
+        notes: addRemarkEntry(existing?.prospect?.notes, `[${typeLabel}] ${remarkClean}`, user.name),
         rawState: isCompleted ? "RDV EFFECTUE" : "RDV ANNULE",
         callStatus: "EFFECTUE",
       },
@@ -374,7 +378,10 @@ export async function rescheduleAppointmentAction(data: {
       startTime: startDateTime,
       endTime: endDateTime,
       durationMin: data.durationMin || 60,
-      notes: data.notes !== undefined && data.notes.trim() !== "" ? data.notes.trim() : existing?.notes,
+      notes:
+        data.notes !== undefined && data.notes.trim() !== ""
+          ? addRemarkEntry(existing?.notes, data.notes.trim(), user.name)
+          : existing?.notes,
       status: AppointmentStatus.SCHEDULED, // Reset to scheduled on reschedule
     },
     include: {

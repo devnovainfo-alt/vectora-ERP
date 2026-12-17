@@ -129,6 +129,47 @@ export async function getRecentCalls(limit = 50) {
   return calls;
 }
 
+export async function getProspectCallHistoryAction(prospectId: string, limit = 100) {
+  const user = await requireAuth();
+  const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
+
+  // Vérifie que le prospect est accessible avant de renvoyer son historique d'appels.
+  const prospect = await prisma.prospect.findFirst({
+    where: {
+      id: prospectId,
+      ...(isPrivileged
+        ? {}
+        : {
+            OR: [
+              { assignedToId: user.id },
+              { calls: { some: { userId: user.id } } },
+            ],
+          }),
+    },
+    select: { id: true },
+  });
+
+  if (!prospect) return [];
+
+  const calls = await prisma.call.findMany({
+    where: { prospectId },
+    include: {
+      user: { select: { id: true, name: true } },
+    },
+    orderBy: { calledAt: "desc" },
+    take: Math.min(Math.max(limit, 1), 200),
+  });
+
+  return calls.map((call) => ({
+    id: call.id,
+    calledAt: call.calledAt,
+    result: call.result,
+    comment: call.comment,
+    durationSeconds: call.durationSeconds,
+    by: call.user?.name || null,
+  }));
+}
+
 export async function getCallStats() {
   const user = await requireAuth();
   const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);

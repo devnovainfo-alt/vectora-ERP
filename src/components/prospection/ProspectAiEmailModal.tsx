@@ -1,24 +1,20 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Sparkles,
   Mail,
   Copy,
   Check,
   Send,
-  Building2,
-  Phone,
-  Target,
   ExternalLink,
-  RefreshCw,
-  Edit3,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { OfferType } from "@prisma/client";
 import { logActivityAction } from "@/actions/activities";
 import { updateProspectField } from "@/actions/prospects";
+import { sendProspectPresentationEmailAction } from "@/actions/prospectEmail";
 
 interface ProspectAiEmailModalProps {
   isOpen: boolean;
@@ -76,16 +72,76 @@ const PACK_RECOMMENDATIONS: Record<
   },
 };
 
+interface EmailDraft {
+  prospectId: string;
+  pack: OfferType;
+  email: string;
+  subject: string;
+  body: string;
+}
+
+function buildEmailDraft(
+  prospect: NonNullable<ProspectAiEmailModalProps["prospect"]>,
+  pack: OfferType
+): EmailDraft {
+  const targetName = prospect.contactName?.trim() || prospect.companyName?.trim() || "";
+  const greeting = targetName ? `Bonjour ${targetName},` : "Bonjour,";
+  const subject = `Développez votre visibilité et votre activité avec Vectora Digital`;
+
+  const body = `${greeting}
+
+Nous avons le plaisir de vous contacter au nom de Vectora Digital, une agence spécialisée en stratégie digitale, communication et développement web.
+
+Nous accompagnons les entreprises dans leur transformation digitale en leur proposant des solutions adaptées pour renforcer leur présence en ligne, développer leur notoriété et attirer de nouveaux clients.
+
+Nos principaux domaines d'intervention :
+
+1. Visibilité sur Google
+- Création et optimisation de fiches Google Business Profile.
+- Référencement local pour améliorer votre visibilité sur Google Maps.
+
+2. Communication sur les réseaux sociaux
+- Élaboration de stratégies de communication.
+- Création de contenus visuels et rédactionnels.
+- Gestion et animation de vos pages professionnelles.
+
+3. Publicité digitale (Ads)
+- Création et gestion de campagnes publicitaires ciblées sur Meta (Facebook & Instagram), TikTok et Google Ads.
+- Optimisation des campagnes pour maximiser votre retour sur investissement.
+
+4. Développement web
+- Conception de sites vitrines professionnels.
+- Création de boutiques e-commerce sur mesure.
+
+5. Production photo et vidéo
+- Shooting photo et vidéo professionnel.
+- Création de contenus visuels pour valoriser votre entreprise, vos produits et vos services.
+
+Vous trouverez en pièce jointe notre présentation commerciale, comprenant nos différentes offres et solutions d'accompagnement.
+
+Nous serions ravis d'échanger avec vous afin de mieux comprendre vos objectifs et vous proposer des solutions adaptées aux besoins de votre entreprise.
+
+Seriez-vous disponible pour un bref échange téléphonique ou un rendez-vous ?
+
+Dans l'attente de votre retour, nous vous remercions pour votre attention.
+
+Bien cordialement,
+
+L'équipe Vectora Digital
+Stratégie digitale | Communication | Développement web
+https://vectora-portfolio.vercel.app/`;
+
+  return { prospectId: prospect.id, pack, email: prospect.email || "", subject, body };
+}
+
 export function ProspectAiEmailModal({
   isOpen,
   onClose,
   prospect,
 }: ProspectAiEmailModalProps) {
-  if (!prospect) return null;
-
   // Determine smart recommendation based on sector
   const defaultRecommendation = useMemo(() => {
-    const s = (prospect.sector || "").toLowerCase();
+    const s = (prospect?.sector || "").toLowerCase();
     for (const key of Object.keys(PACK_RECOMMENDATIONS)) {
       if (s.includes(key)) {
         return PACK_RECOMMENDATIONS[key];
@@ -95,83 +151,42 @@ export function ProspectAiEmailModal({
       recommendedPack: "SILVER" as OfferType,
       reason: "La formule la plus équilibrée pour développer votre notoriété et convertir vos abonnés en clients fidèles.",
     };
-  }, [prospect.sector]);
+  }, [prospect?.sector]);
 
-  const [selectedPack, setSelectedPack] = useState<OfferType>(defaultRecommendation.recommendedPack);
-  const [recipientEmail, setRecipientEmail] = useState(prospect.email || "");
-  const [emailSubject, setEmailSubject] = useState("");
-  const [emailBody, setEmailBody] = useState("");
+  const [draft, setDraft] = useState<EmailDraft | null>(null);
+  const fallbackDraft = useMemo(
+    () => (prospect ? buildEmailDraft(prospect, defaultRecommendation.recommendedPack) : null),
+    [prospect, defaultRecommendation.recommendedPack]
+  );
+  const activeDraft = draft?.prospectId === prospect?.id ? draft : fallbackDraft;
+
   const [copied, setCopied] = useState(false);
   const [isSavingEmail, setIsSavingEmail] = useState(false);
   const [emailSavedFeedback, setEmailSavedFeedback] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [sendFeedback, setSendFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Sync recipient email when prospect changes
-  useEffect(() => {
-    if (prospect) {
-      setRecipientEmail(prospect.email || "");
-      setSelectedPack(defaultRecommendation.recommendedPack);
-    }
-  }, [prospect, defaultRecommendation]);
+  const selectedPack = activeDraft?.pack ?? defaultRecommendation.recommendedPack;
+  const recipientEmail = activeDraft?.email ?? "";
+  const emailSubject = activeDraft?.subject ?? "";
+  const emailBody = activeDraft?.body ?? "";
 
-  // Generate Email Text when selected pack or prospect changes
-  useEffect(() => {
-    if (!prospect) return;
+  const updateDraft = (patch: Partial<EmailDraft>) => {
+    if (!activeDraft) return;
+    setDraft({ ...activeDraft, ...patch });
+  };
 
-    const targetName = prospect.contactName?.trim() || prospect.companyName?.trim() || "Madame, Monsieur";
-    const subject = `Vectora Digital Agency — Présentation de nos offres & Recommandation personnalisée pour ${prospect.companyName}`;
+  const setSelectedPack = (pack: OfferType) => {
+    if (!prospect || !activeDraft) return;
+    const next = buildEmailDraft(prospect, pack);
+    setDraft({ ...next, email: activeDraft.email });
+  };
 
-    let packHighlightText = "";
-    if (selectedPack === "STARTER") {
-      packHighlightText = `👉 LE PACK STARTER (1 publication par semaine — 9 000 DA/mois) :
-• 2 Carrousels stratégiques + 2 Maquettes graphiques sur-mesure chaque mois
-• Conception d'un Site Web professionnel inclus pour asseoir votre crédibilité
-• Idéal pour structurer votre image de marque à un tarif très accessible`;
-    } else if (selectedPack === "SILVER") {
-      packHighlightText = `👉 LE PACK SILVER (2 publications par semaine — 26 000 DA/mois) [RECOMMANDÉ] :
-• 3 Carrousels + 3 Maquettes graphiques professionnelles
-• 2 Vidéos Reels / TikTok immersives avec voix-off professionnelle enregistrée en studio
-• 3 Séances de tournage / shooting professionnel par an sur place dans vos locaux
-• Accélération forte de vos vues et de votre engagement client`;
-    } else if (selectedPack === "GOLD") {
-      packHighlightText = `👉 LE PACK GOLD (3 publications par semaine — 42 000 DA/mois) [MAXIMUM IMPACT] :
-• 4 Carrousels + 4 Maquettes graphiques haute définition
-• 4 Vidéos Reels / TikTok captivantes avec voix-off professionnelle
-• 5 Séances de tournage / shooting professionnel par an dans votre établissement
-• La solution d'élite pour dominer votre secteur et acquérir un flux régulier de clients`;
-    } else {
-      packHighlightText = `👉 LE PACK SUR-MESURE :
-• Stratégie personnalisée selon vos objectifs spécifiques de vente et d'expansion
-• Volume flexible de vidéos, carrousels, sponsorisation publicitaire et site web`;
-    }
+  const setRecipientEmail = (email: string) => updateDraft({ email });
+  const setEmailSubject = (subject: string) => updateDraft({ subject });
+  const setEmailBody = (body: string) => updateDraft({ body });
 
-    const body = `Bonjour ${targetName},
-
-Suite à notre échange téléphonique, je vous transmets comme convenu la présentation des solutions digitales proposées par l'agence Vectora Digital pour dynamiser l'activité de ${prospect.companyName}.
-
-Compte tenu de votre positionnement dans le secteur "${prospect.sector || "votre activité"}", nous vous recommandons tout particulièrement :
-
-${packHighlightText}
-
---- NOS 3 FORMULES CLÉS EN MAIN ---
-1. PACK STARTER : 9 000 DA/mois — 4 publications/mois + Site Web inclus
-2. PACK SILVER : 26 000 DA/mois — 8 publications/mois dont 2 Reels pro + Voix-off + 3 tournages/an
-3. PACK GOLD : 42 000 DA/mois — 12 publications/mois dont 4 Reels pro + Voix-off + 5 tournages/an
-
-Tous nos forfaits comprennent la scénarisation, le copywriting persuasif, le tournage avec matériel cinéma sur site, le montage dynamique et le ciblage publicitaire Meta (Facebook & Instagram Ads).
-
-Seriez-vous disponible pour un court rendez-vous de démonstration (dans vos locaux ou en visio) afin de vous présenter des réalisations similaires à succès ?
-
-Restant à votre entière disposition,
-
-Bien cordialement,
-
-L'équipe commerciale Vectora Digital Agency
-Tél : 0560 00 00 00 | contact@boostera.dz
-Alger, Algérie`;
-
-    setEmailSubject(subject);
-    setEmailBody(body);
-  }, [prospect, selectedPack]);
+  if (!prospect || !activeDraft) return null;
 
   // Handle Save Email to prospect profile
   const handleSaveEmail = async () => {
@@ -210,7 +225,39 @@ Alger, Algérie`;
     }).catch(() => {});
   };
 
-  // Handle Mailto Link
+  // Handle direct send
+  const handleDirectSend = async () => {
+    const to = recipientEmail.trim();
+    if (!to) {
+      setSendFeedback({ type: "error", text: "Veuillez renseigner l'adresse e-mail du destinataire." });
+      return;
+    }
+    setIsSending(true);
+    setSendFeedback(null);
+    try {
+      const res = await sendProspectPresentationEmailAction({
+        prospectId: prospect.id,
+        companyName: prospect.companyName,
+        contactName: prospect.contactName,
+        to,
+        subject: emailSubject,
+        body: emailBody,
+      });
+      if (res.success) {
+        const simulatedNote = res.simulated ? " (mode simulation SMTP)" : "";
+        const attachNote = res.attachmentIncluded ? " avec la présentation PDF en pièce jointe" : "";
+        setSendFeedback({ type: "success", text: `E-mail envoyé à ${to}${attachNote}${simulatedNote}.` });
+      } else {
+        setSendFeedback({ type: "error", text: res.error || "Échec de l'envoi de l'e-mail." });
+      }
+    } catch (e: any) {
+      setSendFeedback({ type: "error", text: e?.message || "Erreur inattendue lors de l'envoi." });
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  // Handle Mailto Link (fallback)
   const handleMailto = () => {
     const to = recipientEmail.trim();
     const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(
@@ -224,7 +271,7 @@ Alger, Algérie`;
       entityId: prospect.id,
       details: {
         title: "Email de proposition commerciale ouvert (mailto)",
-        description: `Email envoyé à ${prospect.companyName} (${to || "sans email renseigné"}) pour le ${selectedPack}`,
+        description: `Email ouvert dans le client mail pour ${prospect.companyName} (${to || "sans email renseigné"})`,
         prospectId: prospect.id,
         prospectName: prospect.companyName,
         recipientEmail: to,
@@ -239,7 +286,7 @@ Alger, Algérie`;
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Proposition Commerciale IA & Recommandation Pack"
+      title="Envoi direct – Présentation commerciale Vectora Digital"
     >
       <div className="space-y-4 text-xs">
         {/* Prospect Header Card */}
@@ -270,7 +317,7 @@ Alger, Algérie`;
           <div className="flex items-center gap-1.5 self-start sm:self-auto">
             <span className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 text-[10px] font-bold border border-purple-500/30 flex items-center gap-1">
               <Sparkles className="w-3 h-3" />
-              Généré par l'IA
+              Prêt à envoyer
             </span>
           </div>
         </div>
@@ -383,7 +430,7 @@ Alger, Algérie`;
               Corps du Message (modifiable à volonté)
             </label>
             <span className="text-[10px] text-neutral-500">
-              Prêt pour envoi direct
+              Envoi direct avec pièce jointe PDF
             </span>
           </div>
           <textarea
@@ -394,8 +441,15 @@ Alger, Algérie`;
           />
         </div>
 
+        {/* Send feedback */}
+        {sendFeedback && (
+          <div className={`p-3 rounded-xl text-xs border ${sendFeedback.type === "success" ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300" : "bg-rose-500/10 border-rose-500/30 text-rose-300"}`}>
+            {sendFeedback.text}
+          </div>
+        )}
+
         {/* Bottom Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-neutral-800">
+        <div className="flex flex-col gap-2.5 pt-2 border-t border-neutral-800">
           <div className="text-[11px] text-neutral-400">
             {copied ? (
               <span className="text-emerald-400 font-semibold flex items-center gap-1">
@@ -403,11 +457,11 @@ Alger, Algérie`;
                 Email complet copié dans le presse-papier !
               </span>
             ) : (
-              <span>Vous pouvez copier le texte ou ouvrir directement votre boîte mail.</span>
+              <span>Envoyez l'e-mail directement (avec la présentation PDF en pièce jointe) ou ouvrez-le dans votre boîte mail.</span>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 justify-end">
             <Button
               type="button"
               variant="secondary"
@@ -421,12 +475,25 @@ Alger, Algérie`;
 
             <Button
               type="button"
+              variant="secondary"
               size="sm"
               onClick={handleMailto}
-              className="gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/25"
+              className="gap-1.5 border-neutral-700 hover:border-neutral-600"
+              title="Ouvrir dans votre client mail (sans pièce jointe automatique)"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Ouvrir dans Mail</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleDirectSend}
+              disabled={isSending}
+              className="gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/25 disabled:opacity-60"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Ouvrir dans Mail</span>
+              <span>{isSending ? "Envoi en cours..." : "Envoyer l'e-mail (avec PDF)"}</span>
             </Button>
           </div>
         </div>

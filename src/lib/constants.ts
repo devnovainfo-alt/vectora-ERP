@@ -286,6 +286,9 @@ export const APPOINTMENT_TYPES = {
   VIDEO: "Visio Google Meet / Zoom",
   PHONE: "Entretien Téléphonique",
   PRESENTATION: "Présentation Agence",
+  SIGNATURE: "Passage signature",
+  PHOTOGRAPHER: "Passage photographe",
+  SOCIAL_ACCESS: "Ajout accès Facebook & Instagram",
 } as const;
 
 export const APPOINTMENT_STATUSES = {

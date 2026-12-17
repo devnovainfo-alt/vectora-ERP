@@ -21,6 +21,7 @@ import {
 import { KpiCard } from "@/components/ui/KpiCard";
 import { Button } from "@/components/ui/Button";
 import { formatDateTime } from "@/lib/utils";
+import { APPOINTMENT_TYPES } from "@/lib/constants";
 import { trackCommunicationClick } from "@/lib/tracking";
 import type { DashboardMetricsResult } from "@/actions/dashboard";
 import { DailyAttendanceWidget } from "@/components/attendance/DailyAttendanceWidget";
@@ -199,11 +200,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                        {appt.type === "COMMERCIAL_VISIT"
-                          ? "Visite physique"
-                          : appt.type === "VIDEO"
-                          ? "Visio"
-                          : "Téléphone"}
+                        {APPOINTMENT_TYPES[appt.type as keyof typeof APPOINTMENT_TYPES] || appt.type}
                       </span>
                       <span className="text-xs font-bold text-neutral-200 truncate">
                         {appt.title}
