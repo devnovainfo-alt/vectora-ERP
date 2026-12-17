@@ -22,21 +22,27 @@ let transporter: Transporter | null = null;
 function getTransporter(): Transporter | null {
   if (transporter) return transporter;
 
-  const host = process.env.SMTP_HOST;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
 
   if (!host || !user || !pass) {
     return null;
   }
 
-  const port = Number(process.env.SMTP_PORT || 587);
-  const secure = process.env.SMTP_SECURE === "true" || port === 465;
+  const port = Number(process.env.SMTP_PORT?.trim() || 587);
+  const secure = process.env.SMTP_SECURE?.trim() === "true" || port === 465;
 
   transporter = nodemailer.createTransport({
     host,
     port,
     secure,
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: { user, pass },
     tls: {
       rejectUnauthorized: process.env.NODE_ENV === "production",
@@ -47,7 +53,10 @@ function getTransporter(): Transporter | null {
 }
 
 export async function sendEmail({ to, subject, html, text, attachments }: SendEmailParams): Promise<{ success: boolean; simulated?: boolean }> {
-  const from = process.env.SMTP_FROM || '"VECTORA DIGITAL ERP" <devnovainfo@gmail.com>';
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const from =
+    process.env.SMTP_FROM?.trim() ||
+    (smtpUser ? `"VECTORA DIGITAL ERP" <${smtpUser}>` : '"VECTORA DIGITAL ERP" <devnovainfo@gmail.com>');
   const transport = getTransporter();
 
   if (!transport) {
