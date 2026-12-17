@@ -5,7 +5,7 @@ import { requireAuth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { Role } from "@prisma/client";
-import { sendNotificationEmail } from "@/lib/email";
+import { isBlockedEmailRecipient, sendNotificationEmail } from "@/lib/email";
 import {
   DEFAULT_NOTIFICATION_ROUTING_EMAILS,
   type NotificationCategory,
@@ -62,7 +62,7 @@ async function resolveExtraEmailRecipients(
 
     for (const rule of rules as Array<{ email: string; label?: string | null; role?: string | null; categories: string[] }>) {
       const email = (rule.email || "").trim().toLowerCase();
-      if (!email) continue;
+      if (!email || isBlockedEmailRecipient(email)) continue;
       const categories = Array.isArray(rule.categories) ? rule.categories : [];
       const matchesCategory = categories.length === 0 || categories.includes(category);
       const matchesRole = !rule.role || !recipientRole || rule.role === recipientRole;
@@ -141,7 +141,7 @@ export async function createNotificationWithEmail(params: {
         const sent = new Set<string>();
         const tasks: Array<Promise<void>> = [];
 
-        if (recipient && recipient.isActive && recipient.email) {
+        if (recipient && recipient.isActive && recipient.email && !isBlockedEmailRecipient(recipient.email)) {
           const primary = recipient.email.toLowerCase();
           sent.add(primary);
           tasks.push(
@@ -218,7 +218,7 @@ export async function createManyNotificationsWithEmail(
 
         for (const notif of notificationsData) {
           const user = userMap.get(notif.userId);
-          if (user?.email) {
+          if (user?.email && !isBlockedEmailRecipient(user.email)) {
             const dedupeKey = `${user.email.toLowerCase()}|${notif.type}|${notif.title}|${notif.message}`;
             if (!directSentKeys.has(dedupeKey)) {
               directSentKeys.add(dedupeKey);

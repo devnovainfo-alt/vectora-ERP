@@ -52,7 +52,28 @@ function getTransporter(): Transporter | null {
   return transporter;
 }
 
-export async function sendEmail({ to, subject, html, text, attachments }: SendEmailParams): Promise<{ success: boolean; simulated?: boolean }> {
+const BLOCKED_EMAIL_DOMAINS = ["@boostera.dz"];
+
+export function isBlockedEmailRecipient(email?: string | null): boolean {
+  if (!email) return true;
+  const normalized = email.trim().toLowerCase();
+  const match = normalized.match(/<([^>]+)>/);
+  const addr = (match ? match[1] : normalized).trim();
+  return BLOCKED_EMAIL_DOMAINS.some((domain) => addr.endsWith(domain));
+}
+
+export async function sendEmail({ to, subject, html, text, attachments }: SendEmailParams): Promise<{ success: boolean; simulated?: boolean; skipped?: boolean }> {
+  const allowedRecipients = to
+    .split(",")
+    .map((r) => r.trim())
+    .filter((r) => r.length > 0 && !isBlockedEmailRecipient(r));
+
+  if (allowedRecipients.length === 0) {
+    console.log(`⏭️ [EMAIL IGNORÉ] Domaine @boostera.dz exclu : ${to}`);
+    return { success: true, skipped: true };
+  }
+
+  const filteredTo = allowedRecipients.join(", ");
   const smtpUser = process.env.SMTP_USER?.trim();
   const from =
     process.env.SMTP_FROM?.trim() ||
@@ -61,7 +82,7 @@ export async function sendEmail({ to, subject, html, text, attachments }: SendEm
 
   if (!transport) {
     console.log("=================================================");
-    console.log(`📨 [SIMULATION EMAIL] Vers: ${to}`);
+    console.log(`📨 [SIMULATION EMAIL] Vers: ${filteredTo}`);
     console.log(`📌 Sujet: ${subject}`);
     console.log("-------------------------------------------------");
     console.log(text || html.replace(/<[^>]+>/g, " ").slice(0, 300) + "...");
@@ -73,7 +94,7 @@ export async function sendEmail({ to, subject, html, text, attachments }: SendEm
   try {
     await transport.sendMail({
       from,
-      to,
+      to: filteredTo,
       subject,
       html,
       text: text || html.replace(/<[^>]+>/g, " "),
