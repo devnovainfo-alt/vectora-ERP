@@ -1,3 +1,9 @@
+export const RDV_FOLLOWUP_WHERE_OR = [
+  { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
+  { notes: { contains: "RDV EFFECTU" } },
+  { notes: { contains: "RDV ANNUL" } },
+];
+
 export type FollowUpCategory = "PROSPECTION" | "RDV_COMPLETED" | "RDV_CANCELLED";
 
 export interface RdvFollowUpScheduleItem {

@@ -7,6 +7,7 @@ import { ProspectStatus, OfferType, ClientStatus, CallResult, FollowUpStatus } f
 import { revalidatePath } from "next/cache";
 import { mapCallStatusToCallData } from "@/lib/utils";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
+import { RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
 import { awardClientSigningCommissionAction } from "@/actions/rh";
 import * as XLSX from "xlsx";
 import fs from "fs";
@@ -1103,11 +1104,7 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
             prospectId: p.id,
             status: FollowUpStatus.SCHEDULED,
             NOT: {
-              OR: [
-                { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
-                { notes: { startsWith: "[RDV EFFECTU" } },
-                { notes: { startsWith: "[RDV ANNUL" } },
-              ],
+              OR: RDV_FOLLOWUP_WHERE_OR,
             },
           },
           data: {
@@ -1205,11 +1202,7 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
           some: {
             status: FollowUpStatus.SCHEDULED,
             NOT: {
-              OR: [
-                { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
-                { notes: { startsWith: "[RDV EFFECTU" } },
-                { notes: { startsWith: "[RDV ANNUL" } },
-              ],
+              OR: RDV_FOLLOWUP_WHERE_OR,
             },
           },
         },
@@ -1232,11 +1225,7 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
           prospectId: { in: ids },
           status: FollowUpStatus.SCHEDULED,
           NOT: {
-            OR: [
-              { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
-              { notes: { startsWith: "[RDV EFFECTU" } },
-              { notes: { startsWith: "[RDV ANNUL" } },
-            ],
+            OR: RDV_FOLLOWUP_WHERE_OR,
           },
         },
         data: {

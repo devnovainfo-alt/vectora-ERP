@@ -9,7 +9,7 @@ import { dispatchAppointmentCreatedNotifications } from "@/actions/notifications
 import { buildGoogleCalendarUrl } from "@/lib/googleCalendar";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { addRemarkEntry, getLatestRemarkText } from "@/lib/remarks";
-import { buildRdvFollowUpSchedule } from "@/lib/followups-rdv";
+import { buildRdvFollowUpSchedule, RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
 
 /**
  * Crée (de manière idempotente) les relances post-RDV :
@@ -577,11 +577,7 @@ export async function getPostAppointmentFollowUps(params: {
   await syncPostAppointmentFollowUpsInternal(user.id);
 
   const whereClause: any = {
-    OR: [
-      { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
-      { notes: { startsWith: "[RDV EFFECTU" } },
-      { notes: { startsWith: "[RDV ANNUL" } },
-    ],
+    OR: RDV_FOLLOWUP_WHERE_OR,
   };
   if (params.userId && params.userId !== "ALL") {
     whereClause.userId = params.userId;
@@ -640,11 +636,7 @@ export async function getPostAppointmentFollowUpsCount() {
     where: {
       ...(isPrivileged ? {} : { userId: user.id }),
       status: FollowUpStatus.SCHEDULED,
-      OR: [
-        { sourceType: { in: ["RDV_COMPLETED", "RDV_CANCELLED"] } },
-        { notes: { startsWith: "[RDV EFFECTU" } },
-        { notes: { startsWith: "[RDV ANNUL" } },
-      ],
+      OR: RDV_FOLLOWUP_WHERE_OR,
     },
   });
 }
