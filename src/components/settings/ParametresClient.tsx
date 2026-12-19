@@ -34,6 +34,7 @@ import {
   Mail,
   UserPlus,
   Check,
+  ShieldCheck,
 } from "lucide-react";
 import {
   createUserAction,
@@ -45,6 +46,7 @@ import {
   createNotificationRoutingAction,
   updateNotificationRoutingAction,
   deleteNotificationRoutingAction,
+  saveDirectionAccessConfigAction,
 } from "@/actions/settings";
 import {
   adminDirectSetUserPasswordAction,
@@ -56,6 +58,8 @@ import { autoSyncDailyAbsencesAction } from "@/actions/attendance";
 import { Role, CommissionRuleType, AttendanceStatus, DepartmentType } from "@prisma/client";
 import { SystemUpdatesTab } from "./SystemUpdatesTab";
 import { DatabaseBackupTab } from "./DatabaseBackupTab";
+import { Button } from "@/components/ui/Button";
+import { CRM_PAGE_OPTIONS } from "@/lib/constants";
 
 type NotificationCategoryKey =
   | "APPOINTMENT"
@@ -166,6 +170,14 @@ export interface AttendanceStats {
   todayAbsents?: number;
 }
 
+export interface DirectionAccessConfigItem {
+  id?: string;
+  profileId: string;
+  pageKeys: string[];
+  canAttend: boolean;
+  attendeeIds: string[];
+}
+
 interface ParametresClientProps {
   users: UserItem[];
   commissionRules: CommissionRuleItem[];
@@ -186,6 +198,7 @@ interface ParametresClientProps {
   initialTab?: string;
   notificationRoutings?: NotificationRoutingItem[];
   notificationRoutingDefaults?: NotificationRoutingDefaults;
+  directionAccessConfigs?: DirectionAccessConfigItem[];
 }
 
 const ROLES: { key: Role; label: string }[] = [
@@ -238,10 +251,11 @@ export function ParametresClient({
   initialTab,
   notificationRoutings = [],
   notificationRoutingDefaults,
+  directionAccessConfigs = [],
 }: ParametresClientProps) {
   const router = useRouter();
-  type TabType = "USERS" | "COMMISSIONS" | "AGENCY" | "AUDIT" | "ATTENDANCE" | "UPDATES" | "BACKUP" | "NOTIFICATIONS";
-  const validTabs: TabType[] = ["ATTENDANCE", "USERS", "COMMISSIONS", "AGENCY", "AUDIT", "UPDATES", "BACKUP", "NOTIFICATIONS"];
+  type TabType = "USERS" | "COMMISSIONS" | "AGENCY" | "AUDIT" | "ATTENDANCE" | "UPDATES" | "BACKUP" | "NOTIFICATIONS" | "DIRECTION";
+  const validTabs: TabType[] = ["ATTENDANCE", "USERS", "COMMISSIONS", "AGENCY", "AUDIT", "UPDATES", "BACKUP", "NOTIFICATIONS", "DIRECTION"];
 
   const getInitialTab = (): TabType => {
     if (initialTab && validTabs.includes(initialTab as TabType)) {
@@ -448,6 +462,40 @@ export function ParametresClient({
     if (!confirm(`Supprimer le routage e-mail pour ${item.email} ?`)) return;
     try { setRoutingSaving(true); await deleteNotificationRoutingAction(item.id); router.refresh(); }
     catch (err:any) { alert(err?.message || "Erreur lors de la suppression"); } finally { setRoutingSaving(false); }
+  };
+
+  // Direction principale
+  const [directionProfileId, setDirectionProfileId] = useState<string>(users[0]?.id || "");
+  const [directionForm, setDirectionForm] = useState<{ pageKeys: string[]; canAttend: boolean; attendeeIds: string[] }>({
+    pageKeys: [],
+    canAttend: false,
+    attendeeIds: [],
+  });
+  const [directionFeedback, setDirectionFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    const cfg = (directionAccessConfigs || []).find((c: any) => c.profileId === directionProfileId);
+    setDirectionForm({
+      pageKeys: cfg?.pageKeys || [],
+      canAttend: !!cfg?.canAttend,
+      attendeeIds: cfg?.attendeeIds || [],
+    });
+  }, [directionProfileId, directionAccessConfigs]);
+
+  const handleSaveDirectionConfig = () => {
+    if (!directionProfileId) return;
+    startTransition(async () => {
+      try {
+        await saveDirectionAccessConfigAction({
+          profileId: directionProfileId,
+          ...directionForm,
+        });
+        setDirectionFeedback("Configuration Direction principale enregistrée.");
+        router.refresh();
+      } catch (err: any) {
+        setDirectionFeedback(err?.message || "Erreur lors de l'enregistrement.");
+      }
+    });
   };
 
   const handleOpenNewAttendance = () => {
@@ -827,6 +875,17 @@ export function ParametresClient({
         >
           <Mail className="w-4 h-4" />
           Notifications & Emails
+        </button>
+        <button
+          onClick={() => handleSelectTab("DIRECTION")}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 ${
+            activeTab === "DIRECTION"
+              ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20"
+              : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/50"
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          Direction principale
         </button>
         <button
           onClick={() => handleSelectTab("BACKUP")}
@@ -1644,6 +1703,110 @@ export function ParametresClient({
 
       {/* TAB 5: SYSTEM UPDATES & DEPLOYMENT */}
       {activeTab === "UPDATES" && <SystemUpdatesTab />}
+
+      {/* TAB DIRECTION PRINCIPALE */}
+      {activeTab === "DIRECTION" && (
+        <div className="space-y-5">
+          <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-base font-bold text-neutral-100">Direction principale — accès & réunions</h2>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  Sélectionnez un profil/collaborateur, les pages CRM accessibles et les personnes autorisées à assister aux réunions.
+                </p>
+              </div>
+              <Button onClick={handleSaveDirectionConfig} disabled={isPending || !directionProfileId} className="h-9 text-xs">
+                <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                {isPending ? "Enregistrement..." : "Enregistrer"}
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-neutral-300">Profil / Collaborateur</label>
+                <select
+                  value={directionProfileId}
+                  onChange={(e) => setDirectionProfileId(e.target.value)}
+                  className="w-full h-9 px-3 text-sm bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200 cursor-pointer"
+                >
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id} className="bg-neutral-900">
+                      {u.name} — {ROLES.find((r) => r.key === u.role)?.label || u.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <label className="flex items-center gap-2 text-sm text-neutral-200 cursor-pointer mt-6">
+                <input
+                  type="checkbox"
+                  checked={directionForm.canAttend}
+                  onChange={(e) => setDirectionForm({ ...directionForm, canAttend: e.target.checked })}
+                  className="accent-indigo-500"
+                />
+                Ce profil peut assister aux réunions / rendez-vous
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-neutral-300">Pages CRM autorisées</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-xl bg-neutral-950/60 border border-neutral-800">
+                  {CRM_PAGE_OPTIONS.map((p) => {
+                    const checked = directionForm.pageKeys.includes(p.key);
+                    return (
+                      <label key={p.key} className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? Array.from(new Set([...directionForm.pageKeys, p.key]))
+                              : directionForm.pageKeys.filter((k) => k !== p.key);
+                            setDirectionForm({ ...directionForm, pageKeys: next });
+                          }}
+                          className="accent-indigo-500"
+                        />
+                        <span>{p.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-neutral-300">Personnes pouvant assister (réunions)</label>
+                <div className="max-h-56 overflow-y-auto p-3 rounded-xl bg-neutral-950/60 border border-neutral-800 space-y-2">
+                  {users.map((u) => {
+                    const checked = directionForm.attendeeIds.includes(u.id);
+                    return (
+                      <label key={u.id} className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? Array.from(new Set([...directionForm.attendeeIds, u.id]))
+                              : directionForm.attendeeIds.filter((id) => id !== u.id);
+                            setDirectionForm({ ...directionForm, attendeeIds: next });
+                          }}
+                          className="accent-indigo-500"
+                        />
+                        <span>{u.name}</span>
+                        <span className="text-[10px] text-neutral-500">({ROLES.find((r) => r.key === u.role)?.label || u.role})</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {directionFeedback && (
+              <p className="text-xs text-emerald-400">{directionFeedback}</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* TAB NOTIFICATIONS & EMAILS */}
       {activeTab === "NOTIFICATIONS" && (

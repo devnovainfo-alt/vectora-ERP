@@ -28,6 +28,9 @@ import {
   parseClientBilling,
   serializeClientBilling,
   type ClientBillingData,
+  parseClientWeeklyAutomation,
+  WEEKLY_AUTOMATION_DAYS,
+  type ClientWeeklyAutomation,
 } from "@/lib/utils";
 import { trackCommunicationClick } from "@/lib/tracking";
 import {
@@ -52,7 +55,9 @@ import {
   updateClientAction,
   updateClientStatusAction,
   deleteClientAction,
+  updateClientWeeklyAutomationAction,
 } from "@/actions/clients";
+import { dispatchWeeklyClientAutomationAction } from "@/actions/clientAutomation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -97,6 +102,10 @@ import {
   Check,
   Globe,
   Edit3,
+  Palette,
+  Bot,
+  RefreshCw,
+  Zap,
 } from "lucide-react";
 
 interface Props {
@@ -268,6 +277,8 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
     facebook: "",
     instagram: "",
     tiktok: "",
+    canvaUrl: "",
+    chatgptUrl: "",
     rc: "",
     nif: "",
     nis: "",
@@ -348,6 +359,8 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
       facebook: media.facebook || clientData.facebook || "",
       instagram: media.instagram || clientData.instagram || "",
       tiktok: media.tiktok || "",
+      canvaUrl: media.canvaUrl || "",
+      chatgptUrl: media.chatgptUrl || "",
       rc: billing.rc || "",
       nif: billing.nif || "",
       nis: billing.nis || "",
@@ -385,6 +398,8 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
           facebook: editClientForm.facebook,
           instagram: editClientForm.instagram,
           tiktok: editClientForm.tiktok,
+          canvaUrl: editClientForm.canvaUrl,
+          chatgptUrl: editClientForm.chatgptUrl,
         },
         billingInfo: {
           rc: editClientForm.rc,
@@ -439,8 +454,53 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
     facebook: initialMedia.facebook || "",
     instagram: initialMedia.instagram || "",
     tiktok: initialMedia.tiktok || "",
+    canvaUrl: initialMedia.canvaUrl || "",
+    chatgptUrl: initialMedia.chatgptUrl || "",
   });
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Programmation automatique (publications / contact en début de semaine)
+  const initialAutomation = parseClientWeeklyAutomation(clientData.notes);
+  const [automationForm, setAutomationForm] = useState<ClientWeeklyAutomation>({
+    publicationsEnabled: !!initialAutomation.publicationsEnabled,
+    contactEnabled: !!initialAutomation.contactEnabled,
+    day: initialAutomation.day || "LUNDI",
+    time: initialAutomation.time || "08:00",
+  });
+  const [isSavingAutomation, setIsSavingAutomation] = useState(false);
+  const [automationFeedback, setAutomationFeedback] = useState<string | null>(null);
+
+  const handleSaveAutomation = async () => {
+    setIsSavingAutomation(true);
+    setAutomationFeedback(null);
+    try {
+      const res = await updateClientWeeklyAutomationAction(clientData.id, automationForm);
+      if (res.success) {
+        setAutomationFeedback("Programmation automatique enregistrée.");
+        router.refresh();
+      }
+    } catch (err: any) {
+      setAutomationFeedback(err?.message || "Erreur lors de l'enregistrement de la programmation.");
+    } finally {
+      setIsSavingAutomation(false);
+    }
+  };
+
+  const handleTriggerAutomation = async () => {
+    setIsSavingAutomation(true);
+    setAutomationFeedback(null);
+    try {
+      const res = await dispatchWeeklyClientAutomationAction();
+      setAutomationFeedback(
+        `Programmation exécutée : ${res.publicationsCreated} publication(s), ${res.contactsCreated} contact(s).`
+      );
+      router.refresh();
+    } catch (err: any) {
+      setAutomationFeedback(err?.message || "Erreur lors du déclenchement manuel.");
+    } finally {
+      setIsSavingAutomation(false);
+    }
+  };
 
   const handleCopyLink = (key: string, url?: string, platform?: any) => {
     if (!url) return;
@@ -1002,6 +1062,30 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
       description: "Compte TikTok officiel pour les formats dynamiques verticaux et acquisition d'audience jeune.",
       placeholder: "https://tiktok.com/@nomdecompte ou @nom",
     },
+    {
+      key: "canvaUrl",
+      label: "Espace Canva",
+      shortLabel: "Canva",
+      badge: "Design & Branding",
+      url: currentMedia.canvaUrl,
+      platform: "canva" as const,
+      icon: Palette,
+      accentColor: "text-sky-400 border-sky-500/30 bg-sky-500/10",
+      description: "Lien vers l'espace de design Canva du client (modèles, visuels et identité graphique).",
+      placeholder: "https://canva.com/design/... ou lien d'équipe",
+    },
+    {
+      key: "chatgptUrl",
+      label: "Espace / Lien ChatGPT",
+      shortLabel: "ChatGPT",
+      badge: "IA & Contenus",
+      url: currentMedia.chatgptUrl,
+      platform: "chatgpt" as const,
+      icon: Bot,
+      accentColor: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
+      description: "Espace ou lien de travail ChatGPT utilisé pour la génération des contenus et scripts du client.",
+      placeholder: "https://chatgpt.com/... ou lien de projet partagé",
+    },
   ];
   const activeMediaCount = mediaItems.filter((m) => !!m.url?.trim()).length;
 
@@ -1262,6 +1346,8 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                       facebook: currentMedia.facebook || "",
                       instagram: currentMedia.instagram || "",
                       tiktok: currentMedia.tiktok || "",
+                      canvaUrl: currentMedia.canvaUrl || "",
+                      chatgptUrl: currentMedia.chatgptUrl || "",
                     });
                     setOpenMediaModal(true);
                   }}
@@ -1384,7 +1470,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
           }`}
         >
           <Share2 className="w-4 h-4" />
-          <span>Médias & Réseaux ({activeMediaCount}/5)</span>
+          <span>Médias & Réseaux ({activeMediaCount}/7)</span>
         </button>
       </div>
 
@@ -1764,7 +1850,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                   <h3 className="text-base font-bold text-neutral-100 flex items-center gap-2.5">
                     <span>SECTION MÉDIA & LIENS DIGITAUX DU CLIENT</span>
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      {activeMediaCount} / 5 Liens Connectés
+                      {activeMediaCount} / 7 Liens Connectés
                     </span>
                   </h3>
                   <p className="text-xs text-neutral-400 mt-0.5">
@@ -1782,6 +1868,8 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                   facebook: currentMedia.facebook || "",
                   instagram: currentMedia.instagram || "",
                   tiktok: currentMedia.tiktok || "",
+                  canvaUrl: currentMedia.canvaUrl || "",
+                  chatgptUrl: currentMedia.chatgptUrl || "",
                 });
                 setOpenMediaModal(true);
               }}
@@ -1792,7 +1880,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
             </Button>
           </div>
 
-          {/* Grille des 5 cartes médias */}
+          {/* Grille des 7 cartes médias */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {mediaItems.map((item) => {
               const IconComp = item.icon;
@@ -1887,6 +1975,8 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                               facebook: currentMedia.facebook || "",
                               instagram: currentMedia.instagram || "",
                               tiktok: currentMedia.tiktok || "",
+                              canvaUrl: currentMedia.canvaUrl || "",
+                              chatgptUrl: currentMedia.chatgptUrl || "",
                             });
                             setOpenMediaModal(true);
                           }}
@@ -1906,6 +1996,8 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                             facebook: currentMedia.facebook || "",
                             instagram: currentMedia.instagram || "",
                             tiktok: currentMedia.tiktok || "",
+                            canvaUrl: currentMedia.canvaUrl || "",
+                            chatgptUrl: currentMedia.chatgptUrl || "",
                           });
                           setOpenMediaModal(true);
                         }}
@@ -1919,6 +2011,97 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                 </div>
               );
             })}
+          </div>
+
+          {/* Programmation automatique début de semaine */}
+          <div className="p-4 rounded-2xl bg-neutral-950/70 border border-blue-500/25 space-y-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/25 flex items-center justify-center">
+                  <Zap className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-neutral-100">Programmation automatique</h4>
+                  <p className="text-[11px] text-neutral-400">
+                    Publications et contact client en début de semaine (cron hebdomadaire).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleTriggerAutomation}
+                disabled={isSavingAutomation}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30 hover:bg-blue-500/25 transition cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSavingAutomation ? "animate-spin" : ""}`} />
+                Déclencher maintenant
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex items-center gap-2 text-xs text-neutral-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!!automationForm.publicationsEnabled}
+                  onChange={(e) => setAutomationForm({ ...automationForm, publicationsEnabled: e.target.checked })}
+                  className="accent-blue-500"
+                />
+                Générer les publications automatiquement
+              </label>
+              <label className="flex items-center gap-2 text-xs text-neutral-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!!automationForm.contactEnabled}
+                  onChange={(e) => setAutomationForm({ ...automationForm, contactEnabled: e.target.checked })}
+                  className="accent-blue-500"
+                />
+                Programmer le contact client
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-neutral-300">Jour</label>
+                <select
+                  value={automationForm.day || "LUNDI"}
+                  onChange={(e) => setAutomationForm({ ...automationForm, day: e.target.value })}
+                  className="w-full h-8 px-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-200 cursor-pointer"
+                >
+                  {WEEKLY_AUTOMATION_DAYS.map((day) => (
+                    <option key={day} value={day} className="bg-neutral-900">
+                      {day.charAt(0) + day.slice(1).toLowerCase()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-neutral-300">Heure</label>
+                <Input
+                  type="time"
+                  value={automationForm.time || "08:00"}
+                  onChange={(e) => setAutomationForm({ ...automationForm, time: e.target.value })}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-[11px] text-neutral-500">
+                Le cron hebdomadaire du lundi 08:00 exécute les programmations actives. L'heure est indicative.
+              </span>
+              <Button
+                type="button"
+                onClick={handleSaveAutomation}
+                disabled={isSavingAutomation}
+                className="h-8 text-xs gap-1.5"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Enregistrer la programmation
+              </Button>
+            </div>
+            {automationFeedback && (
+              <p className="text-[11px] text-emerald-400">{automationFeedback}</p>
+            )}
           </div>
 
           {/* Guide & Remarque d'équipe */}
@@ -1988,7 +2171,41 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
               </p>
             </div>
 
-            {/* 3. Facebook */}
+            {/* 3. Canva */}
+            <div className="p-3.5 rounded-xl bg-neutral-950/60 border border-neutral-800 space-y-2">
+              <label className="text-xs font-semibold text-neutral-200 flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-sky-400" />
+                  <span>Lien Canva (Espace de design)</span>
+                </span>
+                <span className="text-[10px] text-sky-400 font-normal">Design & Branding</span>
+              </label>
+              <Input
+                type="url"
+                value={mediaForm.canvaUrl || ""}
+                onChange={(e) => setMediaForm({ ...mediaForm, canvaUrl: e.target.value })}
+                placeholder="https://canva.com/design/... ou lien d'équipe"
+              />
+            </div>
+
+            {/* 4. ChatGPT */}
+            <div className="p-3.5 rounded-xl bg-neutral-950/60 border border-neutral-800 space-y-2">
+              <label className="text-xs font-semibold text-neutral-200 flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <Bot className="w-4 h-4 text-emerald-400" />
+                  <span>Espace / Lien ChatGPT</span>
+                </span>
+                <span className="text-[10px] text-emerald-400 font-normal">IA & Contenus</span>
+              </label>
+              <Input
+                type="url"
+                value={mediaForm.chatgptUrl || ""}
+                onChange={(e) => setMediaForm({ ...mediaForm, chatgptUrl: e.target.value })}
+                placeholder="https://chatgpt.com/... ou lien de projet partagé"
+              />
+            </div>
+
+            {/* 5. Facebook */}
             <div className="p-3.5 rounded-xl bg-neutral-950/60 border border-neutral-800 space-y-2">
               <label className="text-xs font-semibold text-neutral-200 flex items-center justify-between">
                 <span className="flex items-center gap-2">
@@ -3299,7 +3516,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
 
                   {/* Droite : Bloc Titre Facture & Numérotation */}
                   <div className="text-right space-y-2 shrink-0">
-                    <div className="bg-neutral-900 text-white px-4 py-2.5 rounded-xl text-right space-y-1">
+                    <div className="print-dark-surface bg-neutral-900 text-white px-4 py-2.5 rounded-xl text-right space-y-1">
                       <span className="text-[10px] uppercase font-bold tracking-widest text-neutral-400 block">Document Officiel</span>
                       <h1 className="text-2xl font-black tracking-wider text-white">FACTURE</h1>
                       <div>
@@ -3383,7 +3600,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                 {/* 3. Tableau des Prestations */}
                 <div className="overflow-hidden border border-neutral-200 rounded-xl">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-neutral-900 text-white font-semibold uppercase text-[10px] tracking-wider">
+                    <thead className="print-dark-surface bg-neutral-900 text-white font-semibold uppercase text-[10px] tracking-wider">
                       <tr>
                         <th className="p-3">Désignation de la Prestation / Livrables</th>
                         <th className="p-3 text-center w-20">Qté</th>
@@ -3705,7 +3922,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
 
                   {/* Droite : Bloc Titre Reçu & Référence */}
                   <div className="text-right space-y-2 shrink-0">
-                    <div className="bg-neutral-900 text-white px-4 py-2.5 rounded-xl text-right space-y-0.5">
+                    <div className="print-dark-surface bg-neutral-900 text-white px-4 py-2.5 rounded-xl text-right space-y-0.5">
                       <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-400 block">Bon de Caisse & Preuve</span>
                       <h1 className="text-xl font-black tracking-wider text-white">REÇU DE PAIEMENT</h1>
                     </div>
@@ -3784,7 +4001,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                 {/* 3. Tableau Récapitulatif du Règlement */}
                 <div className="overflow-hidden border border-neutral-200 rounded-xl">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-neutral-900 text-white font-semibold uppercase text-[10px] tracking-wider">
+                    <thead className="print-dark-surface bg-neutral-900 text-white font-semibold uppercase text-[10px] tracking-wider">
                       <tr>
                         <th className="p-3">Désignation / Motif de l'Encaissement</th>
                         <th className="p-3 text-center w-36">Mode de Règlement</th>
@@ -4359,6 +4576,31 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                     onChange={(e) => setEditClientForm({ ...editClientForm, tiktok: e.target.value })}
                     placeholder="https://tiktok.com/@... ou @compte"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Palette className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Lien Canva</span>
+                    </label>
+                    <Input
+                      value={editClientForm.canvaUrl}
+                      onChange={(e) => setEditClientForm({ ...editClientForm, canvaUrl: e.target.value })}
+                      placeholder="https://canva.com/design/..."
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Bot className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Espace / Lien ChatGPT</span>
+                    </label>
+                    <Input
+                      value={editClientForm.chatgptUrl}
+                      onChange={(e) => setEditClientForm({ ...editClientForm, chatgptUrl: e.target.value })}
+                      placeholder="https://chatgpt.com/..."
+                    />
+                  </div>
                 </div>
               </div>
             </div>

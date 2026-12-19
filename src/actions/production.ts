@@ -12,6 +12,8 @@ import {
 } from "@/actions/notifications";
 import { getStoredEditorialPlan, saveEditorialPlanToNotes, getMonthKey } from "@/lib/utils";
 import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
+import { ONE_CLICK_DELIVERABLES, TASK_DELAY_DAYS } from "@/lib/constants";
+import { isTaskLate, toDateInputValue } from "@/lib/taskRules";
 
 export async function getProductionKanban(params: {
   assigneeId?: string;
@@ -78,7 +80,7 @@ export async function getProductionKanban(params: {
         },
       },
     },
-    orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+    orderBy: [{ orderIndex: "asc" }, { dueDate: "asc" }, { createdAt: "desc" }],
   });
 
   const serializedTasks = tasks.map((t) => ({
@@ -117,13 +119,7 @@ export async function getProductionKanban(params: {
 
   const totalTasks = serializedTasks.length;
   const totalHours = serializedTasks.reduce((acc, t) => acc + Number(t.timeSpentHours || 0), 0);
-  const overdueCount = serializedTasks.filter(
-    (t) =>
-      t.dueDate &&
-      new Date(t.dueDate) < new Date() &&
-      t.status !== "COMPLETED" &&
-      t.status !== "VALIDATED"
-  ).length;
+  const overdueCount = serializedTasks.filter((t) => isTaskLate(t, now)).length;
 
   return {
     kanban,
@@ -180,16 +176,26 @@ export async function createTaskAction(data: {
     throw new Error("Veuillez sélectionner un projet ou un client pour cette tâche.");
   }
 
+  const targetStatus = data.status || TaskStatus.TODO;
+  const lastTask = await prisma.projectTask.findFirst({
+    where: { status: targetStatus },
+    orderBy: { orderIndex: "desc" },
+    select: { orderIndex: true },
+  });
+
   const task = await prisma.projectTask.create({
     data: {
       projectId: finalProjectId,
       assigneeId: data.assigneeId || null,
       title: data.title.trim(),
       description: data.description?.trim() || null,
-      status: data.status || TaskStatus.TODO,
+      status: targetStatus,
       priority: data.priority || TaskPriority.MEDIUM,
-      dueDate: data.dueDate ? new Date(data.dueDate) : null,
+      dueDate: data.dueDate
+        ? new Date(data.dueDate)
+        : new Date(Date.now() + TASK_DELAY_DAYS * 86400000),
       timeSpentHours: Number(data.timeSpentHours) || 0,
+      orderIndex: (lastTask?.orderIndex ?? 0) + 1,
     },
     include: {
       assignee: true,
@@ -333,6 +339,131 @@ export async function updateTaskAction(
   revalidatePath(`/projets/${task.projectId}`);
 
   return { success: true, task };
+}
+
+/** Réordonne verticalement les tâches d'une même colonne du Kanban. */
+export async function reorderTasksAction(status: TaskStatus, orderedIds: string[]) {
+  const user = await requireAuth();
+  if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+    return { success: true, count: 0 };
+  }
+
+  await prisma.$transaction(
+    orderedIds.map((id, index) =>
+      prisma.projectTask.update({
+        where: { id },
+        data: { orderIndex: index + 1, status },
+      })
+    )
+  );
+
+  await createAuditLog({
+    userId: user.id,
+    action: "REORDER_TASKS",
+    module: "PRODUCTION",
+    entityId: status,
+    details: JSON.stringify({ status, orderedIds }),
+  });
+
+  revalidatePath("/production");
+  return { success: true, count: orderedIds.length };
+}
+
+/** Crée en un seul clic les livrables demandés (couverture, logo, shooting, etc.). */
+export async function createOneClickDeliverablesAction(data: {
+  clientId: string;
+  dueDate?: string;
+  assigneeId?: string;
+  keys?: string[];
+}) {
+  const user = await requireAuth();
+
+  if (!data.clientId) {
+    throw new Error("Veuillez sélectionner un client.");
+  }
+
+  const selected = data.keys?.length
+    ? ONE_CLICK_DELIVERABLES.filter((item) => data.keys!.includes(item.key))
+    : ONE_CLICK_DELIVERABLES;
+
+  if (selected.length === 0) {
+    throw new Error("Aucun livrable sélectionné.");
+  }
+
+  let project = await prisma.project.findFirst({
+    where: { clientId: data.clientId, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!project) {
+    const client = await prisma.client.findUnique({ where: { id: data.clientId } });
+    const count = await prisma.project.count();
+    project = await prisma.project.create({
+      data: {
+        clientId: data.clientId,
+        name: `Régie & Tâches — ${client?.companyName || "Client"}`,
+        code: `PRJ-${new Date().getFullYear()}-${String(count + 1).padStart(3, "0")}`,
+        description: "Projet créé automatiquement pour les livrables en 1 clic du client.",
+        status: "IN_PRODUCTION",
+      },
+    });
+  }
+
+  const dueDate = data.dueDate
+    ? new Date(data.dueDate)
+    : new Date(Date.now() + TASK_DELAY_DAYS * 86400000);
+  const lastTask = await prisma.projectTask.findFirst({
+    where: { status: TaskStatus.TODO },
+    orderBy: { orderIndex: "desc" },
+    select: { orderIndex: true },
+  });
+
+  const createdTasks = [];
+  let orderIndex = lastTask?.orderIndex ?? 0;
+
+  for (const deliverable of selected) {
+    orderIndex += 1;
+    const task = await prisma.projectTask.create({
+      data: {
+        projectId: project.id,
+        assigneeId: data.assigneeId || null,
+        title: deliverable.title,
+        description: deliverable.description,
+        status: TaskStatus.TODO,
+        priority: deliverable.priority as TaskPriority,
+        dueDate,
+        timeSpentHours: deliverable.defaultHours,
+        orderIndex,
+      },
+      include: { project: { include: { client: true } } },
+    });
+    createdTasks.push(task);
+
+    await dispatchTaskNotifications({
+      taskId: task.id,
+      taskTitle: task.title,
+      taskDescription: task.description,
+      projectId: project.id,
+      projectName: project.name,
+      projectCode: project.code,
+      assigneeId: task.assigneeId,
+    });
+  }
+
+  await createAuditLog({
+    userId: user.id,
+    action: "CREATE_ONE_CLICK_DELIVERABLES",
+    module: "PRODUCTION",
+    entityId: project.id,
+    details: JSON.stringify({ clientId: data.clientId, keys: selected.map((item) => item.key) }),
+  });
+
+  revalidatePath("/production");
+  revalidatePath("/projets");
+  revalidatePath(`/projets/${project.id}`);
+  revalidatePath("/calendrier-technicien");
+
+  return { success: true, count: createdTasks.length, tasks: createdTasks };
 }
 
 export async function logTaskTimeAction(id: string, additionalHours: number) {
@@ -548,8 +679,15 @@ export async function createBatchTasksAction(data: {
   });
 
   const createdTasks = [];
+  const lastTask = await prisma.projectTask.findFirst({
+    where: { status: TaskStatus.TODO },
+    orderBy: { orderIndex: "desc" },
+    select: { orderIndex: true },
+  });
+  let orderIndex = lastTask?.orderIndex ?? 0;
 
   for (const tpl of templates) {
+    orderIndex += 1;
     const assigneeId: string | null = data.customAssigneeId || null;
 
     const task = await prisma.projectTask.create({
@@ -560,8 +698,11 @@ export async function createBatchTasksAction(data: {
         description: tpl.description || null,
         status: TaskStatus.TODO,
         priority: tpl.priority || TaskPriority.MEDIUM,
-        dueDate: data.dueDate ? new Date(data.dueDate) : new Date(Date.now() + 7 * 86400000),
+        dueDate: data.dueDate
+          ? new Date(data.dueDate)
+          : new Date(Date.now() + TASK_DELAY_DAYS * 86400000),
         timeSpentHours: Number(tpl.defaultHours) || 0,
+        orderIndex,
       },
     });
 

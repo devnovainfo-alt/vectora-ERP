@@ -106,7 +106,7 @@ export function ThemeSwitcherModal() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span
-                        className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs ring-1 ring-white/20"
+                        className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs ring-1 ring-black/10 dark:ring-white/20"
                         style={{ backgroundColor: item.primaryHex }}
                       />
                       <h4 className="text-sm font-bold text-neutral-100">{item.name}</h4>
@@ -121,7 +121,7 @@ export function ThemeSwitcherModal() {
 
                 {/* Visual Preview Swatch & Button */}
                 <div className="mt-4 pt-3 border-t border-neutral-800/80 space-y-2.5">
-                  <div className="h-7 rounded-xl p-1 bg-neutral-950 border border-neutral-800 flex items-center gap-1.5 overflow-hidden">
+                  <div className="h-8 rounded-xl p-1 bg-neutral-950 border border-neutral-800 flex items-center gap-1.5 overflow-hidden">
                     <div
                       className="h-full flex-1 rounded-lg"
                       style={{ backgroundColor: item.primaryHex }}

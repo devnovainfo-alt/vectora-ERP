@@ -8,7 +8,7 @@ import {
   Users,
   Receipt,
   Briefcase,
-  MapPin,
+
   UserPlus,
   ChevronDown,
 } from "lucide-react";
@@ -57,13 +57,6 @@ export function QuickActionsMenu() {
       description: "Lancer un projet Web ou Mobile",
     },
     {
-      label: "Acquisition Google Maps",
-      href: "/direction/google-maps",
-      icon: MapPin,
-      color: "text-sky-400 bg-sky-500/10",
-      description: "Importer des cibles par Wilaya",
-    },
-    {
       label: "Créer un Utilisateur",
       href: "/parametres?tab=USERS",
       icon: UserPlus,
@@ -77,8 +70,8 @@ export function QuickActionsMenu() {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-xs shadow-blue-600/20 transition-all cursor-pointer"
-        title="Créer rapidement un élément"
+        className="btn-shine flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 via-blue-600 to-violet-600 hover:from-cyan-500 hover:via-blue-500 hover:to-violet-500 text-white text-xs font-bold shadow-lg shadow-blue-600/20 hover:shadow-xl hover:shadow-cyan-500/25 transition-all cursor-pointer border-0"
+        title="Creer rapidement un element"
       >
         <Plus className="w-3.5 h-3.5" />
         <span className="hidden sm:inline">Action Rapide</span>
@@ -113,7 +106,7 @@ export function QuickActionsMenu() {
                     <Icon className="w-3.5 h-3.5" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-neutral-200 group-hover:text-white transition-colors">
+                    <p className="text-xs font-semibold text-neutral-200 group-hover:text-neutral-100 transition-colors">
                       {act.label}
                     </p>
                     <p className="text-[10px] text-neutral-500 truncate">

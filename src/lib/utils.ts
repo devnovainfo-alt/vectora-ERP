@@ -131,6 +131,43 @@ export interface ClientMediaLinks {
   facebook?: string;
   instagram?: string;
   tiktok?: string;
+  canvaUrl?: string;
+  chatgptUrl?: string;
+}
+
+export interface ClientWeeklyAutomation {
+  publicationsEnabled?: boolean;
+  contactEnabled?: boolean;
+  day?: string;
+  time?: string;
+  updatedAt?: string;
+}
+
+export const WEEKLY_AUTOMATION_DAYS = [
+  "LUNDI",
+  "MARDI",
+  "MERCREDI",
+  "JEUDI",
+  "VENDREDI",
+  "SAMEDI",
+  "DIMANCHE",
+] as const;
+
+export function parseClientWeeklyAutomation(notes?: string | null): ClientWeeklyAutomation {
+  const raw = extractMetadataTag(notes, "CLIENT_WEEKLY_AUTOMATION");
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+export function serializeClientWeeklyAutomation(
+  config: ClientWeeklyAutomation,
+  existingNotes?: string | null
+): string {
+  return setMetadataTag(existingNotes, "CLIENT_WEEKLY_AUTOMATION", JSON.stringify(config));
 }
 
 /**
@@ -182,6 +219,8 @@ export function parseClientMedia(
     driveUrl: "",
     googleBusinessUrl: "",
     tiktok: "",
+    canvaUrl: "",
+    chatgptUrl: "",
   };
   let cleanNotes = notes || "";
 
@@ -194,6 +233,8 @@ export function parseClientMedia(
           driveUrl: parsed.driveUrl || "",
           googleBusinessUrl: parsed.googleBusinessUrl || "",
           tiktok: parsed.tiktok || "",
+          canvaUrl: parsed.canvaUrl || "",
+          chatgptUrl: parsed.chatgptUrl || "",
           facebook: parsed.facebook || client?.facebook || "",
           instagram: parsed.instagram || client?.instagram || "",
         };
@@ -331,7 +372,7 @@ export function serializeClientBilling(billing: ClientBillingData, notes?: strin
  */
 export function normalizeMediaUrl(
   url: string | null | undefined,
-  platform?: "facebook" | "instagram" | "tiktok" | "drive" | "gmaps"
+  platform?: "facebook" | "instagram" | "tiktok" | "drive" | "gmaps" | "canva" | "chatgpt"
 ): string {
   if (!url || !url.trim()) return "#";
   const trimmed = url.trim();

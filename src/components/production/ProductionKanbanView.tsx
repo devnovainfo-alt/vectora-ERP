@@ -28,6 +28,10 @@ import {
   CheckSquare,
   FileText,
   Flag,
+  ArrowUp,
+  ArrowDown,
+  Pencil,
+  Zap,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import {
@@ -36,7 +40,14 @@ import {
   STANDARD_TASK_TEMPLATES,
   TASK_PARTS,
   getTaskPart,
+  ONE_CLICK_DELIVERABLES,
 } from "@/lib/constants";
+import {
+  isTaskLate,
+  isTaskThisWeek,
+  sortTasksBySchedule,
+  defaultTaskDueDate,
+} from "@/lib/taskRules";
 import { TaskStatus, TaskPriority } from "@prisma/client";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -51,6 +62,8 @@ import {
   deleteTaskTemplateAction,
   createBatchTasksAction,
   restoreArchivedTaskAction,
+  reorderTasksAction,
+  createOneClickDeliverablesAction,
 } from "@/actions/production";
 
 interface UserOption {
@@ -153,7 +166,6 @@ const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
 export function ProductionKanbanView({
   initialData,
   initialTemplates = [],
-  projects,
   clients = [],
   users,
   currentUserId,
@@ -163,8 +175,7 @@ export function ProductionKanbanView({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  // Attach Mode (Par Projet ou Par Client)
-  const [attachMode, setAttachMode] = useState<"PROJECT" | "CLIENT">("PROJECT");
+  // Les tâches sont rattachées directement à un client (le projet est géré automatiquement).
   const [selectedClientId, setSelectedClientId] = useState<string>(clients[0]?.id || "");
 
   // Dynamic Templates & Batch Selection State
@@ -197,13 +208,11 @@ export function ProductionKanbanView({
 
   const handleCreateBatchTasks = () => {
     if (selectedTemplateIds.length === 0) return;
-    if (attachMode === "PROJECT" && !taskForm.projectId) return;
-    if (attachMode === "CLIENT" && !selectedClientId) return;
+    if (!selectedClientId) return;
 
     startTransition(async () => {
       await createBatchTasksAction({
-        projectId: attachMode === "PROJECT" ? taskForm.projectId : undefined,
-        clientId: attachMode === "CLIENT" ? (selectedClientId || clients[0]?.id) : undefined,
+        clientId: selectedClientId || clients[0]?.id,
         templateIds: selectedTemplateIds,
         dueDate: taskForm.dueDate || undefined,
         customAssigneeId: taskForm.assigneeId || undefined,
@@ -267,16 +276,24 @@ export function ProductionKanbanView({
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editForm, setEditForm] = useState({
+    id: "",
+    title: "",
+    description: "",
+    assigneeId: "",
+    priority: "MEDIUM" as TaskPriority,
+    dueDate: "",
+  });
 
   // Forms
   const [targetColumn, setTargetColumn] = useState<TaskStatus>("TODO");
   const [taskForm, setTaskForm] = useState({
-    projectId: projects[0]?.id || "",
     assigneeId: users[0]?.id || "",
     title: "",
     description: "",
     priority: "MEDIUM" as TaskPriority,
-    dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0],
+    dueDate: defaultTaskDueDate(),
     timeSpentHours: 0,
   });
 
@@ -347,10 +364,16 @@ export function ProductionKanbanView({
     ? [...recentValidated, ...archivedTasks]
     : recentValidated;
 
+  // « À faire » : uniquement les tâches de la semaine et celles en retard (retard en premier).
+  const todoTasks = sortTasksBySchedule(
+    initialData.kanban.TODO.filter((t) => filterTask(t) && (isTaskLate(t, now) || isTaskThisWeek(t))),
+    now
+  );
+
   const kanbanData: Record<TaskStatus, TaskItem[]> = {
-    TODO: initialData.kanban.TODO.filter(filterTask),
-    IN_PROGRESS: initialData.kanban.IN_PROGRESS.filter(filterTask),
-    COMPLETED: initialData.kanban.COMPLETED.filter(filterTask),
+    TODO: todoTasks,
+    IN_PROGRESS: sortTasksBySchedule(initialData.kanban.IN_PROGRESS.filter(filterTask), now),
+    COMPLETED: sortTasksBySchedule(initialData.kanban.COMPLETED.filter(filterTask), now),
     VALIDATED: displayedValidated,
   };
 
@@ -376,16 +399,75 @@ export function ProductionKanbanView({
     });
   };
 
+  const handleMoveVertical = (taskId: string, status: TaskStatus, direction: -1 | 1) => {
+    const orderedIds = (kanbanData[status] || []).map((t) => t.id);
+    const index = orderedIds.indexOf(taskId);
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= orderedIds.length) return;
+
+    const nextIds = [...orderedIds];
+    [nextIds[index], nextIds[targetIndex]] = [nextIds[targetIndex], nextIds[index]];
+
+    // Mise à jour optimiste pour un retour immédiat
+    const nextColumn = [...(kanbanData[status] || [])];
+    [nextColumn[index], nextColumn[targetIndex]] = [nextColumn[targetIndex], nextColumn[index]];
+    kanbanData[status] = nextColumn;
+
+    startTransition(async () => {
+      await reorderTasksAction(status, nextIds);
+      router.refresh();
+    });
+  };
+
+  const handleOpenEditTask = (task: TaskItem) => {
+    setEditForm({
+      id: task.id,
+      title: task.title,
+      description: task.description || "",
+      assigneeId: task.assigneeId || "",
+      priority: task.priority as TaskPriority,
+      dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "",
+    });
+    setIsEditModalOpen(true);
+  };
+
+  const handleSaveEditTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editForm.title.trim()) return;
+    startTransition(async () => {
+      await updateTaskAction(editForm.id, {
+        title: editForm.title,
+        description: editForm.description,
+        assigneeId: editForm.assigneeId || undefined,
+        priority: editForm.priority,
+        dueDate: editForm.dueDate || undefined,
+      });
+      setIsEditModalOpen(false);
+      router.refresh();
+    });
+  };
+
+  const handleCreateOneClick = async (keys?: string[]) => {
+    if (!selectedClientId) return;
+    startTransition(async () => {
+      await createOneClickDeliverablesAction({
+        clientId: selectedClientId,
+        dueDate: taskForm.dueDate || defaultTaskDueDate(),
+        assigneeId: taskForm.assigneeId || undefined,
+        keys,
+      });
+      router.refresh();
+    });
+  };
+
   const handleCreateTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskForm.title.trim()) return;
-    if (attachMode === "PROJECT" && !taskForm.projectId) return;
-    if (attachMode === "CLIENT" && !selectedClientId) return;
+    if (!selectedClientId) return;
 
     startTransition(async () => {
       await createTaskAction({
-        projectId: attachMode === "PROJECT" ? taskForm.projectId : undefined,
-        clientId: attachMode === "CLIENT" ? (selectedClientId || clients[0]?.id) : undefined,
+        clientId: selectedClientId || clients[0]?.id,
         title: taskForm.title,
         description: taskForm.description,
         assigneeId: taskForm.assigneeId || undefined,
@@ -396,12 +478,11 @@ export function ProductionKanbanView({
       });
       setIsCreateModalOpen(false);
       setTaskForm({
-        projectId: projects[0]?.id || "",
         assigneeId: users[0]?.id || "",
         title: "",
         description: "",
         priority: "MEDIUM",
-        dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0],
+        dueDate: defaultTaskDueDate(),
         timeSpentHours: 0,
       });
       router.refresh();
@@ -679,6 +760,56 @@ export function ProductionKanbanView({
         </div>
       )}
 
+      {/* Remplissage en 1 clic des livrables */}
+      <div className="p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Zap className="w-4 h-4 text-blue-400" />
+            <div>
+              <h3 className="text-sm font-bold text-neutral-100">Remplissage en 1 clic</h3>
+              <p className="text-[11px] text-neutral-400">
+                Crée les livrables directement dans le Kanban ({selectedClientId ? "client sélectionné" : "sélectionnez un client ci-dessous"}).
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={selectedClientId}
+              onChange={(e) => setSelectedClientId(e.target.value)}
+              className="h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 cursor-pointer"
+            >
+              <option value="" className="bg-neutral-900">-- Client --</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id} className="bg-neutral-900">
+                  {c.companyName}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => handleCreateOneClick()}
+              disabled={!selectedClientId || isPending}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20 hover:from-blue-500 hover:to-indigo-500 transition cursor-pointer disabled:opacity-50"
+            >
+              Tout créer
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {ONE_CLICK_DELIVERABLES.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => handleCreateOneClick([item.key])}
+              disabled={!selectedClientId || isPending}
+              className="px-2.5 py-1 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 hover:border-blue-500/50 text-neutral-200 hover:text-blue-300 text-xs transition cursor-pointer disabled:opacity-50"
+            >
+              + {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Kanban Columns Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
         {COLUMNS.map((col) => {
@@ -725,11 +856,7 @@ export function ProductionKanbanView({
                   tasksInCol.map((task) => {
                     const priorityConfig =
                       TASK_PRIORITIES[task.priority as TaskPriority] || TASK_PRIORITIES.MEDIUM;
-                    const isOverdue =
-                      task.dueDate &&
-                      new Date(task.dueDate) < new Date() &&
-                      task.status !== "COMPLETED" &&
-                      task.status !== "VALIDATED";
+                    const isOverdue = isTaskLate(task, now);
 
                     return (
                       <div
@@ -872,14 +999,40 @@ export function ProductionKanbanView({
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTask(task.id)}
-                            className="p-1 text-neutral-600 hover:text-rose-400 transition-colors cursor-pointer"
-                            title="Supprimer la tâche"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditTask(task)}
+                              className="p-1 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-blue-300 transition-colors cursor-pointer"
+                              title="Modifier la tâche"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveVertical(task.id, col.id, -1)}
+                              className="p-1 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                              title="Monter la tâche"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveVertical(task.id, col.id, 1)}
+                              className="p-1 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                              title="Descendre la tâche"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTask(task.id)}
+                              className="p-1 text-neutral-600 hover:text-rose-400 transition-colors cursor-pointer"
+                              title="Supprimer la tâche"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -1203,62 +1356,25 @@ export function ProductionKanbanView({
 
           {/* Grille des réglages compacts */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-neutral-900/50 border border-neutral-800/80">
-            {/* Rattachement (Projet ou Client) */}
+            {/* Rattachement par client uniquement */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-neutral-300 flex items-center gap-1">
-                  <Briefcase className="w-3 h-3 text-neutral-400" />
-                  Rattaché à
-                </label>
-                <div className="flex items-center gap-1 text-[10px] bg-neutral-950 border border-neutral-800 rounded-md p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setAttachMode("PROJECT")}
-                    className={`px-1.5 py-0.5 rounded cursor-pointer transition ${
-                      attachMode === "PROJECT" ? "bg-blue-600 text-white font-bold" : "text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    Projet
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAttachMode("CLIENT")}
-                    className={`px-1.5 py-0.5 rounded cursor-pointer transition ${
-                      attachMode === "CLIENT" ? "bg-blue-600 text-white font-bold" : "text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    Client
-                  </button>
-                </div>
-              </div>
-
-              {attachMode === "PROJECT" ? (
-                <select
-                  value={taskForm.projectId}
-                  onChange={(e) => setTaskForm({ ...taskForm, projectId: e.target.value })}
-                  className="w-full h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-                  required
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id} className="bg-neutral-900 text-neutral-200">
-                      {p.name} ({p.client.companyName})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <select
-                  value={selectedClientId || (clients[0]?.id || "")}
-                  onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="w-full h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-                  required
-                >
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id} className="bg-neutral-900 text-neutral-200">
-                      {c.companyName} {c.brandName ? `(${c.brandName})` : ""}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <label className="text-xs font-semibold text-neutral-300 flex items-center gap-1">
+                <Briefcase className="w-3 h-3 text-neutral-400" />
+                Rattaché au client
+              </label>
+              <select
+                value={selectedClientId || (clients[0]?.id || "")}
+                onChange={(e) => setSelectedClientId(e.target.value)}
+                className="w-full h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                required
+              >
+                <option value="" className="bg-neutral-900">-- Client --</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-neutral-900 text-neutral-200">
+                    {c.companyName} {c.brandName ? `(${c.brandName})` : ""}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Assigné à */}
@@ -1397,6 +1513,82 @@ export function ProductionKanbanView({
             </Button>
             <Button type="submit" size="sm" disabled={isPending}>
               {isPending ? "Enregistrement..." : "Ajouter les Heures"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Modifier la tâche */}
+      <Modal
+        isOpen={isEditModalOpen}
+        onClose={() => setIsEditModalOpen(false)}
+        title="Modifier la tâche"
+        description="Modifiez le contenu, l'assignation, la priorité ou l'échéance (délai standard : 3 jours)."
+      >
+        <form onSubmit={handleSaveEditTask} className="space-y-3.5">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-neutral-300">Titre</label>
+            <Input
+              value={editForm.title}
+              onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-neutral-300">Description</label>
+            <textarea
+              rows={3}
+              value={editForm.description}
+              onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+              className="w-full p-3 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200 focus:outline-none focus:border-blue-500 resize-y"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-neutral-300">Assigné à</label>
+              <select
+                value={editForm.assigneeId}
+                onChange={(e) => setEditForm({ ...editForm, assigneeId: e.target.value })}
+                className="w-full h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 cursor-pointer"
+              >
+                <option value="">-- Non assigné --</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id} className="bg-neutral-900">
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-neutral-300">Priorité</label>
+              <select
+                value={editForm.priority}
+                onChange={(e) => setEditForm({ ...editForm, priority: e.target.value as TaskPriority })}
+                className="w-full h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 cursor-pointer"
+              >
+                {Object.entries(TASK_PRIORITIES).map(([k, v]) => (
+                  <option key={k} value={k} className="bg-neutral-900">
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-neutral-300">Échéance</label>
+              <Input
+                type="date"
+                value={editForm.dueDate}
+                onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })}
+                className="h-8 text-xs"
+              />
+            </div>
+          </div>
+          <div className="pt-2 flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsEditModalOpen(false)}>
+              Annuler
+            </Button>
+            <Button type="submit" size="sm" disabled={isPending}>
+              {isPending ? "Enregistrement..." : "Enregistrer"}
             </Button>
           </div>
         </form>

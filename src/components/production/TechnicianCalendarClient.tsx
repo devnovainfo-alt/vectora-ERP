@@ -54,6 +54,7 @@ import {
   triggerWeeklyReminderAction,
 } from "@/actions/production";
 import { toLocalDateString, formatDate, formatDateTime } from "@/lib/utils";
+import { ONE_CLICK_DELIVERABLES } from "@/lib/constants";
 
 const MONTH_NAMES = [
   "Janvier",
@@ -226,7 +227,18 @@ export function TechnicianCalendarClient({
   const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
   const [newTaskAssigneeId, setNewTaskAssigneeId] = useState(currentUserId || "");
   const [selectedTaskCategory, setSelectedTaskCategory] = useState<
-    "SPONSORING" | "SHOOTING" | "GOOGLE_CERTIF" | "PASSAGE_TECH" | "RECOUVREMENT" | "SUJET" | "CUSTOM"
+    | "SPONSORING"
+    | "SHOOTING"
+    | "GOOGLE_CERTIF"
+    | "PASSAGE_TECH"
+    | "RECOUVREMENT"
+    | "SUJET"
+    | "COUVERTURE"
+    | "LOGO"
+    | "MONTAGE_PRO"
+    | "PAGE_CONTACT"
+    | "MEETING_EN_LIGNE"
+    | "CUSTOM"
   >("CUSTOM");
   const [subjectFormat, setSubjectFormat] = useState<"REEL_9_16" | "CAROUSEL" | "STATIC_POST" | "STORY_INTERACTIVE" | "OTHER">("REEL_9_16");
   const [subjectHook, setSubjectHook] = useState("");
@@ -603,7 +615,19 @@ export function TechnicianCalendarClient({
 
   // Modèles et pré-remplissage pour les catégories d'actions demandées
   const applyTaskCategory = (
-    category: "SPONSORING" | "SHOOTING" | "GOOGLE_CERTIF" | "PASSAGE_TECH" | "RECOUVREMENT" | "SUJET" | "CUSTOM",
+    category:
+      | "SPONSORING"
+      | "SHOOTING"
+      | "GOOGLE_CERTIF"
+      | "PASSAGE_TECH"
+      | "RECOUVREMENT"
+      | "SUJET"
+      | "COUVERTURE"
+      | "LOGO"
+      | "MONTAGE_PRO"
+      | "PAGE_CONTACT"
+      | "MEETING_EN_LIGNE"
+      | "CUSTOM",
     format?: "REEL_9_16" | "CAROUSEL" | "STATIC_POST" | "STORY_INTERACTIVE" | "OTHER"
   ) => {
     setSelectedTaskCategory(category);
@@ -663,6 +687,22 @@ export function TechnicianCalendarClient({
         );
         const accountant = findUser("ACCOUNTANT") || findUser("ADMIN");
         if (accountant) setNewTaskAssigneeId(accountant.id);
+        break;
+      }
+      case "COUVERTURE":
+      case "LOGO":
+      case "MONTAGE_PRO":
+      case "PAGE_CONTACT":
+      case "MEETING_EN_LIGNE": {
+        const key = category === "MEETING_EN_LIGNE" ? "MEETING_EN_LIGNE" : category;
+        const deliverable = ONE_CLICK_DELIVERABLES.find((item) => item.key === key);
+        if (deliverable) {
+          setNewTaskTitle(deliverable.title);
+          setNewTaskDescription(deliverable.description);
+          setNewTaskPriority(deliverable.priority as TaskPriority);
+          const creative = findUser("DESIGNER") || findUser("VIDEO_EDITOR") || findUser("TECH_LEAD");
+          if (creative) setNewTaskAssigneeId(creative.id);
+        }
         break;
       }
       case "SUJET": {
@@ -963,6 +1003,21 @@ export function TechnicianCalendarClient({
             >
               <CalendarDays className="w-3.5 h-3.5" />
               <span>Grille Calendrier</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const today = new Date();
+                setCurrentYear(today.getFullYear());
+                setCurrentMonth(today.getMonth());
+                setSelectedDayStr(toLocalDateString(today));
+                setViewMode("calendar");
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 font-semibold rounded-lg transition-colors cursor-pointer text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900"
+              title="Voir les tâches prévues aujourd'hui"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Tâches du jour</span>
             </button>
             <button
               type="button"
@@ -1985,6 +2040,31 @@ export function TechnicianCalendarClient({
                     <div className="text-[10px] text-neutral-400">Reel, Carrousel, Post</div>
                   </div>
                 </button>
+              </div>
+
+              {/* Livrables en 1 clic */}
+              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-neutral-800">
+                <span className="text-[10px] text-neutral-500 font-semibold self-center mr-1">Livrables en 1 clic :</span>
+                {[
+                  { key: "COUVERTURE", label: "Couverture" },
+                  { key: "LOGO", label: "Logo" },
+                  { key: "MONTAGE_PRO", label: "Montage pro" },
+                  { key: "PAGE_CONTACT", label: "Page contact" },
+                  { key: "MEETING_EN_LIGNE", label: "Meeting en ligne" },
+                ].map((preset) => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    onClick={() => applyTaskCategory(preset.key as any)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                      selectedTaskCategory === preset.key
+                        ? "bg-blue-600/20 border-blue-500 text-blue-200"
+                        : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-blue-500/40"
+                    }`}
+                  >
+                    + {preset.label}
+                  </button>
+                ))}
               </div>
             </div>
 

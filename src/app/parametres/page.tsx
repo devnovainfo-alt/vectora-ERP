@@ -35,6 +35,7 @@ export default async function ParametresPage({
         initialTab={resolvedSearchParams?.tab}
         notificationRoutings={(data as any).notificationRoutings || []}
         notificationRoutingDefaults={(data as any).notificationRoutingDefaults}
+        directionAccessConfigs={(data as any).directionAccessConfigs || []}
       />
     </AppShell>
   );

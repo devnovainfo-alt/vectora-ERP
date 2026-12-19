@@ -30,12 +30,12 @@ export const THEMES: Record<ThemeName, ThemeConfig> = {
     description: "Interface lumineuse et haute précision aux couleurs du logo Vectora Digital : bleu électrique, cyan et violet.",
     category: "light",
     mode: "light",
-    dotColor: "bg-[#0075ff]",
-    gradient: "from-[#0bd7f5] via-[#0075ff] to-[#7c1dfb]",
-    badgeColor: "bg-blue-100 text-[#005ee0] border-blue-200",
-    previewBg: "bg-[#f5f7ff]",
-    primaryHex: "#0075ff",
-    bgHex: "#f5f7ff",
+    dotColor: "bg-[#0066ff]",
+    gradient: "from-[#0284c7] via-[#0066ff] to-[#6d28d9]",
+    badgeColor: "bg-blue-100 text-[#0052cc] border-blue-200",
+    previewBg: "bg-[#f3f6fc]",
+    primaryHex: "#0066ff",
+    bgHex: "#f3f6fc",
   },
 
   // ==================== 2. THÈME SOMBRE ====================
@@ -109,11 +109,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
       if (config.mode === "light") {
         document.documentElement.classList.remove("dark");
+        document.documentElement.style.colorScheme = "light";
       } else {
         document.documentElement.classList.add("dark");
+        document.documentElement.style.colorScheme = "dark";
       }
 
       document.cookie = `boostera-theme=${newTheme}; path=/; max-age=31536000; SameSite=Lax`;
+      const metaTheme = document.querySelectorAll('meta[name="theme-color"]');
+      const nextColor = config.mode === "light" ? "#f3f6fc" : config.mode === "glass" ? "#090d16" : "#080b11";
+      metaTheme.forEach((el) => el.setAttribute("content", nextColor));
     }
   };
 

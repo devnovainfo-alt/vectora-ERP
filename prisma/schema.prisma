@@ -573,6 +573,7 @@ model ProjectTask {
   priority       TaskPriority @default(MEDIUM)
   dueDate        DateTime?
   timeSpentHours Float        @default(0)
+  orderIndex     Int          @default(0) // Position verticale dans la colonne Kanban
 
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -1059,4 +1060,15 @@ model ProductionTaskTemplate {
 
   @@index([part])
   @@index([isActive])
+}
+
+// Configuration "Direction principale" : profils, pages autorisées et participants
+model DirectionAccessConfig {
+  id          String   @id @default(uuid()) @map("_id")
+  profileId   String   @unique
+  pageKeys    String[]
+  canAttend   Boolean  @default(false)
+  attendeeIds String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }

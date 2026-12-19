@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dispatchWeeklyThemesReminderNotifications } from "@/actions/notifications";
+import { dispatchWeeklyClientAutomationAction } from "@/actions/clientAutomation";
 
 /**
  * Route API Cron pour le déclenchement hebdomadaire des notifications de contenu
@@ -26,8 +27,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const result = await dispatchWeeklyThemesReminderNotifications();
-    return NextResponse.json(result);
+    const [reminders, clientAutomation] = await Promise.all([
+      dispatchWeeklyThemesReminderNotifications(),
+      dispatchWeeklyClientAutomationAction(),
+    ]);
+    return NextResponse.json({ ...reminders, clientAutomation });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || "Erreur cron" },

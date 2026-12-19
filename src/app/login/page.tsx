@@ -12,10 +12,10 @@ import {
   ShieldCheck,
   ArrowRight,
   UserPlus,
-  KeyRound,
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
+  Sparkles,
 } from "lucide-react";
 
 function LoginForm() {
@@ -32,18 +32,32 @@ function LoginForm() {
   const [resendPending, startResendTransition] = useTransition();
   const [resendSuccess, setResendSuccess] = useState(false);
 
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const [particles, setParticles] = useState<Array<{ id: number; left: number; delay: number; size: number }>>([]);
+
   useEffect(() => {
-    try {
-      const savedEmail = localStorage.getItem("boostera_remember_email");
-      const savedRemember = localStorage.getItem("boostera_remember_me");
-      if (savedEmail) {
-        setEmail(savedEmail);
-      }
-      if (savedRemember !== null) {
-        setRememberMe(savedRemember === "true");
-      }
-    } catch {}
+    const savedEmail = localStorage.getItem("boostera_remember_email");
+    const savedRemember = localStorage.getItem("boostera_remember_me");
+    if (savedEmail) setEmail(savedEmail);
+    if (savedRemember !== null) setRememberMe(savedRemember === "true");
+
+    // Generate floating particles
+    const generated = Array.from({ length: 20 }, (_, i) => ({
+      id: i,
+      left: Math.random() * 100,
+      delay: Math.random() * 15,
+      size: 2 + Math.random() * 4,
+    }));
+    setParticles(generated);
   }, []);
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMousePos({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+  };
 
   const handleResendVerification = () => {
     if (!unverifiedEmail) return;
@@ -74,112 +88,102 @@ function LoginForm() {
       }
     } catch {}
 
-    const formData = new FormData();
-    formData.append("email", email);
-    formData.append("password", password);
-    formData.append("rememberMe", String(rememberMe));
+    const apiRes = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, rememberMe }),
+    });
 
-    try {
-      const apiRes = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, rememberMe }),
-      });
+    const data = await apiRes.json();
 
-      const data = await apiRes.json();
+    if (apiRes.ok && data.success) {
+      window.location.href = data.redirectUrl || "/dashboard";
+      return;
+    }
 
-      if (apiRes.ok && data.success) {
-        window.location.href = data.redirectUrl || "/dashboard";
-        return;
-      }
-
-      if (data.error) {
-        setErrorMessage(data.error);
-        if (data.status === "EMAIL_UNVERIFIED") {
-          setUnverifiedEmail(data.email || email);
-        }
-        setLoading(false);
-        return;
-      }
-    } catch {}
-
-    // Fallback to Server Action
-    try {
-      const res = await loginAction(formData);
-      if (res && "error" in res && res.error) {
-        setErrorMessage(res.error);
-        if (res.status === "EMAIL_UNVERIFIED") {
-          setUnverifiedEmail(res.email || email);
-        }
-        setLoading(false);
-      }
-    } catch (err: any) {
-      if (err?.message?.includes("NEXT_REDIRECT") || err?.digest?.includes("NEXT_REDIRECT")) {
-        return;
-      }
-      setErrorMessage(err?.message || "Erreur lors de la connexion.");
+    if (data.error) {
+      setErrorMessage(data.error);
+      if (data.status === "EMAIL_UNVERIFIED") setUnverifiedEmail(data.email || email);
       setLoading(false);
+      return;
     }
   };
 
   return (
-    <div className="w-full max-w-md space-y-6 relative z-10">
+    <div
+      className="w-full max-w-md space-y-6 relative z-10"
+      onMouseMove={handleMouseMove}
+    >
+      {/* Interactive mouse-follow glow */}
+      <div
+        className="pointer-events-none absolute -inset-20 opacity-30 transition-all duration-700 ease-out"
+        style={{
+          background: `radial-gradient(circle at ${mousePos.x}px ${mousePos.y}px, rgba(11,215,245,0.12) 0%, rgba(0,117,255,0.06) 35%, transparent 65%)`,
+        }}
+      />
+
       {/* Brand Header */}
-      <div className="text-center space-y-3">
-        <div className="inline-flex items-center justify-center px-6 py-3.5 rounded-2xl bg-white shadow-2xl shadow-blue-500/20 mb-1 border border-neutral-800/40">
-          <Image
-            src="/logo-full.png"
-            alt="Vectora Digital Logo"
-            width={260}
-            height={71}
-            className="h-12 w-auto object-contain"
-            priority
-          />
+      <div className="text-center space-y-3 relative">
+        <div className="inline-flex items-center justify-center relative group">
+          <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-600 rounded-3xl blur-xl opacity-40 group-hover:opacity-60 transition-opacity duration-500" />
+          <div className="relative px-8 py-4 rounded-3xl bg-white shadow-2xl border border-neutral-800/40">
+            <Image
+              src="/logo-full.png"
+              alt="Vectora Digital Logo"
+              width={260}
+              height={71}
+              className="h-14 w-auto object-contain"
+              priority
+            />
+          </div>
         </div>
-        <h1 className="text-lg font-bold tracking-tight text-neutral-100 flex items-center justify-center gap-2">
-          VECTORA DIGITAL
-          <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30 font-semibold">
-            ERP v1.0
-          </span>
-        </h1>
-        <p className="text-xs text-neutral-400">
-          Plateforme unifiée de gestion : CRM, Opérations & Finance
-        </p>
+        <div>
+          <h1 className="text-2xl font-black tracking-tight text-gradient-brand flex items-center justify-center gap-2">
+            VECTORA DIGITAL
+          </h1>
+          <p className="text-[11px] text-neutral-400 mt-1.5 flex items-center justify-center gap-1.5">
+            <Sparkles className="w-3 h-3 text-cyan-400" />
+            Plateforme ERP unifiee — CRM, Operations & Finance
+            <Sparkles className="w-3 h-3 text-violet-400" />
+          </p>
+        </div>
       </div>
 
       {/* Login Card */}
-      <div className="bg-neutral-900/80 backdrop-blur-md border border-neutral-800/80 rounded-3xl p-6 md:p-8 shadow-2xl space-y-5">
+      <div className="relative bg-neutral-900/70 backdrop-blur-2xl border border-neutral-800/60 rounded-3xl p-7 shadow-2xl space-y-5 overflow-hidden">
+        {/* Card inner glow */}
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-px bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
+
         {verifiedParam && (
-          <div className="p-3 text-xs bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl font-medium flex items-center gap-2">
+          <div className="p-3.5 text-xs bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 rounded-2xl font-medium flex items-center gap-2.5 animate-fade-in">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Votre e-mail a été vérifié. Vous pourrez vous connecter dès validation administrative.</span>
+            <span>Votre e-mail a ete verifie. Vous pourrez vous connecter des validation administrative.</span>
           </div>
         )}
 
         {resetParam === "success" && (
-          <div className="p-3 text-xs bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl font-medium flex items-center gap-2">
+          <div className="p-3.5 text-xs bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 rounded-2xl font-medium flex items-center gap-2.5 animate-fade-in">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Votre mot de passe a été réinitialisé. Connectez-vous avec vos nouveaux identifiants.</span>
+            <span>Votre mot de passe a ete reinitialise. Connectez-vous avec vos nouveaux identifiants.</span>
           </div>
         )}
 
         {errorMessage && (
-          <div className="p-3 text-xs bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl font-medium space-y-2 animate-in fade-in">
-            <div className="flex items-start gap-2">
+          <div className="p-3.5 text-xs bg-rose-500/10 border border-rose-500/25 text-rose-400 rounded-2xl font-medium space-y-2 animate-fade-in">
+            <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMessage}</span>
             </div>
-
             {unverifiedEmail && (
-              <div className="pt-2 border-t border-rose-500/20">
+              <div className="pt-2.5 border-t border-rose-500/20">
                 <button
                   type="button"
                   onClick={handleResendVerification}
                   disabled={resendPending}
-                  className="text-xs text-rose-300 underline hover:text-white font-semibold flex items-center gap-1 cursor-pointer"
+                  className="text-xs text-rose-300 underline hover:text-rose-400 font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className={`w-3 h-3 ${resendPending ? "animate-spin" : ""}`} />
-                  <span>Renvoyer l'e-mail de confirmation</span>
+                  <span>Renvoyer l&apos;e-mail de confirmation</span>
                 </button>
               </div>
             )}
@@ -187,9 +191,9 @@ function LoginForm() {
         )}
 
         {resendSuccess && (
-          <div className="p-3 text-xs bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl font-medium flex items-center gap-1.5 animate-in fade-in">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>E-mail de confirmation renvoyé ! Vérifiez votre boîte de réception.</span>
+          <div className="p-3.5 text-xs bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 rounded-2xl font-medium flex items-center gap-2 animate-fade-in">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>E-mail de confirmation renvoye ! Verifiez votre boite de reception.</span>
           </div>
         )}
 
@@ -200,18 +204,19 @@ function LoginForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
+            className="bg-neutral-800/60 border-neutral-700/80 focus:border-cyan-500/50 focus:ring-cyan-500/20 transition-all"
           />
 
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold text-neutral-300">
                 Mot de passe
               </label>
               <Link
                 href="/forgot-password"
-                className="text-[11px] text-blue-400 hover:text-blue-300 hover:underline font-medium"
+                className="text-[11px] text-cyan-400 hover:text-cyan-300 hover:underline font-medium transition-colors"
               >
-                Mot de passe oublié ?
+                Mot de passe oublie ?
               </Link>
             </div>
             <Input
@@ -220,62 +225,98 @@ function LoginForm() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               required
+              className="bg-neutral-800/60 border-neutral-700/80 focus:border-cyan-500/50 focus:ring-cyan-500/20 transition-all"
             />
           </div>
 
-          {/* Option Rester connecté */}
           <div className="flex items-center justify-between pt-0.5">
-            <label className="inline-flex items-center gap-2 cursor-pointer group select-none">
+            <label className="inline-flex items-center gap-2.5 cursor-pointer group select-none">
               <input
                 type="checkbox"
-                name="rememberMe"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-4 h-4 rounded border-neutral-700 bg-neutral-800 text-blue-600 focus:ring-blue-500/40 focus:ring-offset-0 cursor-pointer accent-blue-600 transition-colors"
+                className="w-4 h-4 rounded border-neutral-700 bg-neutral-800 text-cyan-600 focus:ring-cyan-500/40 focus:ring-offset-0 cursor-pointer accent-cyan-500 transition-colors"
               />
-              <span className="text-xs text-neutral-300 group-hover:text-white font-medium transition-colors">
-                Rester connecté
+              <span className="text-xs text-neutral-300 group-hover:text-neutral-100 font-medium transition-colors">
+                Rester connecte
               </span>
             </label>
           </div>
 
           <Button
             type="submit"
-            className="w-full h-11 text-sm font-semibold mt-2 cursor-pointer shadow-md shadow-blue-600/20"
-            isLoading={loading}
+            disabled={loading}
+            className="btn-shine w-full h-12 text-sm font-bold mt-3 cursor-pointer bg-gradient-to-r from-cyan-600 via-blue-600 to-violet-600 hover:from-cyan-500 hover:via-blue-500 hover:to-violet-500 border-0 shadow-lg shadow-blue-600/25 transition-all duration-300 disabled:opacity-70"
           >
-            <span>Accéder à la plateforme</span>
-            <ArrowRight className="w-4 h-4 ml-2" />
+            {loading ? (
+              <span className="flex items-center gap-2">
+                <span className="spinner-gradient w-4 h-4" />
+                Connexion en cours...
+              </span>
+            ) : (
+              <span className="flex items-center gap-2">
+                Acceder a la plateforme
+                <ArrowRight className="w-4 h-4" />
+              </span>
+            )}
           </Button>
         </form>
 
-        {/* Demande d'inscription */}
-        <div className="pt-2">
+        <div className="pt-1">
           <Link href="/register" className="block">
             <button
               type="button"
-              className="w-full py-2.5 px-3 rounded-xl border border-neutral-700/80 bg-neutral-800/40 hover:bg-neutral-800 text-xs font-semibold text-neutral-200 hover:text-white flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full py-3 px-4 rounded-2xl border border-neutral-700/60 bg-neutral-800/30 hover:bg-neutral-800/60 text-xs font-semibold text-neutral-200 hover:text-neutral-100 flex items-center justify-center gap-2.5 transition-all cursor-pointer group"
             >
-              <UserPlus className="w-3.5 h-3.5 text-blue-400" />
-              <span>Nouveau collaborateur ? Créer une demande de compte</span>
+              <UserPlus className="w-3.5 h-3.5 text-violet-400 group-hover:scale-110 transition-transform" />
+              <span>Nouveau collaborateur ? Creer une demande de compte</span>
             </button>
           </Link>
         </div>
       </div>
+
+      {/* Floating particles */}
+      {particles.map((p) => (
+        <div
+          key={p.id}
+          className="login-particle pointer-events-none"
+          style={{
+            left: `${p.left}%`,
+            width: `${p.size}px`,
+            height: `${p.size}px`,
+            animationDuration: `${12 + p.delay}s`,
+            animationDelay: `${p.delay}s`,
+          }}
+        />
+      ))}
     </div>
   );
 }
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-neutral-950 flex flex-col justify-center items-center p-4 relative overflow-hidden select-none">
-      {/* Background glow accents */}
-      <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="app-root-canvas min-h-screen flex flex-col justify-center items-center p-4 relative overflow-hidden select-none">
+      {/* Animated background orbs */}
+      <div className="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full animate-orb-float pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(0,117,255,0.15) 0%, transparent 70%)', filter: 'blur(60px)' }} />
+      <div className="absolute -bottom-40 -right-40 w-[500px] h-[500px] rounded-full animate-orb-float-2 pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(99,18,232,0.15) 0%, transparent 70%)', filter: 'blur(60px)' }} />
+      <div className="absolute top-1/3 right-1/4 w-[300px] h-[300px] rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(11,215,245,0.08) 0%, transparent 70%)', filter: 'blur(50px)', animation: 'orbFloat 18s ease-in-out infinite reverse' }} />
 
-      <Suspense fallback={<div className="text-neutral-400 text-xs">Chargement...</div>}>
+      {/* Grid pattern overlay */}
+      <div className="absolute inset-0 opacity-[0.03] pointer-events-none hero-grid-bg" />
+
+      <Suspense fallback={<div className="text-neutral-400 text-xs animate-pulse">Chargement...</div>}>
         <LoginForm />
       </Suspense>
+
+      {/* Footer */}
+      <div className="absolute bottom-6 text-center">
+        <p className="text-[10px] text-neutral-600">
+          Vectora Digital &copy; {new Date().getFullYear()} — Tous droits reserves
+        </p>
+      </div>
     </div>
   );
 }

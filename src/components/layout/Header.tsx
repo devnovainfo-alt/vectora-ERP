@@ -251,12 +251,12 @@ export function Header({ userName, userRole }: HeaderProps) {
         <div className="relative" ref={notifRef}>
           <button
             onClick={handleToggleNotifications}
-            className="header-icon-btn p-2 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 rounded-xl transition-colors relative cursor-pointer"
+            className="relative p-2 text-neutral-500 hover:text-cyan-400 hover:bg-neutral-800/80 rounded-xl transition-all cursor-pointer group"
             title="Notifications"
           >
-            <Bell className="w-4 h-4" />
+            <Bell className="w-4 h-4 group-hover:scale-110 transition-transform" />
             {unreadCount > 0 && (
-              <span className="min-w-4 h-4 px-1 rounded-full bg-blue-600 dark:bg-blue-500 text-[10px] font-bold text-white flex items-center justify-center absolute -top-0.5 -right-0.5 ring-2 ring-white dark:ring-neutral-950 animate-pulse">
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-r from-cyan-500 to-blue-500 text-[10px] font-bold text-white flex items-center justify-center absolute -top-0.5 -right-0.5 ring-2 ring-neutral-950 shadow-md shadow-cyan-500/30 notif-badge-bounce">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             )}
@@ -393,22 +393,22 @@ export function Header({ userName, userRole }: HeaderProps) {
               setShowUserMenu((prev) => !prev);
               setShowNotifications(false);
             }}
-            className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-neutral-900 border border-transparent hover:border-neutral-800 transition-all cursor-pointer"
-            title="Menu Utilisateur & Système"
+            className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-neutral-800/80 border border-transparent hover:border-cyan-500/20 transition-all cursor-pointer"
+            title="Menu Utilisateur & Systeme"
           >
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-xs shadow-blue-500/20">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-violet-600 text-white font-bold text-xs flex items-center justify-center shadow-md shadow-blue-500/25 group-hover:shadow-lg group-hover:shadow-cyan-500/25 transition-all">
               {userName ? userName.charAt(0).toUpperCase() : "A"}
             </div>
             <div className="hidden xl:flex flex-col text-left">
-              <span className="user-profile-name text-xs font-bold text-neutral-900 dark:text-neutral-100 truncate max-w-[130px]">
+              <span className="user-profile-name text-xs font-bold text-neutral-100 truncate max-w-[130px]">
                 {userName || "Administrateur"}
               </span>
-              <span className="user-profile-role text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
+              <span className="user-profile-role text-[10px] text-cyan-400 font-semibold">
                 {userRole || "Admin"}
               </span>
             </div>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400 transition-transform duration-200 hidden sm:block ${
+              className={`w-3.5 h-3.5 text-neutral-500 transition-transform duration-200 hidden sm:block group-hover:text-cyan-400 transition-colors ${
                 showUserMenu ? "rotate-180" : ""
               }`}
             />
@@ -416,46 +416,46 @@ export function Header({ userName, userRole }: HeaderProps) {
 
           {/* User Dropdown Menu */}
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-64 bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in zoom-in-95 space-y-2">
+            <div className="absolute right-0 mt-2 w-64 bg-neutral-900/95 border border-neutral-800/60 rounded-2xl shadow-2xl p-2.5 z-50 animate-scale-in space-y-2 backdrop-blur-xl">
               {/* Identity Header */}
-              <div className="px-3 py-2.5 rounded-xl bg-neutral-950/60 border border-neutral-800/80">
+              <div className="px-3 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border border-cyan-500/15">
                 <p className="text-xs font-bold text-neutral-100 truncate">
                   {userName || "Administrateur"}
                 </p>
                 <div className="flex items-center gap-1.5 mt-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-sm shadow-emerald-500/50" />
                   <span className="text-[10px] text-emerald-400 font-semibold">
-                    {userRole || "Administrateur Général"}
+                    {userRole || "Administrateur General"}
                   </span>
                 </div>
               </div>
 
               {/* Admin Shortcuts */}
               {isAdmin && (
-                <div className="space-y-0.5 border-b border-neutral-800/80 pb-2">
+                <div className="space-y-0.5 border-b border-neutral-800/60 pb-2">
                   <Link
                     href="/parametres"
                     onClick={() => setShowUserMenu(false)}
-                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors"
+                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >
-                    <Settings className="w-3.5 h-3.5 text-blue-400" />
-                    <span>Paramètres Généraux</span>
+                    <Settings className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Parametres Generaux</span>
                   </Link>
                   <Link
                     href="/parametres?tab=AUDIT"
                     onClick={() => setShowUserMenu(false)}
-                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors"
+                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >
                     <History className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Journal d'Activité (Audit)</span>
+                    <span>Journal d&apos;Activite (Audit)</span>
                   </Link>
                   <Link
                     href="/parametres?tab=BACKUP"
                     onClick={() => setShowUserMenu(false)}
-                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors"
+                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >
                     <Database className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Sauvegardes Base de Données</span>
+                    <span>Sauvegardes Base de Donnees</span>
                   </Link>
                 </div>
               )}
@@ -467,21 +467,21 @@ export function Header({ userName, userRole }: HeaderProps) {
                   setShowUserMenu(false);
                   setIsModalOpen(true);
                 }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors cursor-pointer"
               >
-                <Palette className="w-3.5 h-3.5 text-purple-400" />
-                <span>Personnaliser l'Apparence</span>
+                <Palette className="w-3.5 h-3.5 text-violet-400" />
+                <span>Personnaliser l&apos;Apparence</span>
               </button>
 
               {/* Logout Form */}
-              <div className="pt-1 border-t border-neutral-800/80">
+              <div className="pt-1 border-t border-neutral-800/60">
                 <form action={logoutAction}>
                   <button
                     type="submit"
                     className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-colors cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>Se Déconnecter</span>
+                    <span>Se Deconnecter</span>
                   </button>
                 </form>
               </div>

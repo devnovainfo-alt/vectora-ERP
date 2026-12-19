@@ -68,9 +68,9 @@ export function ThemeFloatingButton() {
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="h-10 px-3.5 rounded-full bg-neutral-900/90 hover:bg-neutral-850 backdrop-blur-md border border-neutral-700/80 shadow-xl text-xs font-semibold text-neutral-200 hover:text-white flex items-center gap-2 transition-all hover:scale-105 cursor-pointer group"
+        className="h-10 px-3.5 rounded-full bg-neutral-900/90 hover:bg-neutral-800 backdrop-blur-md border border-neutral-700/80 shadow-xl text-xs font-semibold text-neutral-200 hover:text-neutral-100 flex items-center gap-2 transition-all hover:scale-105 cursor-pointer group"
       >
-        {theme === "light" && <Sun className="w-4 h-4 text-amber-400" />}
+        {theme === "light" && <Sun className="w-4 h-4 text-amber-500" />}
         {theme === "dark" && <Moon className="w-4 h-4 text-blue-400" />}
         {theme === "glass" && <Smartphone className="w-4 h-4 text-sky-400" />}
 
@@ -78,9 +78,9 @@ export function ThemeFloatingButton() {
         <span className="font-bold text-neutral-100">{currentTheme.name}</span>
 
         {expanded ? (
-          <ChevronDown className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white" />
+          <ChevronDown className="w-3.5 h-3.5 text-neutral-400 group-hover:text-neutral-100" />
         ) : (
-          <ChevronUp className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white" />
+          <ChevronUp className="w-3.5 h-3.5 text-neutral-400 group-hover:text-neutral-100" />
         )}
       </button>
     </div>

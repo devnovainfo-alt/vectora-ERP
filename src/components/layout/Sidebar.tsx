@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   LayoutDashboard,
@@ -22,20 +21,18 @@ import {
   TrendingUp,
   FileText,
   BarChart3,
-  Bot,
   Settings,
   ChevronLeft,
   ChevronRight,
   Database,
   Activity,
   CalendarDays,
-  RefreshCw,
   ChevronDown,
   X,
-  MessagesSquare,
   MapPin,
   ShieldCheck,
   PanelLeftOpen,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./SidebarContext";
@@ -54,77 +51,85 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
+  accentColor?: string;
 }
 
 interface NavGroup {
   groupTitle: string;
   items: NavItem[];
+  gradient?: string;
 }
 
 const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     groupTitle: "PRINCIPAL",
+    gradient: "from-cyan-500/20 to-blue-500/20",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      { label: "Chat Équipe", href: "/chat", icon: MessagesSquare, badge: "Live" },
-      { label: "Assistant IA", href: "/assistant-ia", icon: Bot, badge: "IA" },
     ],
   },
   {
-    groupTitle: "OPÉRATIONS",
+    groupTitle: "OPERATIONS",
+    gradient: "from-sky-500/20 to-blue-500/20",
     items: [
-      { label: "Base Prospects", href: "/base-prospects", icon: Database },
-      { label: "Prospection", href: "/prospection", icon: Target, badge: "Vierges" },
-      { label: "Appels", href: "/appels", icon: PhoneCall },
-      { label: "Rendez-vous", href: "/rendez-vous", icon: Calendar },
-      { label: "Relances", href: "/relances", icon: Clock },
-      { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ" },
+      { label: "Base Prospects", href: "/base-prospects", icon: Database, accentColor: "text-cyan-400" },
+      { label: "Prospection", href: "/prospection", icon: Target, badge: "Vierges", accentColor: "text-blue-400" },
+      { label: "Appels", href: "/appels", icon: PhoneCall, accentColor: "text-indigo-400" },
+      { label: "Rendez-vous", href: "/rendez-vous", icon: Calendar, accentColor: "text-violet-400" },
+      { label: "Relances", href: "/relances", icon: Clock, accentColor: "text-amber-400" },
+      { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ", accentColor: "text-emerald-400" },
     ],
   },
   {
-    groupTitle: "TECHNIQUE",
+    groupTitle: "PROJETS WEB & MOBILE",
+    gradient: "from-violet-500/20 to-purple-500/20",
     items: [
-      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech" },
-      { label: "Production", href: "/production", icon: Kanban },
-      { label: "Calendrier Tâches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois" },
-      { label: "Clients", href: "/clients", icon: Users },
-      { label: "Documents", href: "/documents", icon: FileText },
+      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech", accentColor: "text-violet-400" },
+      { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
+      { label: "Calendrier Taches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
+      { label: "Clients", href: "/clients", icon: Users, accentColor: "text-cyan-400" },
+      { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
     ],
   },
   {
     groupTitle: "GESTION",
+    gradient: "from-indigo-500/20 to-violet-500/20",
     items: [
-      { label: "Collaborateurs", href: "/collaborateurs", icon: UserCheck },
-      { label: "Ressources Humaines", href: "/rh", icon: Briefcase },
-      { label: "Équipes", href: "/equipes", icon: Layers },
-      { label: "Rôles & Permissions", href: "/parametres?tab=USERS", icon: Settings, badge: "RBAC" },
+      { label: "Collaborateurs", href: "/collaborateurs", icon: UserCheck, accentColor: "text-indigo-400" },
+      { label: "Ressources Humaines", href: "/rh", icon: Briefcase, accentColor: "text-purple-400" },
+      { label: "Equipes", href: "/equipes", icon: Layers, accentColor: "text-violet-400" },
+      { label: "Roles & Permissions", href: "/parametres?tab=USERS", icon: Settings, badge: "RBAC", accentColor: "text-neutral-400" },
+      { label: "Direction principale", href: "/parametres?tab=DIRECTION", icon: ShieldCheck, accentColor: "text-amber-400" },
     ],
   },
   {
     groupTitle: "FINANCE & ACHATS",
+    gradient: "from-emerald-500/20 to-teal-500/20",
     items: [
-      { label: "Finance & Trésorerie", href: "/finance", icon: CreditCard },
-      { label: "Facturation", href: "/facturation", icon: Receipt },
-      { label: "Rentabilité", href: "/rentabilite", icon: TrendingUp },
-      { label: "Fournisseurs", href: "/fournisseurs", icon: Truck },
-      { label: "Achats & Commandes", href: "/achats", icon: ShoppingCart },
+      { label: "Finance & Tresorerie", href: "/finance", icon: CreditCard, accentColor: "text-emerald-400" },
+      { label: "Facturation", href: "/facturation", icon: Receipt, accentColor: "text-amber-400" },
+      { label: "Rentabilite", href: "/rentabilite", icon: TrendingUp, accentColor: "text-emerald-400" },
+      { label: "Fournisseurs", href: "/fournisseurs", icon: Truck, accentColor: "text-orange-400" },
+      { label: "Achats & Commandes", href: "/achats", icon: ShoppingCart, accentColor: "text-amber-400" },
     ],
   },
   {
     groupTitle: "ANALYTIQUE",
+    gradient: "from-blue-500/20 to-cyan-500/20",
     items: [
-      { label: "Reporting & KPIs", href: "/reporting", icon: BarChart3 },
-      { label: "Activités Collaborateurs", href: "/activites", icon: Activity },
+      { label: "Reporting & KPIs", href: "/reporting", icon: BarChart3, accentColor: "text-blue-400" },
+      { label: "Activites Collaborateurs", href: "/activites", icon: Activity, accentColor: "text-cyan-400" },
     ],
   },
   {
-    groupTitle: "SYSTÈME",
+    groupTitle: "SYSTEME",
+    gradient: "from-neutral-500/10 to-neutral-600/10",
     items: [
-      { label: "Paramètres Généraux", href: "/parametres", icon: Settings },
-      { label: "Configuration Agence", href: "/parametres?tab=AGENCY", icon: RefreshCw },
-      { label: "Journal d'Activité (Audit)", href: "/parametres?tab=AUDIT", icon: Clock },
-      { label: "Sauvegardes DB", href: "/parametres?tab=BACKUP", icon: Database },
-      { label: "Mises à jour", href: "/parametres?tab=UPDATES", icon: RefreshCw, badge: "Deploy" },
+      { label: "Parametres Generaux", href: "/parametres", icon: Settings, accentColor: "text-neutral-400" },
+      { label: "Configuration Agence", href: "/parametres?tab=AGENCY", icon: Settings, accentColor: "text-neutral-500" },
+      { label: "Journal d'Activite", href: "/parametres?tab=AUDIT", icon: Clock, accentColor: "text-neutral-500" },
+      { label: "Sauvegardes DB", href: "/parametres?tab=BACKUP", icon: Database, accentColor: "text-emerald-400" },
+      { label: "Mises a jour", href: "/parametres?tab=UPDATES", icon: Settings, badge: "Deploy", accentColor: "text-cyan-400" },
     ],
   },
 ];
@@ -132,20 +137,30 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
 const COMMERCIAL_NAV_GROUPS: NavGroup[] = [
   {
     groupTitle: "PRINCIPAL",
+    gradient: "from-cyan-500/20 to-blue-500/20",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      { label: "Chat Équipe", href: "/chat", icon: MessagesSquare, badge: "Live" },
-      { label: "Assistant IA", href: "/assistant-ia", icon: Bot, badge: "IA" },
     ],
   },
   {
     groupTitle: "COMMERCIAL & CRM",
+    gradient: "from-sky-500/20 to-blue-500/20",
     items: [
-      { label: "Base Prospects", href: "/base-prospects", icon: Database },
-      { label: "Prospection", href: "/prospection", icon: Target, badge: "Vierges" },
-      { label: "Appels", href: "/appels", icon: PhoneCall },
-      { label: "Rendez-vous", href: "/rendez-vous", icon: Calendar },
-      { label: "Relances", href: "/relances", icon: Clock },
+      { label: "Base Prospects", href: "/base-prospects", icon: Database, accentColor: "text-cyan-400" },
+      { label: "Prospection", href: "/prospection", icon: Target, badge: "Vierges", accentColor: "text-blue-400" },
+      { label: "Appels", href: "/appels", icon: PhoneCall, accentColor: "text-indigo-400" },
+      { label: "Rendez-vous", href: "/rendez-vous", icon: Calendar, accentColor: "text-violet-400" },
+      { label: "Relances", href: "/relances", icon: Clock, accentColor: "text-amber-400" },
+      { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ", accentColor: "text-emerald-400" },
+    ],
+  },
+  {
+    groupTitle: "PROJETS WEB & MOBILE",
+    gradient: "from-violet-500/20 to-purple-500/20",
+    items: [
+      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, accentColor: "text-violet-400" },
+      { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
+      { label: "Calendrier Taches", href: "/calendrier-technicien", icon: CalendarDays, accentColor: "text-blue-400" },
     ],
   },
 ];
@@ -153,19 +168,20 @@ const COMMERCIAL_NAV_GROUPS: NavGroup[] = [
 const TECHNICIAN_NAV_GROUPS: NavGroup[] = [
   {
     groupTitle: "PRINCIPAL",
+    gradient: "from-cyan-500/20 to-blue-500/20",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      { label: "Chat Équipe", href: "/chat", icon: MessagesSquare, badge: "Live" },
-      { label: "Assistant IA", href: "/assistant-ia", icon: Bot, badge: "IA" },
     ],
   },
   {
-    groupTitle: "TECHNIQUE",
+    groupTitle: "PROJETS WEB & MOBILE",
+    gradient: "from-violet-500/20 to-purple-500/20",
     items: [
-      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech" },
-      { label: "Production", href: "/production", icon: Kanban },
-      { label: "Calendrier Tâches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois" },
-      { label: "Documents", href: "/documents", icon: FileText },
+      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech", accentColor: "text-violet-400" },
+      { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
+      { label: "Calendrier Taches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
+      { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
+      { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ", accentColor: "text-emerald-400" },
     ],
   },
 ];
@@ -189,7 +205,6 @@ export function Sidebar({
   const isRestoringRef = useRef(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // La sidebar se masque dès que la souris n'est plus dessus (desktop uniquement).
   const [hoverHidden, setHoverHidden] = useState(false);
 
   const revealSidebar = () => {
@@ -205,7 +220,7 @@ export function Sidebar({
     hideTimerRef.current = setTimeout(() => {
       setHoverHidden(true);
       hideTimerRef.current = null;
-    }, 120);
+    }, 150);
   };
 
   useEffect(() => {
@@ -218,17 +233,12 @@ export function Sidebar({
     };
   }, []);
 
-  // Sync state with localStorage on client mount
   useEffect(() => {
     try {
       const savedCollapsed = localStorage.getItem("sidebar_collapsed");
-      if (savedCollapsed !== null) {
-        setCollapsed(savedCollapsed === "true");
-      }
+      if (savedCollapsed !== null) setCollapsed(savedCollapsed === "true");
       const savedGroups = localStorage.getItem("sidebar_collapsed_groups");
-      if (savedGroups) {
-        setCollapsedGroups(JSON.parse(savedGroups));
-      }
+      if (savedGroups) setCollapsedGroups(JSON.parse(savedGroups));
     } catch {}
   }, []);
 
@@ -253,7 +263,6 @@ export function Sidebar({
     });
   };
 
-  // Détection du rôle Commercial
   const isCommercial =
     rawRole === "SALES_REP" ||
     rawRole === "COMMERCIAL" ||
@@ -262,7 +271,6 @@ export function Sidebar({
     userRole?.trim().toLowerCase() === "commercial" ||
     userRole?.trim().toLowerCase() === "commerciale";
 
-  // Détection du rôle Technicien
   const isTechnician =
     !isCommercial &&
     (rawRole === "TECH_LEAD" ||
@@ -272,12 +280,10 @@ export function Sidebar({
       rawRole === "TECHNICIEN" ||
       rawRole === "TECHNICIAN" ||
       userRole?.toLowerCase().includes("technic") ||
-      userRole?.toLowerCase().includes("développeur") ||
       userRole?.toLowerCase().includes("developpeur") ||
       userRole?.toLowerCase().includes("designer") ||
       userRole?.toLowerCase().includes("monteur"));
 
-  // Sélection du groupe de navigation selon le profil
   let visibleGroups = ADMIN_NAV_GROUPS;
   if (isCommercial) {
     visibleGroups = COMMERCIAL_NAV_GROUPS;
@@ -285,7 +291,6 @@ export function Sidebar({
     visibleGroups = TECHNICIAN_NAV_GROUPS;
   }
 
-  // Active checking helper supporting query parameters
   const isItemActive = (href: string) => {
     if (href.includes("?")) {
       const [path, query] = href.split("?");
@@ -296,48 +301,34 @@ export function Sidebar({
       }
       return true;
     }
-    // For parametres base without tab
     if (href === "/parametres") {
       return pathname === "/parametres" && (!searchParams?.get("tab") || searchParams.get("tab") === "ATTENDANCE");
     }
     return pathname === href || pathname.startsWith(href + "/");
   };
 
-  // Restore scroll position
   useIsomorphicLayoutEffect(() => {
     isRestoringRef.current = true;
-
     const applyScroll = () => {
       if (!navRef.current) return;
       const saved =
         globalSidebarScrollTop ||
         Number(sessionStorage.getItem("sidebar_nav_scroll") || 0);
-
-      if (saved > 0) {
-        navRef.current.scrollTop = saved;
-      }
+      if (saved > 0) navRef.current.scrollTop = saved;
 
       const activeEl = navRef.current.querySelector<HTMLElement>("[data-active='true']");
       if (activeEl && navRef.current) {
         const navRect = navRef.current.getBoundingClientRect();
         const elRect = activeEl.getBoundingClientRect();
-        if (elRect.top < navRect.top) {
-          navRef.current.scrollTop -= (navRect.top - elRect.top) + 12;
-        } else if (elRect.bottom > navRect.bottom) {
-          navRef.current.scrollTop += (elRect.bottom - navRect.bottom) + 12;
-        }
+        if (elRect.top < navRect.top) navRef.current.scrollTop -= (navRect.top - elRect.top) + 12;
+        else if (elRect.bottom > navRect.bottom) navRef.current.scrollTop += (elRect.bottom - navRect.bottom) + 12;
       }
     };
-
     applyScroll();
-
     const frameId = requestAnimationFrame(() => {
       applyScroll();
-      setTimeout(() => {
-        isRestoringRef.current = false;
-      }, 60);
+      setTimeout(() => { isRestoringRef.current = false; }, 60);
     });
-
     return () => cancelAnimationFrame(frameId);
   }, [pathname, searchParams]);
 
@@ -345,9 +336,7 @@ export function Sidebar({
     if (isRestoringRef.current) return;
     const top = e.currentTarget.scrollTop;
     globalSidebarScrollTop = top;
-    try {
-      sessionStorage.setItem("sidebar_nav_scroll", String(top));
-    } catch {}
+    try { sessionStorage.setItem("sidebar_nav_scroll", String(top)); } catch {}
   };
 
   return (
@@ -360,7 +349,7 @@ export function Sidebar({
           onMouseEnter={revealSidebar}
           onFocus={revealSidebar}
           onClick={revealSidebar}
-          className="fixed left-0 top-1/2 z-40 hidden md:flex -translate-y-1/2 items-center justify-center w-5 h-16 rounded-r-lg bg-neutral-900 border border-l-0 border-neutral-700 text-neutral-400 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
+          className="sidebar-reveal-btn fixed left-0 top-1/2 z-40 hidden md:flex -translate-y-1/2 items-center justify-center w-5 h-16 rounded-r-lg bg-neutral-900/90 border border-l-0 border-neutral-700/80 text-neutral-400 hover:text-cyan-400 hover:border-cyan-500/40 backdrop-blur-md transition-all cursor-pointer"
         >
           <PanelLeftOpen className="w-3.5 h-3.5" />
         </button>
@@ -375,34 +364,30 @@ export function Sidebar({
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) scheduleSidebarHide();
         }}
         className={cn(
-          "app-sidebar hidden md:flex h-screen sticky top-0 flex-col bg-neutral-950 border-r border-neutral-800/80 transition-all duration-300 z-30 select-none shrink-0",
+          "app-sidebar hidden md:flex h-screen sticky top-0 flex-col bg-neutral-950 border-r border-neutral-800/60 transition-all duration-300 z-30 select-none shrink-0",
           hoverHidden
             ? "w-0 opacity-0 -translate-x-full pointer-events-none overflow-hidden border-r-0"
             : collapsed
-              ? "w-18"
+              ? "w-[68px]"
               : "w-64"
         )}
       >
         {/* Brand Header */}
-        <div className="sidebar-brand-header h-16 flex items-center justify-between px-3.5 border-b border-neutral-800/80">
+        <div className="sidebar-brand-header h-16 flex items-center justify-between px-3.5 border-b border-neutral-800/60 relative">
+          {/* Animated gradient line */}
+          <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
+
           {!collapsed && (
             <Link href="/dashboard" scroll={false} className="flex items-center gap-2.5 group min-w-0">
-              <div className="sidebar-brand-logo-container w-9 h-9 rounded-xl bg-white flex items-center justify-center p-1 shadow-md shadow-blue-500/15 border border-neutral-800 shrink-0 group-hover:scale-105 transition-transform">
-                <Image
-                  src="/logo.png"
-                  alt="Vectora Digital Logo"
-                  width={34}
-                  height={34}
-                  className="w-full h-full object-contain"
-                  priority
-                />
+              <div className="sidebar-brand-logo-container w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-600 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-500/25 border border-white/10 shrink-0 group-hover:scale-105 transition-transform duration-300">
+                <span className="text-white font-black text-sm">V</span>
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="sidebar-brand-title font-extrabold text-[12.5px] tracking-wide text-neutral-100 flex items-center gap-1 whitespace-nowrap">
+                <span className="sidebar-brand-title font-extrabold text-[12.5px] tracking-wide text-gradient-brand whitespace-nowrap">
                   VECTORA DIGITAL
                 </span>
                 <span className="sidebar-brand-subtitle text-[10px] text-neutral-500 flex items-center gap-1.5">
-                  <span className="sidebar-brand-badge text-[9px] font-semibold px-1.5 py-0 bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-full">
+                  <span className="sidebar-brand-badge text-[9px] font-semibold px-1.5 py-0 bg-gradient-to-r from-cyan-500/20 to-violet-500/20 text-cyan-300 border border-cyan-500/30 rounded-full">
                     ERP
                   </span>
                   <span className="truncate">Agence Digitale</span>
@@ -412,23 +397,16 @@ export function Sidebar({
           )}
 
           {collapsed && (
-            <div className="sidebar-brand-logo-container w-9 h-9 mx-auto rounded-xl bg-white flex items-center justify-center p-1 shadow-md shadow-blue-500/15 border border-neutral-800" title="VECTORA DIGITAL ERP">
-              <Image
-                src="/logo.png"
-                alt="Vectora Digital"
-                width={32}
-                height={32}
-                className="w-full h-full object-contain"
-                priority
-              />
+            <div className="sidebar-brand-logo-container w-9 h-9 mx-auto rounded-xl bg-gradient-to-br from-cyan-400 via-blue-600 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-500/25 border border-white/10 cursor-pointer hover:scale-110 transition-transform duration-300" title="VECTORA DIGITAL ERP">
+              <span className="text-white font-black text-sm">V</span>
             </div>
           )}
 
           <button
             type="button"
             onClick={toggleCollapsed}
-            className="sidebar-collapse-btn p-1.5 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 rounded-lg transition-colors cursor-pointer"
-            title={collapsed ? "Agrandir le menu" : "Réduire le menu"}
+            className="sidebar-collapse-btn p-1.5 text-neutral-500 hover:text-cyan-400 hover:bg-neutral-800/80 rounded-lg transition-all cursor-pointer"
+            title={collapsed ? "Agrandir le menu" : "Reduire le menu"}
           >
             {collapsed ? (
               <ChevronRight className="w-4 h-4" />
@@ -455,13 +433,13 @@ export function Sidebar({
                   <button
                     type="button"
                     onClick={() => toggleGroup(group.groupTitle)}
-                    className="sidebar-group-btn w-full flex items-center justify-between px-2.5 py-1 text-[10px] font-bold text-neutral-500 hover:text-neutral-300 tracking-wider transition-colors cursor-pointer group select-none"
-                    title={isGroupCollapsed ? "Déplier la section" : "Replier la section"}
+                    className="sidebar-group-btn w-full flex items-center justify-between px-2.5 py-1 text-[10px] font-bold text-neutral-500 hover:text-cyan-400 tracking-wider transition-colors cursor-pointer group select-none"
+                    title={isGroupCollapsed ? "Deplier la section" : "Replier la section"}
                   >
-                    <span>{group.groupTitle}</span>
+                    <span className="group-hover:text-gradient-brand transition-all">{group.groupTitle}</span>
                     <ChevronDown
                       className={cn(
-                        "sidebar-group-chevron w-3 h-3 text-neutral-600 group-hover:text-neutral-400 transition-transform duration-200",
+                        "sidebar-group-chevron w-3 h-3 text-neutral-600 group-hover:text-cyan-400 transition-all duration-200",
                         isGroupCollapsed && "-rotate-90"
                       )}
                     />
@@ -487,17 +465,19 @@ export function Sidebar({
                           }
                         }}
                         className={cn(
-                          "sidebar-nav-item flex items-center gap-3 px-2.5 py-2 rounded-xl text-xs font-medium transition-all duration-150 group",
+                          "sidebar-nav-item flex items-center gap-3 px-2.5 py-2 rounded-xl text-xs font-medium transition-all duration-200 group relative",
                           active
-                            ? "sidebar-nav-item-active bg-blue-600 text-white shadow-md shadow-blue-600/25 font-semibold"
-                            : "sidebar-nav-item-inactive text-neutral-400 hover:text-neutral-100 hover:bg-neutral-900"
+                            ? "sidebar-nav-item-active bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-lg shadow-blue-600/20 font-semibold"
+                            : "sidebar-nav-item-inactive text-neutral-400 hover:text-neutral-100 hover:bg-neutral-900/80"
                         )}
                         title={collapsed ? item.label : undefined}
                       >
                         <Icon
                           className={cn(
-                            "sidebar-nav-icon w-4 h-4 shrink-0 transition-colors",
-                            active ? "text-white" : "text-neutral-400 group-hover:text-neutral-200"
+                            "sidebar-nav-icon w-4 h-4 shrink-0 transition-colors duration-200",
+                            active
+                              ? "text-white"
+                              : item.accentColor || "text-neutral-500 group-hover:text-neutral-200"
                           )}
                         />
                         {!collapsed && (
@@ -506,10 +486,10 @@ export function Sidebar({
                         {!collapsed && item.badge && (
                           <span
                             className={cn(
-                              "sidebar-badge text-[10px] px-1.5 py-0.5 rounded-md font-semibold border",
+                              "sidebar-badge text-[10px] px-1.5 py-0.5 rounded-md font-semibold border transition-all",
                               active
                                 ? "sidebar-badge-active bg-white/20 text-white border-white/30"
-                                : "sidebar-badge-inactive bg-indigo-500/20 text-indigo-300 border-indigo-500/30"
+                                : "sidebar-badge-inactive bg-gradient-to-r from-indigo-500/15 to-violet-500/15 text-indigo-300 border-indigo-500/25"
                             )}
                           >
                             {item.badge}
@@ -525,22 +505,22 @@ export function Sidebar({
         </div>
 
         {/* Footer: User Identity Card */}
-        <div className="sidebar-footer p-3 border-t border-neutral-800/80">
+        <div className="sidebar-footer p-3 border-t border-neutral-800/60">
           <Link
             href="/parametres?tab=USERS"
-            className="sidebar-user-card flex items-center gap-3 p-2 rounded-xl bg-neutral-900/60 border border-neutral-800/60 hover:border-neutral-700 transition-colors group"
+            className="sidebar-user-card flex items-center gap-3 p-2 rounded-xl bg-neutral-900/60 border border-neutral-800/60 hover:border-cyan-500/30 transition-all duration-200 group"
           >
-            <div className="sidebar-user-avatar w-7 h-7 rounded-lg bg-blue-500/20 text-blue-400 border border-blue-500/30 flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
+            <div className="sidebar-user-avatar w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500 to-violet-600 text-white border border-white/10 flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform shadow-sm shadow-blue-500/20">
               {userName ? userName.charAt(0).toUpperCase() : "A"}
             </div>
             {!collapsed && (
               <div className="flex-1 truncate">
-                <p className="sidebar-user-name text-xs font-semibold text-neutral-200 truncate group-hover:text-white">
+                <p className="sidebar-user-name text-xs font-bold text-neutral-200 truncate group-hover:text-white transition-colors">
                   {userName || "Administrateur"}
                 </p>
                 <div className="flex items-center gap-1 mt-0.5">
-                  <ShieldCheck className="sidebar-user-shield w-3 h-3 text-blue-400 shrink-0" />
-                  <p className="sidebar-user-role text-[10px] text-neutral-400 truncate">
+                  <ShieldCheck className="sidebar-user-shield w-3 h-3 text-cyan-400 shrink-0" />
+                  <p className="sidebar-user-role text-[10px] text-neutral-500 group-hover:text-cyan-300 transition-colors truncate">
                     {userRole || "Administrateur"}
                   </p>
                 </div>
@@ -553,37 +533,28 @@ export function Sidebar({
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
-          {/* Backdrop */}
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in"
             onClick={() => setMobileOpen(false)}
           />
 
-          {/* Off-canvas Drawer Panel */}
           <aside className="app-sidebar relative flex flex-col w-72 max-w-[85vw] h-full bg-neutral-950 border-r border-neutral-800 shadow-2xl z-50 animate-in slide-in-from-left duration-200">
-            {/* Brand Header with Close Button */}
-            <div className="sidebar-brand-header h-16 flex items-center justify-between px-4 border-b border-neutral-800/80">
+            <div className="sidebar-brand-header h-16 flex items-center justify-between px-4 border-b border-neutral-800/60 relative">
+              <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
               <Link
                 href="/dashboard"
                 onClick={() => setMobileOpen(false)}
                 className="flex items-center gap-2.5"
               >
-                <div className="sidebar-brand-logo-container w-9 h-9 rounded-xl bg-white flex items-center justify-center p-1 shadow-md shadow-blue-500/15 border border-neutral-800 shrink-0">
-                  <Image
-                    src="/logo.png"
-                    alt="Vectora Digital Logo"
-                    width={34}
-                    height={34}
-                    className="w-full h-full object-contain"
-                    priority
-                  />
+                <div className="sidebar-brand-logo-container w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-600 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-500/25 border border-white/10 shrink-0">
+                  <span className="text-white font-black text-sm">V</span>
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <span className="sidebar-brand-title font-extrabold text-[12.5px] tracking-wide text-neutral-100 flex items-center gap-1 whitespace-nowrap">
+                  <span className="sidebar-brand-title font-extrabold text-[12.5px] tracking-wide text-gradient-brand whitespace-nowrap">
                     VECTORA DIGITAL
                   </span>
                   <span className="sidebar-brand-subtitle text-[10px] text-neutral-500 flex items-center gap-1.5">
-                    <span className="sidebar-brand-badge text-[9px] font-semibold px-1.5 py-0 bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-full">
+                    <span className="sidebar-brand-badge text-[9px] font-semibold px-1.5 py-0 bg-gradient-to-r from-cyan-500/20 to-violet-500/20 text-cyan-300 border border-cyan-500/30 rounded-full">
                       ERP
                     </span>
                     <span className="truncate">Agence Digitale</span>
@@ -594,14 +565,13 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="sidebar-collapse-btn p-2 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-900 rounded-lg transition-colors cursor-pointer"
+                className="sidebar-collapse-btn p-2 text-neutral-400 hover:text-cyan-400 hover:bg-neutral-900 rounded-lg transition-colors cursor-pointer"
                 title="Fermer le menu"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Navigation Groups for Mobile */}
             <div
               ref={mobileNavRef}
               className="sidebar-nav-scroll flex-1 overflow-y-auto px-3 py-4 space-y-5 scrollbar-thin scrollbar-thumb-neutral-800"
@@ -612,76 +582,62 @@ export function Sidebar({
 
                 return (
                   <div key={group.groupTitle} className="space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => toggleGroup(group.groupTitle)}
-                      className="sidebar-group-btn w-full flex items-center justify-between px-2.5 py-1 text-[10px] font-bold text-neutral-500 hover:text-neutral-300 tracking-wider transition-colors cursor-pointer group select-none"
-                    >
-                      <span>{group.groupTitle}</span>
-                      <ChevronDown
-                        className={cn(
-                          "sidebar-group-chevron w-3 h-3 text-neutral-600 group-hover:text-neutral-400 transition-transform duration-200",
-                          isGroupCollapsed && "-rotate-90"
-                        )}
-                      />
-                    </button>
-
                     {!isGroupCollapsed && (
-                      group.items.map((item) => {
-                        const active = isItemActive(item.href);
-                        const Icon = item.icon;
+                      <>
+                        <p className="sidebar-group-btn px-2.5 py-1 text-[10px] font-bold text-neutral-500 tracking-wider">
+                          {group.groupTitle}
+                        </p>
+                        {group.items.map((item) => {
+                          const active = isItemActive(item.href);
+                          const Icon = item.icon;
 
-                        return (
-                          <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={() => setMobileOpen(false)}
-                            className={cn(
-                              "sidebar-nav-item flex items-center gap-3 px-2.5 py-2 rounded-xl text-xs font-medium transition-all duration-150 group",
-                              active
-                                ? "sidebar-nav-item-active bg-blue-600 text-white shadow-md shadow-blue-600/25 font-semibold"
-                                : "sidebar-nav-item-inactive text-neutral-400 hover:text-neutral-100 hover:bg-neutral-900"
-                            )}
-                          >
-                            <Icon
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              onClick={() => setMobileOpen(false)}
                               className={cn(
-                                "sidebar-nav-icon w-4 h-4 shrink-0 transition-colors",
-                                active ? "text-white" : "text-neutral-400 group-hover:text-neutral-200"
+                                "sidebar-nav-item flex items-center gap-3 px-2.5 py-2 rounded-xl text-xs font-medium transition-all duration-150",
+                                active
+                                  ? "sidebar-nav-item-active bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-lg shadow-blue-600/20 font-semibold"
+                                  : "sidebar-nav-item-inactive text-neutral-400 hover:text-neutral-100 hover:bg-neutral-900/80"
                               )}
-                            />
-                            <span className="sidebar-nav-label flex-1 truncate">{item.label}</span>
-                            {item.badge && (
-                              <span
-                                className={cn(
+                            >
+                              <Icon className={cn(
+                                "sidebar-nav-icon w-4 h-4 shrink-0",
+                                active ? "text-white" : item.accentColor || "text-neutral-500"
+                              )} />
+                              <span className="sidebar-nav-label flex-1 truncate">{item.label}</span>
+                              {item.badge && (
+                                <span className={cn(
                                   "sidebar-badge text-[10px] px-1.5 py-0.5 rounded-md font-semibold border",
                                   active
                                     ? "sidebar-badge-active bg-white/20 text-white border-white/30"
-                                    : "sidebar-badge-inactive bg-indigo-500/20 text-indigo-300 border-indigo-500/30"
-                                )}
-                              >
-                                {item.badge}
-                              </span>
-                            )}
-                          </Link>
-                        );
-                      })
+                                    : "sidebar-badge-inactive bg-gradient-to-r from-indigo-500/15 to-violet-500/15 text-indigo-300 border-indigo-500/25"
+                                )}>
+                                  {item.badge}
+                                </span>
+                              )}
+                            </Link>
+                          );
+                        })}
+                      </>
                     )}
                   </div>
                 );
               })}
             </div>
 
-            {/* Footer User Info Mobile */}
-            <div className="sidebar-footer p-3 border-t border-neutral-800/80">
+            <div className="sidebar-footer p-3 border-t border-neutral-800/60">
               <div className="sidebar-user-card flex items-center gap-3 p-2 rounded-xl bg-neutral-900/60 border border-neutral-800/60">
-                <div className="sidebar-user-avatar w-7 h-7 rounded-lg bg-blue-500/20 text-blue-400 border border-blue-500/30 flex items-center justify-center font-bold text-xs shrink-0">
+                <div className="sidebar-user-avatar w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500 to-violet-600 text-white border border-white/10 flex items-center justify-center font-bold text-xs shrink-0 shadow-sm shadow-blue-500/20">
                   {userName ? userName.charAt(0).toUpperCase() : "A"}
                 </div>
                 <div className="flex-1 truncate">
                   <p className="sidebar-user-name text-xs font-semibold text-neutral-200 truncate">
                     {userName || "Administrateur"}
                   </p>
-                  <p className="sidebar-user-role text-[10px] text-neutral-400 truncate">
+                  <p className="sidebar-user-role text-[10px] text-neutral-500 truncate">
                     {userRole || "Administrateur"}
                   </p>
                 </div>

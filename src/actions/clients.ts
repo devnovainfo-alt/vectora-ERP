@@ -20,6 +20,9 @@ import {
   parseClientBilling,
   serializeClientBilling,
   type ClientBillingData,
+  parseClientWeeklyAutomation,
+  serializeClientWeeklyAutomation,
+  type ClientWeeklyAutomation,
 } from "@/lib/utils";
 import fs from "fs/promises";
 import path from "path";
@@ -416,6 +419,39 @@ export async function updateClientMediaAction(
   return { success: true, client: updated };
 }
 
+/** Enregistre la programmation automatique hebdomadaire (publications / contact). */
+export async function updateClientWeeklyAutomationAction(
+  clientId: string,
+  config: ClientWeeklyAutomation
+) {
+  const user = await requireAuth();
+  const client = await prisma.client.findUnique({ where: { id: clientId } });
+  if (!client) throw new Error("CLIENT_NOT_FOUND");
+
+  const existing = parseClientWeeklyAutomation(client.notes);
+  const nextConfig: ClientWeeklyAutomation = {
+    ...existing,
+    ...config,
+    updatedAt: new Date().toISOString(),
+  };
+  const newNotes = serializeClientWeeklyAutomation(nextConfig, client.notes);
+
+  const updated = await prisma.client.update({
+    where: { id: clientId },
+    data: { notes: newNotes },
+  });
+
+  await createAuditLog({
+    userId: user.id,
+    action: "UPDATE_CLIENT_WEEKLY_AUTOMATION",
+    module: "CLIENTS",
+    entityId: clientId,
+    details: JSON.stringify(nextConfig),
+  });
+
+  revalidatePath(`/clients/${clientId}`);
+  return { success: true, client: updated, config: nextConfig };
+}
 
 export async function createClientCallAction(data: {
   clientId: string;

@@ -351,7 +351,7 @@ export function GlobalSearch() {
                           </p>
                         </div>
                       </div>
-                      <span className="text-[11px] font-medium text-cyan-400 bg-cyan-950/40 px-2 py-1 rounded-lg border border-cyan-500/30 group-hover:bg-cyan-500 group-hover:text-black transition-all flex items-center gap-1 shrink-0">
+                      <span className="text-[11px] font-medium text-cyan-400 bg-cyan-950/40 px-2 py-1 rounded-lg border border-cyan-500/30 group-hover:bg-cyan-600 group-hover:text-white transition-all flex items-center gap-1 shrink-0">
                         <MessagesSquare className="w-3 h-3" />
                         <span>Chatter</span>
                       </span>

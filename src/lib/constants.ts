@@ -563,6 +563,75 @@ export const STANDARD_TASK_TEMPLATES = [
   },
 ];
 
+/** Délai standard accordé à chaque tâche avant qu'elle soit marquée en retard. */
+export const TASK_DELAY_DAYS = 3;
+
+/** Livrables créables en un seul clic depuis la production. */
+export const ONE_CLICK_DELIVERABLES = [
+  {
+    key: "COUVERTURE",
+    label: "Couverture",
+    title: "🎨 Couverture & Visuels de marque",
+    description: "Conception de la couverture officielle et des visuels de présentation de la marque.",
+    priority: "HIGH" as const,
+    defaultHours: 2,
+  },
+  {
+    key: "LOGO",
+    label: "Logo",
+    title: "✍️ Création / Refonte du Logo",
+    description: "Design du logo, déclinaisons et charte graphique de base (couleurs, typographies, versions clair/sombre).",
+    priority: "HIGH" as const,
+    defaultHours: 3,
+  },
+  {
+    key: "SHOOTING",
+    label: "Shooting",
+    title: "🎬 Shooting Photo & Vidéo sur site",
+    description: "Séance de tournage et captation photo/vidéo professionnelle sur place chez le client.",
+    priority: "HIGH" as const,
+    defaultHours: 4,
+  },
+  {
+    key: "MONTAGE_PRO",
+    label: "Montage pro",
+    title: "🎞️ Montage Pro & Étalonnage",
+    description: "Montage professionnel, étalonnage, mixage audio, sous-titres et exports multi-formats.",
+    priority: "HIGH" as const,
+    defaultHours: 4,
+  },
+  {
+    key: "PAGE_CONTACT",
+    label: "Page contact client",
+    title: "📄 Page de Contact Client",
+    description: "Création de la page de contact (formulaire, coordonnées, Google Maps, boutons d'appel et WhatsApp).",
+    priority: "MEDIUM" as const,
+    defaultHours: 2,
+  },
+  {
+    key: "MEETING_EN_LIGNE",
+    label: "Meeting en ligne",
+    title: "💻 Meeting en ligne & Configuration Visio",
+    description: "Organisation du rendez-vous visio, lien de réunion et configuration des accès/participants.",
+    priority: "MEDIUM" as const,
+    defaultHours: 1,
+  },
+] as const;
+
+/** Pages proposées dans la configuration d'accès "Direction principale". */
+export const CRM_PAGE_OPTIONS = [
+  { key: "BASE_PROSPECTS", label: "Base Prospects", href: "/base-prospects" },
+  { key: "PROSPECTION", label: "Prospection", href: "/prospection" },
+  { key: "APPELS", label: "Appels", href: "/appels" },
+  { key: "RENDEZ_VOUS", label: "Rendez-vous", href: "/rendez-vous" },
+  { key: "RELANCES", label: "Relances", href: "/relances" },
+  { key: "CLIENTS", label: "Clients", href: "/clients" },
+  { key: "PROJETS", label: "Projets Web & Mobile", href: "/projets" },
+  { key: "PRODUCTION", label: "Production / Kanban", href: "/production" },
+  { key: "CALENDRIER_TACHES", label: "Calendrier Tâches", href: "/calendrier-technicien" },
+  { key: "GOOGLE_MAPS", label: "Import Google Maps", href: "/direction/google-maps" },
+] as const;
+
 export function getTaskPart(task: { title: string; description?: string | null }): "PART_1" | "PART_2" {
   const content = `${task.title} ${task.description || ""}`.toLowerCase();
   

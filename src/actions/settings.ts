@@ -123,6 +123,16 @@ export async function getSettingsDataAction() {
     notificationRoutings = [];
   }
 
+  let directionAccessConfigs: any[] = [];
+  try {
+    directionAccessConfigs = await (prisma as any).directionAccessConfig.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+  } catch (err) {
+    console.warn("DirectionAccessConfig unavailable:", err);
+    directionAccessConfigs = [];
+  }
+
   return {
     users,
     registrationRequests: registrationRequests.map((r) => ({
@@ -208,6 +218,13 @@ export async function getSettingsDataAction() {
       roleDefaults: ROLE_NOTIFICATION_DEFAULTS,
       categoryLabels: NOTIFICATION_CATEGORY_LABELS,
     },
+    directionAccessConfigs: (directionAccessConfigs || []).map((c: any) => ({
+      id: c.id,
+      profileId: c.profileId,
+      pageKeys: Array.isArray(c.pageKeys) ? c.pageKeys : [],
+      canAttend: !!c.canAttend,
+      attendeeIds: Array.isArray(c.attendeeIds) ? c.attendeeIds : [],
+    })),
   };
 }
 
@@ -580,6 +597,54 @@ export async function deleteNotificationRoutingAction(id: string) {
     const msg = err?.message || "Erreur lors de la suppression";
     if (msg.includes("notificationEmailRouting") || msg.includes("does not exist")) {
       throw new Error("La table de routage des notifications n'existe pas encore. Appliquez la migration Prisma (db push).");
+    }
+    throw new Error(msg);
+  }
+}
+
+
+/** Enregistre la configuration d'accès d'un profil Direction principale (pages CRM + participation). */
+export async function saveDirectionAccessConfigAction(data: {
+  profileId: string;
+  pageKeys: string[];
+  canAttend: boolean;
+  attendeeIds: string[];
+}) {
+  const user = await getCurrentUser();
+  if (!user || (user.role !== "ADMIN" && user.role !== "SALES_DIRECTOR")) {
+    throw new Error("Accès réservé à la Direction et aux Administrateurs");
+  }
+  if (!data.profileId) throw new Error("Profil requis");
+
+  const payload = {
+    pageKeys: Array.from(new Set((data.pageKeys || []).filter(Boolean))),
+    canAttend: !!data.canAttend,
+    attendeeIds: Array.from(new Set((data.attendeeIds || []).filter(Boolean))),
+  };
+
+  try {
+    await (prisma as any).directionAccessConfig.upsert({
+      where: { profileId: data.profileId },
+      create: { profileId: data.profileId, ...payload },
+      update: payload,
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: user.id,
+        action: "SAVE_DIRECTION_ACCESS_CONFIG",
+        module: "SETTINGS",
+        entityId: data.profileId,
+        details: JSON.stringify(payload),
+      },
+    });
+
+    revalidatePath("/parametres");
+    return { success: true };
+  } catch (err: any) {
+    const msg = err?.message || "Erreur lors de l'enregistrement";
+    if (msg.includes("directionAccessConfig") || msg.includes("Unknown argument") || msg.includes("does not exist")) {
+      throw new Error("La configuration Direction n'est pas encore disponible. Exécutez prisma generate/db push puis réessayez.");
     }
     throw new Error(msg);
   }
