@@ -575,6 +575,8 @@ model ProjectTask {
   timeSpentHours Float        @default(0)
   orderIndex     Int          @default(0) // Position verticale dans la colonne Kanban
 
+  domain         String       @default("TECH") // TECH | COMMERCIAL
+
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 

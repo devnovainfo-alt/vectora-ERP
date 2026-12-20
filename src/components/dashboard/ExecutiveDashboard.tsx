@@ -542,7 +542,7 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
               <h3 className="text-sm font-bold text-neutral-100">Journal Systeme</h3>
             </div>
             <Link
-              href="/parametres?tab=AUDIT"
+              href="/parametres/audit"
               className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-semibold"
             >
               Complet <ArrowRight className="w-3.5 h-3.5" />

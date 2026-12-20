@@ -196,6 +196,9 @@ interface ParametresClientProps {
   attendanceStats?: AttendanceStats;
   registrationRequests?: RegistrationRequestItem[];
   initialTab?: string;
+  standalone?: boolean;
+  sectionTitle?: string;
+  sectionDescription?: string;
   notificationRoutings?: NotificationRoutingItem[];
   notificationRoutingDefaults?: NotificationRoutingDefaults;
   directionAccessConfigs?: DirectionAccessConfigItem[];
@@ -249,6 +252,9 @@ export function ParametresClient({
   attendanceStats = { totalRecorded: 0, todayCount: 0, todayCompleted: 0, todayLates: 0 },
   registrationRequests = [],
   initialTab,
+  standalone = false,
+  sectionTitle,
+  sectionDescription,
   notificationRoutings = [],
   notificationRoutingDefaults,
   directionAccessConfigs = [],
@@ -273,16 +279,18 @@ export function ParametresClient({
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const tabFromUrl = params.get("tab") as any;
-      if (tabFromUrl && validTabs.includes(tabFromUrl)) {
-        setActiveTab(tabFromUrl);
+      if (!standalone) {
+        const tabFromUrl = params.get("tab") as any;
+        if (tabFromUrl && validTabs.includes(tabFromUrl)) {
+          setActiveTab(tabFromUrl);
+        }
       }
       const sub = params.get("subtab");
       if (sub === "REQUESTS" || sub === "DEMANDES") {
         setUserSubTab("REQUESTS");
       }
     } catch {}
-  }, []);
+  }, [standalone]);
 
   const handleSelectTab = (tab: TabType) => {
     setActiveTab(tab);
@@ -777,22 +785,40 @@ export function ParametresClient({
     setTimeout(() => setSavedSuccess(false), 3000);
   };
 
+  const SectionIcon = (() => {
+    switch (activeTab) {
+      case "ATTENDANCE": return Clock;
+      case "USERS": return Users;
+      case "DIRECTION": return ShieldCheck;
+      case "COMMISSIONS": return Percent;
+      case "NOTIFICATIONS": return Mail;
+      case "AGENCY": return Building2;
+      case "AUDIT": return History;
+      case "BACKUP": return Database;
+      case "UPDATES": return RefreshCw;
+      default: return Settings;
+    }
+  })();
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex items-center gap-2.5">
-            <Settings className="w-7 h-7 text-indigo-400" />
-            Configuration Système & Paramètres Agence
+            <SectionIcon className="w-7 h-7 text-indigo-400" />
+            {standalone && sectionTitle ? sectionTitle : "Configuration Système & Paramètres Agence"}
           </h1>
           <p className="text-sm text-neutral-400 mt-1">
-            Administration des comptes RBAC, barèmes de commissions commerciales et traçabilité.
+            {standalone && sectionDescription
+              ? sectionDescription
+              : "Administration des comptes RBAC, barèmes de commissions commerciales et traçabilité."}
           </p>
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs (masqués quand chaque page de paramètres est autonome dans le sidebar) */}
+      {!standalone && (
       <div className="flex flex-wrap items-center gap-2 border-b border-neutral-800 pb-3">
         <button
           onClick={() => handleSelectTab("ATTENDANCE")}
@@ -899,6 +925,7 @@ export function ParametresClient({
           Sauvegardes BD
         </button>
       </div>
+      )}
 
       {/* TAB 0: ATTENDANCE (Registre des Pointages & Émargements) */}
       {activeTab === "ATTENDANCE" && (

@@ -12,7 +12,7 @@ import {
 } from "@/actions/notifications";
 import { getStoredEditorialPlan, saveEditorialPlanToNotes, getMonthKey } from "@/lib/utils";
 import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
-import { ONE_CLICK_DELIVERABLES, TASK_DELAY_DAYS } from "@/lib/constants";
+import { ONE_CLICK_DELIVERABLES, COMMERCIAL_ONE_CLICK_TASKS, TASK_DELAY_DAYS } from "@/lib/constants";
 import { isTaskLate, toDateInputValue } from "@/lib/taskRules";
 
 export async function getProductionKanban(params: {
@@ -20,10 +20,17 @@ export async function getProductionKanban(params: {
   projectId?: string;
   priority?: TaskPriority;
   search?: string;
+  domain?: "TECH" | "COMMERCIAL";
 } = {}) {
   await requireAuth();
 
   const whereClause: any = {};
+  if (params.domain === "COMMERCIAL") {
+    whereClause.domain = "COMMERCIAL";
+  } else if (params.domain === "TECH") {
+    // Inclut les anciennes tâches sans champ domain
+    whereClause.OR = [...(whereClause.OR || []), { domain: "TECH" }, { domain: null }, { domain: { isSet: false } }];
+  }
 
   if (params.assigneeId) {
     whereClause.assigneeId = params.assigneeId;
@@ -143,6 +150,7 @@ export async function createTaskAction(data: {
   priority?: TaskPriority;
   dueDate?: string;
   timeSpentHours?: number;
+  domain?: "TECH" | "COMMERCIAL";
 }) {
   const user = await requireAuth();
 
@@ -196,6 +204,7 @@ export async function createTaskAction(data: {
         : new Date(Date.now() + TASK_DELAY_DAYS * 86400000),
       timeSpentHours: Number(data.timeSpentHours) || 0,
       orderIndex: (lastTask?.orderIndex ?? 0) + 1,
+      domain: data.domain || "TECH",
     },
     include: {
       assignee: true,
@@ -823,6 +832,7 @@ export async function syncSubscriptionTasksForClients(clientId?: string) {
 export async function getTechnicianCalendarData(params?: {
   month?: number;
   year?: number;
+  domain?: "TECH" | "COMMERCIAL";
 }) {
   const user = await requireAuth();
 
@@ -852,8 +862,15 @@ export async function getTechnicianCalendarData(params?: {
 
   // Récupérer les tâches liées aux clients ayant un pack signé (ACTIVE, IN_PREPARATION)
   // ou aux projets en cours de réalisation
+  const domainFilter = params?.domain === "COMMERCIAL"
+    ? { domain: "COMMERCIAL" }
+    : params?.domain === "TECH"
+      ? { OR: [{ domain: "TECH" }, { domain: null }, { domain: { isSet: false } }] }
+      : {};
+
   const tasks = await prisma.projectTask.findMany({
     where: {
+      ...domainFilter,
       OR: [
         // 1. Tâches dont la date d'échéance tombe dans le mois sélectionné
         {

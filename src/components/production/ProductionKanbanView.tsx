@@ -41,6 +41,7 @@ import {
   TASK_PARTS,
   getTaskPart,
   ONE_CLICK_DELIVERABLES,
+  COMMERCIAL_ONE_CLICK_TASKS,
 } from "@/lib/constants";
 import {
   isTaskLate,
@@ -154,6 +155,7 @@ interface ProductionKanbanViewProps {
   currentUserId?: string;
   currentUserRole?: string;
   currentUserName?: string;
+  domain?: "TECH" | "COMMERCIAL";
 }
 
 const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
@@ -171,7 +173,9 @@ export function ProductionKanbanView({
   currentUserId,
   currentUserRole,
   currentUserName,
+  domain = "TECH",
 }: ProductionKanbanViewProps) {
+  const isCommercial = domain === "COMMERCIAL";
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -519,11 +523,13 @@ export function ProductionKanbanView({
               <Kanban className="w-5 h-5" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-neutral-100">
-              Production Technique & Tâches
+              {isCommercial ? "Production Commerciale & Suivi" : "Production Technique & Tâches"}
             </h1>
           </div>
           <p className="text-xs text-neutral-400 mt-1">
-            Tableau Kanban des monteurs vidéo, graphistes, rédacteurs et développeurs.
+            {isCommercial
+              ? "Tableau Kanban commercial : relances prospects, contacts clients, meetings et suivi des offres."
+              : "Tableau Kanban des monteurs vidéo, graphistes, rédacteurs et développeurs."}
           </p>
         </div>
 
@@ -796,7 +802,7 @@ export function ProductionKanbanView({
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {ONE_CLICK_DELIVERABLES.map((item) => (
+          {(isCommercial ? COMMERCIAL_ONE_CLICK_TASKS : ONE_CLICK_DELIVERABLES).map((item: any) => (
             <button
               key={item.key}
               type="button"

@@ -49,7 +49,16 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
 
   // Système
   "/reporting": { label: "Rapports & Statistiques", parent: { label: "Analytique", href: "/dashboard" } },
-  "/parametres": { label: "Paramètres Système", parent: { label: "Système", href: "/dashboard" } },
+  "/parametres": { label: "Paramètres Système", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/pointages": { label: "Pointages & Émargement", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/roles-permissions": { label: "Rôles & Permissions", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/direction": { label: "Direction principale", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/commissions": { label: "Barèmes de Commissions", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/notifications": { label: "Notifications & Emails", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/agence": { label: "Configuration Agence", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/audit": { label: "Journal d'Audit", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/sauvegardes": { label: "Sauvegardes DB", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/mises-a-jour": { label: "Mises à jour", parent: { label: "Paramètres", href: "/parametres/pointages" } },
 };
 
 const TAB_LABELS: Record<string, string> = {

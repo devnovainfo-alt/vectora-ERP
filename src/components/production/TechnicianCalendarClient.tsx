@@ -54,7 +54,7 @@ import {
   triggerWeeklyReminderAction,
 } from "@/actions/production";
 import { toLocalDateString, formatDate, formatDateTime } from "@/lib/utils";
-import { ONE_CLICK_DELIVERABLES } from "@/lib/constants";
+import { ONE_CLICK_DELIVERABLES, COMMERCIAL_ONE_CLICK_TASKS } from "@/lib/constants";
 
 const MONTH_NAMES = [
   "Janvier",
@@ -183,6 +183,7 @@ interface Props {
   currentUserId?: string;
   initialMonth?: number;
   initialYear?: number;
+  domain?: "TECH" | "COMMERCIAL";
 }
 
 export function TechnicianCalendarClient({
@@ -192,7 +193,9 @@ export function TechnicianCalendarClient({
   currentUserId,
   initialMonth,
   initialYear,
+  domain = "TECH",
 }: Props) {
+  const isCommercial = domain === "COMMERCIAL";
   const router = useRouter();
 
   const [tasks, setTasks] = useState<TechnicianCalendarTask[]>(initialTasks);
@@ -258,7 +261,8 @@ export function TechnicianCalendarClient({
       m = m - 1;
     }
     setSelectedDayStr(null);
-    router.push(`/calendrier-technicien?month=${m + 1}&year=${y}`);
+    const base = isCommercial ? "/calendrier-commercial" : "/calendrier-technicien";
+    router.push(`${base}?month=${m + 1}&year=${y}`);
   };
 
   const handleNextMonth = () => {
@@ -271,13 +275,15 @@ export function TechnicianCalendarClient({
       m = m + 1;
     }
     setSelectedDayStr(null);
-    router.push(`/calendrier-technicien?month=${m + 1}&year=${y}`);
+    const base = isCommercial ? "/calendrier-commercial" : "/calendrier-technicien";
+    router.push(`${base}?month=${m + 1}&year=${y}`);
   };
 
   const handleCurrentMonth = () => {
     const today = new Date();
     setSelectedDayStr(null);
-    router.push(`/calendrier-technicien?month=${today.getMonth() + 1}&year=${today.getFullYear()}`);
+    const base = isCommercial ? "/calendrier-commercial" : "/calendrier-technicien";
+    router.push(`${base}?month=${today.getMonth() + 1}&year=${today.getFullYear()}`);
   };
 
 
@@ -589,6 +595,7 @@ export function TechnicianCalendarClient({
         priority: newTaskPriority,
         dueDate: newTaskDueDate,
         assigneeId: newTaskAssigneeId || undefined,
+        domain,
       });
 
       if (res.success && res.task) {
@@ -695,7 +702,7 @@ export function TechnicianCalendarClient({
       case "PAGE_CONTACT":
       case "MEETING_EN_LIGNE": {
         const key = category === "MEETING_EN_LIGNE" ? "MEETING_EN_LIGNE" : category;
-        const deliverable = ONE_CLICK_DELIVERABLES.find((item) => item.key === key);
+        const deliverable = (isCommercial ? COMMERCIAL_ONE_CLICK_TASKS : ONE_CLICK_DELIVERABLES).find((item: any) => item.key === key);
         if (deliverable) {
           setNewTaskTitle(deliverable.title);
           setNewTaskDescription(deliverable.description);
@@ -795,7 +802,7 @@ export function TechnicianCalendarClient({
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase tracking-wider border border-emerald-500/30">
-              Espace Technique & Production
+              {isCommercial ? "Espace Commercial" : "Espace Technique & Production"}
             </span>
             <span className="px-2 py-0.5 rounded-md bg-neutral-800 text-neutral-300 text-xs font-semibold border border-neutral-700">
               Packs Signés & En Préparation
@@ -810,7 +817,9 @@ export function TechnicianCalendarClient({
             <span>Calendrier Mensuel des Tâches</span>
           </h1>
           <p className="text-xs sm:text-sm text-neutral-400 mt-1 max-w-3xl">
-            Toutes les livrables du mois (Vidéos Reels, Carrousels, Maquettes, Campagnes Ads, Web) issues des abonnements et packs signés, classées par date d'échéance et technicien responsable.
+            {isCommercial
+              ? "Suivi mensuel des actions commerciales : relances prospects, contacts clients, meetings et envoi d'offres."
+              : "Toutes les livrables du mois (Vidéos Reels, Carrousels, Maquettes, Campagnes Ads, Web) issues des abonnements et packs signés, classées par date d'échéance et technicien responsable."}
           </p>
         </div>
 

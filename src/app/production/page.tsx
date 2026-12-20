@@ -13,7 +13,7 @@ export default async function ProductionPage() {
   }
 
   const [data, templates] = await Promise.all([
-    getProductionKanban(),
+    getProductionKanban({ domain: "TECH" }),
     getProductionTaskTemplates(),
   ]);
 
@@ -62,6 +62,7 @@ export default async function ProductionPage() {
         currentUserId={user?.id}
         currentUserRole={user?.role}
         currentUserName={user?.name}
+        domain="TECH"
       />
     </AppShell>
   );

@@ -434,7 +434,7 @@ export function Header({ userName, userRole }: HeaderProps) {
               {isAdmin && (
                 <div className="space-y-0.5 border-b border-neutral-800/60 pb-2">
                   <Link
-                    href="/parametres"
+                    href="/parametres/agence"
                     onClick={() => setShowUserMenu(false)}
                     className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >
@@ -442,7 +442,7 @@ export function Header({ userName, userRole }: HeaderProps) {
                     <span>Parametres Generaux</span>
                   </Link>
                   <Link
-                    href="/parametres?tab=AUDIT"
+                    href="/parametres/audit"
                     onClick={() => setShowUserMenu(false)}
                     className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >
@@ -450,7 +450,7 @@ export function Header({ userName, userRole }: HeaderProps) {
                     <span>Journal d&apos;Activite (Audit)</span>
                   </Link>
                   <Link
-                    href="/parametres?tab=BACKUP"
+                    href="/parametres/sauvegardes"
                     onClick={() => setShowUserMenu(false)}
                     className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >

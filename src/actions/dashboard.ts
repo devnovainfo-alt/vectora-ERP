@@ -425,7 +425,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
         title: `Pointage Agence : ${lateCount} retard(s), ${absentCount} absence(s)`,
         subtitle: `${presentCount} présent(s) à l'heure aujourd'hui`,
         severity: "INFO",
-        link: "/parametres?tab=ATTENDANCE",
+        link: "/parametres/pointages",
       });
     }
 

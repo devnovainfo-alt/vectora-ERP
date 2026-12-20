@@ -33,6 +33,11 @@ import {
   ShieldCheck,
   PanelLeftOpen,
   Sparkles,
+  Percent,
+  Mail,
+  History,
+  RefreshCw,
+  Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./SidebarContext";
@@ -85,6 +90,12 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-violet-500/20 to-purple-500/20",
     items: [
       { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech", accentColor: "text-violet-400" },
+    ],
+  },
+  {
+    groupTitle: "PRODUCTION & CLIENTS",
+    gradient: "from-emerald-500/20 to-cyan-500/20",
+    items: [
       { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
       { label: "Calendrier Taches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
       { label: "Clients", href: "/clients", icon: Users, accentColor: "text-cyan-400" },
@@ -98,8 +109,6 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
       { label: "Collaborateurs", href: "/collaborateurs", icon: UserCheck, accentColor: "text-indigo-400" },
       { label: "Ressources Humaines", href: "/rh", icon: Briefcase, accentColor: "text-purple-400" },
       { label: "Equipes", href: "/equipes", icon: Layers, accentColor: "text-violet-400" },
-      { label: "Roles & Permissions", href: "/parametres?tab=USERS", icon: Settings, badge: "RBAC", accentColor: "text-neutral-400" },
-      { label: "Direction principale", href: "/parametres?tab=DIRECTION", icon: ShieldCheck, accentColor: "text-amber-400" },
     ],
   },
   {
@@ -122,14 +131,18 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    groupTitle: "SYSTEME",
+    groupTitle: "PARAMETRES",
     gradient: "from-neutral-500/10 to-neutral-600/10",
     items: [
-      { label: "Parametres Generaux", href: "/parametres", icon: Settings, accentColor: "text-neutral-400" },
-      { label: "Configuration Agence", href: "/parametres?tab=AGENCY", icon: Settings, accentColor: "text-neutral-500" },
-      { label: "Journal d'Activite", href: "/parametres?tab=AUDIT", icon: Clock, accentColor: "text-neutral-500" },
-      { label: "Sauvegardes DB", href: "/parametres?tab=BACKUP", icon: Database, accentColor: "text-emerald-400" },
-      { label: "Mises a jour", href: "/parametres?tab=UPDATES", icon: Settings, badge: "Deploy", accentColor: "text-cyan-400" },
+      { label: "Pointages & Emargement", href: "/parametres/pointages", icon: Clock, accentColor: "text-emerald-400" },
+      { label: "Roles & Permissions", href: "/parametres/roles-permissions", icon: Users, badge: "RBAC", accentColor: "text-blue-400" },
+      { label: "Direction principale", href: "/parametres/direction", icon: ShieldCheck, accentColor: "text-amber-400" },
+      { label: "Baremes Commissions", href: "/parametres/commissions", icon: Percent, accentColor: "text-purple-400" },
+      { label: "Notifications & Emails", href: "/parametres/notifications", icon: Mail, accentColor: "text-cyan-400" },
+      { label: "Configuration Agence", href: "/parametres/agence", icon: Building2, accentColor: "text-indigo-400" },
+      { label: "Journal d'Audit", href: "/parametres/audit", icon: History, accentColor: "text-neutral-400" },
+      { label: "Sauvegardes DB", href: "/parametres/sauvegardes", icon: Database, accentColor: "text-emerald-400" },
+      { label: "Mises a jour", href: "/parametres/mises-a-jour", icon: RefreshCw, badge: "Deploy", accentColor: "text-cyan-400" },
     ],
   },
 ];
@@ -159,8 +172,14 @@ const COMMERCIAL_NAV_GROUPS: NavGroup[] = [
     gradient: "from-violet-500/20 to-purple-500/20",
     items: [
       { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, accentColor: "text-violet-400" },
-      { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
-      { label: "Calendrier Taches", href: "/calendrier-technicien", icon: CalendarDays, accentColor: "text-blue-400" },
+    ],
+  },
+  {
+    groupTitle: "PRODUCTION COMMERCIALE",
+    gradient: "from-emerald-500/20 to-blue-500/20",
+    items: [
+      { label: "Production Commerciale", href: "/production-commerciale", icon: Kanban, accentColor: "text-emerald-400" },
+      { label: "Calendrier Commercial", href: "/calendrier-commercial", icon: CalendarDays, accentColor: "text-blue-400" },
     ],
   },
 ];
@@ -178,6 +197,12 @@ const TECHNICIAN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-violet-500/20 to-purple-500/20",
     items: [
       { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech", accentColor: "text-violet-400" },
+    ],
+  },
+  {
+    groupTitle: "PRODUCTION",
+    gradient: "from-emerald-500/20 to-blue-500/20",
+    items: [
       { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
       { label: "Calendrier Taches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
       { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
@@ -507,7 +532,7 @@ export function Sidebar({
         {/* Footer: User Identity Card */}
         <div className="sidebar-footer p-3 border-t border-neutral-800/60">
           <Link
-            href="/parametres?tab=USERS"
+            href="/parametres/roles-permissions"
             className="sidebar-user-card flex items-center gap-3 p-2 rounded-xl bg-neutral-900/60 border border-neutral-800/60 hover:border-cyan-500/30 transition-all duration-200 group"
           >
             <div className="sidebar-user-avatar w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500 to-violet-600 text-white border border-white/10 flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform shadow-sm shadow-blue-500/20">

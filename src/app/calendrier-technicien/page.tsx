@@ -20,7 +20,7 @@ export default async function TechnicianCalendarPage({
   const month = params.month ? parseInt(params.month, 10) : undefined;
   const year = params.year ? parseInt(params.year, 10) : undefined;
 
-  const data = await getTechnicianCalendarData({ month, year });
+  const data = await getTechnicianCalendarData({ month, year, domain: "TECH" });
 
   return (
     <AppShell>
@@ -31,6 +31,7 @@ export default async function TechnicianCalendarPage({
         currentUserId={data.currentUserId}
         initialMonth={data.month}
         initialYear={data.year}
+        domain="TECH"
       />
     </AppShell>
   );

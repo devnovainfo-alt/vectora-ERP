@@ -567,6 +567,42 @@ export const STANDARD_TASK_TEMPLATES = [
 export const TASK_DELAY_DAYS = 3;
 
 /** Livrables créables en un seul clic depuis la production. */
+/** Tâches commerciales en 1 clic (pages séparées production/calendrier commercial). */
+export const COMMERCIAL_ONE_CLICK_TASKS = [
+  {
+    key: "RELANCE_PROSPECT",
+    label: "Relance prospect",
+    title: "📞 Relance prospect",
+    description: "Relancer le prospect (appel/WhatsApp/email), qualifier le besoin et noter la réponse.",
+    priority: "HIGH" as const,
+    defaultHours: 0.5,
+  },
+  {
+    key: "CONTACT_CLIENT",
+    label: "Contact client",
+    title: "🤝 Contact client",
+    description: "Prendre contact avec le client pour suivi, besoin, validation ou informations manquantes.",
+    priority: "MEDIUM" as const,
+    defaultHours: 0.5,
+  },
+  {
+    key: "MEETING_CLIENT",
+    label: "Meeting / RDV",
+    title: "📅 Meeting client / prospect",
+    description: "Préparer et tenir le meeting (présentation offre, besoins, prochaines étapes).",
+    priority: "HIGH" as const,
+    defaultHours: 1,
+  },
+  {
+    key: "ENVOI_OFFRE",
+    label: "Envoi offre",
+    title: "📄 Envoi de l'offre commerciale",
+    description: "Préparer et envoyer l'offre/devis, puis planifier la relance.",
+    priority: "HIGH" as const,
+    defaultHours: 1,
+  },
+] as const;
+
 export const ONE_CLICK_DELIVERABLES = [
   {
     key: "COUVERTURE",

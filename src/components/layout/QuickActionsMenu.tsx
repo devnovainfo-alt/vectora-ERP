@@ -58,7 +58,7 @@ export function QuickActionsMenu() {
     },
     {
       label: "Créer un Utilisateur",
-      href: "/parametres?tab=USERS",
+      href: "/parametres/roles-permissions",
       icon: UserPlus,
       color: "text-violet-400 bg-violet-500/10",
       description: "Ajouter un collaborateur ou accès",
