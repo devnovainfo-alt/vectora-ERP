@@ -26,13 +26,16 @@ import { trackCommunicationClick } from "@/lib/tracking";
 import type { DashboardMetricsResult } from "@/actions/dashboard";
 import { DailyAttendanceWidget } from "@/components/attendance/DailyAttendanceWidget";
 import { MonthlyGoalsWidget } from "@/components/dashboard/MonthlyGoalsWidget";
+import { hrefAllowedByDirection } from "@/lib/directionAccessShared";
 
 interface CommercialDashboardProps {
   metrics: DashboardMetricsResult;
   userName?: string;
+  allowedHrefs?: string[] | null;
 }
 
-export function CommercialDashboard({ metrics, userName }: CommercialDashboardProps) {
+export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: CommercialDashboardProps) {
+  const canOpen = (href: string) => hrefAllowedByDirection(href, allowedHrefs);
   const data = metrics.commercialData || {
     myProspectsCount: metrics.totalProspects,
     myNewProspectsCount: metrics.newProspects,
@@ -77,24 +80,30 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
 
         {/* Quick Actions */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          {canOpen("/prospection") && (
           <Link href="/prospection?modal=new">
             <Button size="sm" className="gap-1.5 bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/25 cursor-pointer text-xs">
               <PlusCircle className="w-3.5 h-3.5" />
               <span>Nouveau Prospect</span>
             </Button>
           </Link>
+          )}
+          {canOpen("/appels") && (
           <Link href="/appels">
             <Button variant="secondary" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer text-xs">
               <PhoneOutgoing className="w-3.5 h-3.5 text-emerald-400" />
               <span>Appels</span>
             </Button>
           </Link>
+          )}
+          {canOpen("/rendez-vous") && (
           <Link href="/rendez-vous">
             <Button variant="outline" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer text-xs">
               <Calendar className="w-3.5 h-3.5 text-purple-400" />
               <span>RDV</span>
             </Button>
           </Link>
+          )}
         </div>
       </div>
 
@@ -173,6 +182,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
                 Prochains Rendez-vous ({data.upcomingAppointmentsList.length})
               </h3>
             </div>
+            {canOpen("/rendez-vous") && (
             <Link
               href="/rendez-vous"
               className="text-xs text-purple-400 hover:text-purple-300 hover:underline flex items-center gap-1 font-medium"
@@ -180,6 +190,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
               <span>Tout voir</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
+            )}
           </div>
 
           <div className="space-y-2.5">
@@ -248,6 +259,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
                   <Clock className="w-3.5 h-3.5" />
                   <span>Relances en attente ({data.pendingFollowUpsList.length})</span>
                 </div>
+                {canOpen("/relances") && (
                 <Link
                   href="/relances"
                   className="text-[11px] text-amber-400 hover:underline flex items-center gap-1"
@@ -255,6 +267,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
                   <span>Gérer</span>
                   <ArrowUpRight className="w-3 h-3" />
                 </Link>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -285,6 +298,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
                 Derniers Prospects Qualifiés ({data.recentProspectsList.length})
               </h3>
             </div>
+            {canOpen("/prospection") && (
             <Link
               href="/prospection"
               className="text-xs text-blue-400 hover:text-blue-300 hover:underline flex items-center gap-1 font-medium"
@@ -292,6 +306,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
               <span>File Prospection</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
+            )}
           </div>
 
           <div className="space-y-2.5">
@@ -373,6 +388,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
           </div>
 
           <div className="pt-2">
+            {canOpen("/base-prospects") && (
             <Link href="/base-prospects">
               <Button
                 variant="outline"
@@ -383,6 +399,7 @@ export function CommercialDashboard({ metrics, userName }: CommercialDashboardPr
                 <ArrowUpRight className="w-3.5 h-3.5 ml-1" />
               </Button>
             </Link>
+            )}
           </div>
         </div>
       </div>

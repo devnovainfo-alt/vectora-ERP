@@ -131,6 +131,7 @@ interface Props {
   clientsList: { id: string; companyName: string; phone?: string }[];
   salesUsers?: { id: string; name: string; role?: string }[];
   currentUserId?: string;
+  canCreateMeeting?: boolean;
 }
 
 const MONTH_NAMES = [
@@ -178,6 +179,7 @@ export function AppointmentsClient({
   clientsList,
   salesUsers = [],
   currentUserId,
+  canCreateMeeting = true,
 }: Props) {
   const router = useRouter();
   const [appointments, setAppointments] = useState<AppointmentItem[]>(initialAppointments);
@@ -475,6 +477,7 @@ export function AppointmentsClient({
 
   // Open modal prefilled with specific date
   const openNewForDate = (dateStr: string) => {
+    if (!canCreateMeeting) return;
     setForm((prev) => ({
       ...prev,
       date: dateStr,
@@ -965,6 +968,7 @@ export function AppointmentsClient({
               </Link>
             </div>
 
+            {canCreateMeeting ? (
             <Button
               size="sm"
               onClick={() => {
@@ -980,6 +984,9 @@ export function AppointmentsClient({
               <Plus className="w-3.5 h-3.5" />
               <span>Nouveau RDV</span>
             </Button>
+            ) : (
+              <p className="text-xs text-amber-700">Ce profil ne peut pas créer de réunion.</p>
+            )}
           </div>
         </div>
 
@@ -1090,6 +1097,7 @@ export function AppointmentsClient({
           </div>
 
           <div className="flex items-center gap-2 self-end sm:self-auto">
+            {canCreateMeeting && (
             <button
               type="button"
               onClick={() => openNewForDate(todayStr)}
@@ -1098,6 +1106,7 @@ export function AppointmentsClient({
               <Plus className="w-3.5 h-3.5" />
               <span>+ Planifier un RDV aujourd'hui</span>
             </button>
+            )}
           </div>
         </div>
 
@@ -1115,6 +1124,7 @@ export function AppointmentsClient({
                 Tous vos créneaux du jour sont libres pour la prospection ou le suivi client.
               </p>
             </div>
+            {canCreateMeeting && (
             <button
               type="button"
               onClick={() => openNewForDate(todayStr)}
@@ -1122,6 +1132,7 @@ export function AppointmentsClient({
             >
               + Planifier un rendez-vous maintenant
             </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -1363,6 +1374,7 @@ export function AppointmentsClient({
                     </div>
 
                     {/* Quick Add Button on Hover */}
+                    {canCreateMeeting && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1374,6 +1386,7 @@ export function AppointmentsClient({
                     >
                       <Plus className="w-3 h-3" />
                     </button>
+                    )}
                   </div>
 
                   {/* Appointments list inside cell */}
@@ -1680,6 +1693,7 @@ export function AppointmentsClient({
               )}
             </div>
 
+            {canCreateMeeting && (
             <Button
               size="sm"
               onClick={() => {
@@ -1693,6 +1707,7 @@ export function AppointmentsClient({
               <Plus className="w-3.5 h-3.5" />
               <span>Nouveau RDV ce jour</span>
             </Button>
+            )}
           </div>
 
           {/* Liste des rendez-vous */}
@@ -1707,6 +1722,7 @@ export function AppointmentsClient({
                   Tous les créneaux horaires sont libres pour fixer une visite commerciale ou une relance téléphonique.
                 </p>
               </div>
+              {canCreateMeeting && (
               <Button
                 variant="outline"
                 size="sm"
@@ -1721,6 +1737,7 @@ export function AppointmentsClient({
                 <Plus className="w-3.5 h-3.5" />
                 <span>Planifier un rendez-vous</span>
               </Button>
+              )}
             </div>
           ) : (
             <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-neutral-700">

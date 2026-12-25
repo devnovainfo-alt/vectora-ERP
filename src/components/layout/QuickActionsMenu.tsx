@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import { hrefAllowedByDirection } from "@/lib/directionAccessShared";
 import {
   Plus,
   Target,
@@ -13,7 +14,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 
-export function QuickActionsMenu() {
+export function QuickActionsMenu({ allowedHrefs = null }: { allowedHrefs?: string[] | null }) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -63,7 +64,7 @@ export function QuickActionsMenu() {
       color: "text-violet-400 bg-violet-500/10",
       description: "Ajouter un collaborateur ou accès",
     },
-  ];
+  ].filter((action) => hrefAllowedByDirection(action.href, allowedHrefs));
 
   return (
     <div className="relative" ref={menuRef}>

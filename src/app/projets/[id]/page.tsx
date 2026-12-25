@@ -4,6 +4,7 @@ import { getProjectDetail } from "@/actions/projects";
 import { ProjectDetailView } from "@/components/projects/ProjectDetailView";
 import { prisma } from "@/lib/prisma";
 import { notFound, redirect } from "next/navigation";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -11,6 +12,7 @@ interface PageProps {
 
 export default async function ProjectDetailPage({ params }: PageProps) {
   const { id } = await params;
+  await enforceDirectionPage("PROJETS");
   const project = await getProjectDetail(id);
 
   if (!project) {

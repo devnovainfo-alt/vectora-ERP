@@ -4,12 +4,10 @@ import { getRecentCalls, getCallStats } from "@/actions/calls";
 import { getCalledProspects } from "@/actions/prospects";
 import { prisma } from "@/lib/prisma";
 import { CallsClient } from "@/components/appels/CallsClient";
-import { getCurrentUser } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function AppelsPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await enforceDirectionPage("APPELS");
 
   const calls = await getRecentCalls(100);
   const stats = await getCallStats();

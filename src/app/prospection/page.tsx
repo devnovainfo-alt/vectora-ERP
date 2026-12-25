@@ -1,10 +1,9 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getProspects, getLocalProspectionFileInfo, getProspectsOverviewStats } from "@/actions/prospects";
-import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ProspectsClient } from "@/components/prospection/ProspectsClient";
-import { redirect } from "next/navigation";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,8 +13,7 @@ interface ProspectionPageProps {
 }
 
 export default async function ProspectionPage({ searchParams }: ProspectionPageProps) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await enforceDirectionPage("PROSPECTION");
 
   const resolvedParams = searchParams ? await searchParams : {};
   const hasSearch = Boolean(resolvedParams.search);

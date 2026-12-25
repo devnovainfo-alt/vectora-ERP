@@ -1,0 +1,91 @@
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { CRM_PAGE_OPTIONS } from "@/lib/constants";
+import type { DirectionPageKey } from "@/lib/directionAccessShared";
+
+export type { DirectionPageKey };
+
+export interface DirectionAccessSnapshot {
+  configured: boolean;
+  pageKeys: string[];
+  canAttend: boolean;
+  attendeeIds: string[];
+}
+
+export async function getDirectionAccess(userId: string): Promise<DirectionAccessSnapshot> {
+  try {
+    const config = await prisma.directionAccessConfig.findUnique({
+      where: { profileId: userId },
+    });
+    if (!config) {
+      return { configured: false, pageKeys: [], canAttend: true, attendeeIds: [] };
+    }
+    return {
+      configured: true,
+      pageKeys: Array.isArray(config.pageKeys) ? config.pageKeys : [],
+      canAttend: !!config.canAttend,
+      attendeeIds: Array.isArray(config.attendeeIds) ? config.attendeeIds : [],
+    };
+  } catch (error) {
+    console.warn("Direction access config unavailable:", error);
+    return { configured: false, pageKeys: [], canAttend: true, attendeeIds: [] };
+  }
+}
+
+export async function getAllowedDirectionHrefs(user: { id: string; role: string }): Promise<string[] | null> {
+  if (user.role === "ADMIN") return null;
+  const access = await getDirectionAccess(user.id);
+  if (!access.configured) return null;
+  return CRM_PAGE_OPTIONS.filter((page) => access.pageKeys.includes(page.key)).map((page) => page.href);
+}
+
+export async function enforceDirectionPage(pageKey: DirectionPageKey) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role === "ADMIN") return user;
+
+  const access = await getDirectionAccess(user.id);
+  if (access.configured && !access.pageKeys.includes(pageKey)) {
+    const fallback = CRM_PAGE_OPTIONS.find((page) => access.pageKeys.includes(page.key))?.href || "/dashboard";
+    redirect(fallback);
+  }
+  return user;
+}
+
+export async function getBlockedMeetingUserIds(): Promise<Set<string>> {
+  try {
+    const configs = await prisma.directionAccessConfig.findMany({
+      select: { profileId: true, canAttend: true },
+    });
+    return new Set(configs.filter((config) => !config.canAttend).map((config) => config.profileId));
+  } catch {
+    return new Set();
+  }
+}
+
+export async function getMeetingRules(currentUserId: string): Promise<{
+  canCreate: boolean;
+  allowedIds: string[] | null;
+  blockedIds: Set<string>;
+}> {
+  const access = await getDirectionAccess(currentUserId);
+  const blockedIds = await getBlockedMeetingUserIds();
+  return {
+    canCreate: access.configured ? access.canAttend : true,
+    allowedIds: access.configured && access.attendeeIds.length > 0 ? access.attendeeIds : null,
+    blockedIds,
+  };
+}
+
+export function filterMeetingUsers<T extends { id: string }>(
+  users: T[],
+  rules: { allowedIds: string[] | null },
+  blockedIds: Set<string>
+): T[] {
+  return users.filter((user) => {
+    if (blockedIds.has(user.id)) return false;
+    if (rules.allowedIds && !rules.allowedIds.includes(user.id)) return false;
+    return true;
+  });
+}

@@ -1,9 +1,8 @@
 import React from "react";
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { AppShell } from "@/components/layout/AppShell";
 import { GoogleMapsImporterClient } from "@/components/direction/GoogleMapsImporterClient";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export const metadata = {
   title: "Import Google Maps | Direction Vectora Digital CRM",
@@ -11,10 +10,7 @@ export const metadata = {
 };
 
 export default async function GoogleMapsDirectionPage() {
-  const user = await getCurrentUser();
-  if (!user) {
-    redirect("/login");
-  }
+  const user = await enforceDirectionPage("GOOGLE_MAPS");
 
   // Direction and Sales users can view & import
   const salesUsers = await prisma.user.findMany({

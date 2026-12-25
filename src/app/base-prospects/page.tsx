@@ -1,10 +1,9 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getProspects, getProspectsOverviewStats, getLocalProspectionFileInfo } from "@/actions/prospects";
-import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { BaseProspectsClient } from "@/components/prospection/BaseProspectsClient";
-import { redirect } from "next/navigation";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export const metadata = {
   title: "Base de Données Globale des Prospects | Vectora Digital CRM",
@@ -12,8 +11,7 @@ export const metadata = {
 };
 
 export default async function BaseProspectsPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await enforceDirectionPage("BASE_PROSPECTS");
 
   const [prospects, overviewStats, localFileInfo, salesUsers] = await Promise.all([
     getProspects({ isGlobalView: true }),

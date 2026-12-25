@@ -3,8 +3,10 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getProjects } from "@/actions/projects";
 import { ProjectsListView } from "@/components/projects/ProjectsListView";
 import { prisma } from "@/lib/prisma";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function ProjetsPage() {
+  await enforceDirectionPage("PROJETS");
   const projects = await getProjects();
 
   const clients = await prisma.client.findMany({

@@ -1,6 +1,6 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { requireAuth } from "@/lib/auth";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 import { getTechnicianCalendarData } from "@/actions/production";
 import { TechnicianCalendarClient } from "@/components/production/TechnicianCalendarClient";
 
@@ -14,7 +14,7 @@ export default async function TechnicianCalendarPage({
 }: {
   searchParams: Promise<{ month?: string; year?: string }>;
 }) {
-  await requireAuth();
+  await enforceDirectionPage("CALENDRIER_TACHES");
 
   const params = await searchParams;
   const month = params.month ? parseInt(params.month, 10) : undefined;
