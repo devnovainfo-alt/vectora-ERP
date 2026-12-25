@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronRight, Home } from "lucide-react";
+import { useBreadcrumbLabel } from "./BreadcrumbLabel";
 
 interface RouteMapItem {
   label: string;
@@ -16,25 +17,27 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
   "/assistant-ia": { label: "Assistant IA", parent: { label: "Principal", href: "/dashboard" } },
   
   // Commercial & CRM
-  "/base-prospects": { label: "Base Prospects", parent: { label: "CRM", href: "/prospection" } },
-  "/prospection": { label: "Prospection Directe", parent: { label: "CRM", href: "/base-prospects" } },
-  "/appels": { label: "Journal des Appels", parent: { label: "CRM", href: "/prospection" } },
-  "/rendez-vous": { label: "Rendez-vous", parent: { label: "CRM", href: "/prospection" } },
-  "/relances": { label: "Relances", parent: { label: "CRM", href: "/prospection" } },
-  "/clients": { label: "Clients", parent: { label: "Gestion", href: "/dashboard" } },
-  "/direction/google-maps": { label: "Import Google Maps", parent: { label: "Acquisition", href: "/prospection" } },
+  "/base-prospects": { label: "Base Prospects", parent: { label: "Opérations", href: "/dashboard" } },
+  "/prospection": { label: "Prospection Directe", parent: { label: "Opérations", href: "/base-prospects" } },
+  "/appels": { label: "Journal des Appels", parent: { label: "Opérations", href: "/base-prospects" } },
+  "/rendez-vous": { label: "Rendez-vous", parent: { label: "Opérations", href: "/base-prospects" } },
+  "/relances": { label: "Relances", parent: { label: "Opérations", href: "/base-prospects" } },
+  "/clients": { label: "Clients", parent: { label: "Production & Clients", href: "/clients" } },
+  "/direction/google-maps": { label: "Import Google Maps", parent: { label: "Opérations", href: "/base-prospects" } },
 
   // Production
-  "/projets": { label: "Projets Web & Mobile", parent: { label: "Production", href: "/production" } },
-  "/abonnements": { label: "Abonnements", parent: { label: "Production", href: "/projets" } },
-  "/production": { label: "Kanban Production", parent: { label: "Production", href: "/projets" } },
-  "/calendrier-technicien": { label: "Calendrier Tâches", parent: { label: "Production", href: "/production" } },
-  "/documents": { label: "Documents & Fichiers", parent: { label: "Production", href: "/projets" } },
+  "/projets": { label: "Projets Web & Mobile", parent: { label: "Projets Web & Mobile", href: "/projets" } },
+  "/abonnements": { label: "Abonnements", parent: { label: "Production & Clients", href: "/clients" } },
+  "/production": { label: "Kanban Production", parent: { label: "Production & Clients", href: "/production" } },
+  "/production-commerciale": { label: "Production Commerciale", parent: { label: "Production & Clients", href: "/production-commerciale" } },
+  "/calendrier-technicien": { label: "Calendrier Tâches", parent: { label: "Production & Clients", href: "/calendrier-technicien" } },
+  "/calendrier-commercial": { label: "Calendrier Commercial", parent: { label: "Production & Clients", href: "/calendrier-commercial" } },
+  "/documents": { label: "Documents & Fichiers", parent: { label: "Production & Clients", href: "/documents" } },
 
   // Finance
-  "/finance": { label: "Trésorerie & Finance", parent: { label: "Finance", href: "/facturation" } },
-  "/facturation": { label: "Facturation", parent: { label: "Finance", href: "/finance" } },
-  "/rentabilite": { label: "Rentabilité", parent: { label: "Finance", href: "/finance" } },
+  "/finance": { label: "Trésorerie & Finance", parent: { label: "Finance & Achats", href: "/finance" } },
+  "/facturation": { label: "Facturation", parent: { label: "Finance & Achats", href: "/finance" } },
+  "/rentabilite": { label: "Rentabilité", parent: { label: "Finance & Achats", href: "/finance" } },
 
   // RH & Collaborateurs
   "/collaborateurs": { label: "Collaborateurs & Inscriptions", parent: { label: "Gestion", href: "/dashboard" } },
@@ -43,9 +46,9 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
   "/activites": { label: "Activités Collaborateurs", parent: { label: "RH", href: "/rh" } },
 
   // Achats
-  "/fournisseurs": { label: "Fournisseurs", parent: { label: "Achats", href: "/achats" } },
-  "/achats": { label: "Bons de Commande & Achats", parent: { label: "Logistique", href: "/fournisseurs" } },
-  "/stocks": { label: "Gestion des Stocks", parent: { label: "Logistique", href: "/achats" } },
+  "/fournisseurs": { label: "Fournisseurs", parent: { label: "Finance & Achats", href: "/achats" } },
+  "/achats": { label: "Bons de Commande & Achats", parent: { label: "Finance & Achats", href: "/achats" } },
+  "/stocks": { label: "Stocks", parent: { label: "Finance & Achats", href: "/achats" } },
 
   // Système
   "/reporting": { label: "Rapports & Statistiques", parent: { label: "Analytique", href: "/dashboard" } },
@@ -77,16 +80,21 @@ export function Breadcrumb() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tab = searchParams?.get("tab");
+  const { label: dynamicLabel } = useBreadcrumbLabel();
+  const clientDetail = pathname.startsWith("/clients/") && pathname !== "/clients";
 
   // Route matching
-  const route = ROUTE_LABELS[pathname] || {
-    label: pathname
-      .split("/")
-      .filter(Boolean)
-      .pop()
-      ?.replace(/-/g, " ")
-      ?.replace(/\b\w/g, (c) => c.toUpperCase()) || "Page",
-  };
+  const route = clientDetail
+    ? { label: dynamicLabel || "Fiche client", parent: { label: "Clients", href: "/clients" } }
+    : ROUTE_LABELS[pathname] || {
+        label:
+          pathname
+            .split("/")
+            .filter(Boolean)
+            .pop()
+            ?.replace(/-/g, " ")
+            ?.replace(/\b\w/g, (c) => c.toUpperCase()) || "Page",
+      };
 
   const subLabel = tab && TAB_LABELS[tab] ? TAB_LABELS[tab] : null;
 

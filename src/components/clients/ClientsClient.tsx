@@ -5,6 +5,7 @@ import Link from "next/link";
 import { OFFER_TYPES, OFFER_DETAILS, CLIENT_STATUSES, SECTORS, WILAYAS } from "@/lib/constants";
 import { ClientStatus, OfferType } from "@prisma/client";
 import { Button } from "@/components/ui/Button";
+import { CrmMobileFilters } from "@/components/common/CrmMobileFilters";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { formatCurrency, toLocalDateString, formatDate } from "@/lib/utils";
@@ -510,7 +511,7 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
           <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex items-center gap-2">
             Portefeuille Clients
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-semibold">
-              {filtered.length} client{filtered.length > 1 ? "s" : ""} signé{filtered.length > 1 ? "s" : ""} {selectedCommercialId === "ALL" ? "(Tous les commerciaux)" : "filtré(s)"}
+              {filtered.length} client{filtered.length > 1 ? "s" : ""} signé{filtered.length > 1 ? "s" : ""} · {clients.filter((c) => c.status === "ACTIVE").length} contrats actifs {selectedCommercialId === "ALL" ? "(Tous les commerciaux)" : "filtré(s)"}
             </span>
           </h1>
           <p className="text-xs text-neutral-400 mt-1">
@@ -536,6 +537,9 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
       </div>
 
       {/* Filters Bar */}
+      <CrmMobileFilters
+        activeCount={[search, selectedCommercialId !== "ALL" ? selectedCommercialId : "", selectedStatus, selectedSector].filter(Boolean).length}
+      >
       <div className="space-y-3 bg-neutral-900/60 border border-neutral-800 p-3 rounded-2xl">
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div className="relative">
@@ -654,6 +658,7 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
           </div>
         </div>
       </div>
+      </CrmMobileFilters>
 
       {/* Clients Table */}
       <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl w-full min-w-0">

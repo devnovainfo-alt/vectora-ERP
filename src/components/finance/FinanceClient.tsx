@@ -262,7 +262,7 @@ export function FinanceClient({
             {kpis.totalRevenueCollected.toLocaleString("fr-FR")}{" "}
             <span className="text-sm font-normal text-emerald-500/80">DA</span>
           </div>
-          <p className="text-xs text-neutral-400 mt-1">Chiffre d'affaires perçu</p>
+          <p className="text-xs text-neutral-400 mt-1">Paiements terminés, tous les temps</p>
         </div>
 
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 shadow-sm">
@@ -284,7 +284,7 @@ export function FinanceClient({
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-amber-400">
-              Créances Clients
+              Créances factures
             </span>
             <span className="p-2 rounded-xl bg-amber-950/60 text-amber-400 border border-amber-800/40">
               <Clock className="w-4 h-4" />
@@ -294,7 +294,7 @@ export function FinanceClient({
             {kpis.totalReceivables.toLocaleString("fr-FR")}{" "}
             <span className="text-sm font-normal text-amber-400/80">DA</span>
           </div>
-          <p className="text-xs text-neutral-400 mt-1">Reste à recouvrer</p>
+          <p className="text-xs text-neutral-400 mt-1">Soldes de factures impayées</p>
         </div>
 
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 shadow-sm">

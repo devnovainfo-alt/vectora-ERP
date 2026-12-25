@@ -301,7 +301,7 @@ export function SystemUpdatesTab() {
             </span>
           </div>
           <div className="text-lg font-bold text-emerald-400 flex items-center gap-1.5">
-            <CheckCircle2 className="w-5 h-5" /> PostgreSQL
+            <CheckCircle2 className="w-5 h-5" /> MongoDB
           </div>
           <div className="text-xs text-neutral-400">
             Prisma ORM synchronisé
@@ -318,7 +318,7 @@ export function SystemUpdatesTab() {
           </div>
           <div className="text-lg font-bold text-neutral-100">Next.js 16 + Bun</div>
           <div className="text-xs text-neutral-400">
-            Turbopack & Server Actions actifs
+            Webpack & Server Actions actifs
           </div>
         </div>
       </div>

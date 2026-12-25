@@ -14,7 +14,12 @@ export async function getFinanceOverviewAction() {
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
-  // 1. All payments
+  // Totals use every completed payment. The table still shows the latest 100 rows.
+  const completedPayments = await prisma.payment.findMany({
+    where: { status: PaymentStatus.COMPLETED },
+    select: { amount: true, paymentDate: true, paymentMethod: true },
+  });
+
   const payments = await prisma.payment.findMany({
     include: {
       client: {
@@ -31,7 +36,6 @@ export async function getFinanceOverviewAction() {
     take: 100,
   });
 
-  // Calculate totals
   let totalRevenueCollected = 0;
   let currentMonthCollected = 0;
   const methodBreakdown: Record<PaymentMethod, number> = {
@@ -42,19 +46,17 @@ export async function getFinanceOverviewAction() {
     OTHER: 0,
   };
 
-  for (const p of payments) {
-    if (p.status === PaymentStatus.COMPLETED) {
-      const amt = Number(p.amount);
-      totalRevenueCollected += amt;
-      const pDate = new Date(p.paymentDate);
-      if (pDate >= startOfMonth && pDate <= endOfMonth) {
-        currentMonthCollected += amt;
-      }
-      if (methodBreakdown[p.paymentMethod] !== undefined) {
-        methodBreakdown[p.paymentMethod] += amt;
-      } else {
-        methodBreakdown.OTHER += amt;
-      }
+  for (const p of completedPayments) {
+    const amt = Number(p.amount);
+    totalRevenueCollected += amt;
+    const pDate = new Date(p.paymentDate);
+    if (pDate >= startOfMonth && pDate <= endOfMonth) {
+      currentMonthCollected += amt;
+    }
+    if (methodBreakdown[p.paymentMethod] !== undefined) {
+      methodBreakdown[p.paymentMethod] += amt;
+    } else {
+      methodBreakdown.OTHER += amt;
     }
   }
 

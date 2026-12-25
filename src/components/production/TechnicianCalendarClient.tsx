@@ -54,6 +54,22 @@ import {
   triggerWeeklyReminderAction,
 } from "@/actions/production";
 import { toLocalDateString, formatDate, formatDateTime } from "@/lib/utils";
+
+function calendarPlacementDate(
+  task: { dueDate?: string | null; createdAt: string },
+  currentYear: number,
+  currentMonth: number
+) {
+  const raw = task.dueDate ? new Date(task.dueDate) : new Date(task.createdAt);
+  const local = toLocalDateString(raw);
+  const prefix = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}`;
+  if (local.startsWith(prefix)) return { dateStr: local, outsideMonth: false };
+  const today = new Date();
+  if (today.getFullYear() === currentYear && today.getMonth() === currentMonth) {
+    return { dateStr: toLocalDateString(today), outsideMonth: true };
+  }
+  return { dateStr: toLocalDateString(new Date(currentYear, currentMonth, 1)), outsideMonth: true };
+}
 import { ONE_CLICK_DELIVERABLES, COMMERCIAL_ONE_CLICK_TASKS } from "@/lib/constants";
 
 const MONTH_NAMES = [
@@ -435,10 +451,7 @@ export function TechnicianCalendarClient({
         dateStr,
         isCurrentMonth: false,
         isToday: dateStr === todayStr,
-        tasks: filteredTasks.filter((t) => {
-          const tDate = t.dueDate ? toLocalDateString(new Date(t.dueDate)) : toLocalDateString(new Date(t.createdAt));
-          return tDate === dateStr;
-        }),
+        tasks: filteredTasks.filter((t) => calendarPlacementDate(t, currentYear, currentMonth).dateStr === dateStr),
       });
     }
 
@@ -451,10 +464,7 @@ export function TechnicianCalendarClient({
         dateStr,
         isCurrentMonth: true,
         isToday: dateStr === todayStr,
-        tasks: filteredTasks.filter((t) => {
-          const tDate = t.dueDate ? toLocalDateString(new Date(t.dueDate)) : toLocalDateString(new Date(t.createdAt));
-          return tDate === dateStr;
-        }),
+        tasks: filteredTasks.filter((t) => calendarPlacementDate(t, currentYear, currentMonth).dateStr === dateStr),
       });
     }
 
@@ -468,10 +478,7 @@ export function TechnicianCalendarClient({
         dateStr,
         isCurrentMonth: false,
         isToday: dateStr === todayStr,
-        tasks: filteredTasks.filter((t) => {
-          const tDate = t.dueDate ? toLocalDateString(new Date(t.dueDate)) : toLocalDateString(new Date(t.createdAt));
-          return tDate === dateStr;
-        }),
+        tasks: filteredTasks.filter((t) => calendarPlacementDate(t, currentYear, currentMonth).dateStr === dateStr),
       });
     }
 
@@ -482,10 +489,10 @@ export function TechnicianCalendarClient({
   const selectedDayTasks = useMemo(() => {
     if (!selectedDayStr) return [];
     return filteredTasks.filter((t) => {
-      const tDate = t.dueDate ? toLocalDateString(new Date(t.dueDate)) : toLocalDateString(new Date(t.createdAt));
+      const tDate = calendarPlacementDate(t, currentYear, currentMonth).dateStr;
       return tDate === selectedDayStr;
     });
-  }, [selectedDayStr, filteredTasks]);
+  }, [selectedDayStr, filteredTasks, currentYear, currentMonth]);
 
   // Handle status update
   const handleUpdateStatus = async (taskId: string, newStatus: TaskStatus) => {
@@ -929,7 +936,7 @@ export function TechnicianCalendarClient({
             </span>
           </div>
           <div className="mt-1 text-[11px] text-neutral-400 font-medium">
-            À finaliser par l'équipe technique
+            {isCommercial ? "À finaliser par l'équipe commerciale" : "À finaliser par l'équipe technique"}
           </div>
         </div>
 
@@ -1138,7 +1145,7 @@ export function TechnicianCalendarClient({
             onChange={(e) => setAssigneeFilter(e.target.value)}
             className="bg-neutral-950 border border-neutral-800 rounded-xl px-2.5 py-1 text-xs text-neutral-300 focus:outline-hidden focus:border-emerald-500/50 shrink-0"
           >
-            <option value="ALL">Tous les Techniciens</option>
+            <option value="ALL">{isCommercial ? "Tous les Commerciaux" : "Tous les Techniciens"}</option>
             <option value="MINE">Mes Tâches Uniquement</option>
             <option value="UNASSIGNED">Non Assignées</option>
             {users.map((u) => (
@@ -1186,6 +1193,15 @@ export function TechnicianCalendarClient({
       {/* 1. VUE GRILLE CALENDRIER MENSUEL */}
       {viewMode === "calendar" && (
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+          {filteredTasks.length === 0 ? (
+            <p className="text-xs text-neutral-400">
+              Aucune tâche ne correspond aux filtres de ce calendrier. Les cartes du haut comptent le même ensemble.
+            </p>
+          ) : filteredTasks.some((task) => calendarPlacementDate(task, currentYear, currentMonth).outsideMonth) ? (
+            <p className="text-xs text-amber-300">
+              {filteredTasks.filter((task) => calendarPlacementDate(task, currentYear, currentMonth).outsideMonth).length} tâche(s) ouverte(s) ont une échéance hors de ce mois. Elles apparaissent aujourd&apos;hui, ou le 1er si le mois affiché n&apos;est pas le mois en cours.
+            </p>
+          ) : null}
           {/* Day of week headers */}
           <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {DAYS_OF_WEEK.map((dayName, idx) => (

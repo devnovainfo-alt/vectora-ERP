@@ -23,12 +23,15 @@ interface ProjectMetric {
   code: string;
   clientName: string;
   offerType: OfferType;
+  projectId?: string | null;
+  monthlyFee?: number;
   revenue: number;
   costs: number;
   directCosts: number;
   orderCosts: number;
   netMargin: number;
   marginPercentage: number;
+  health?: "EXCELLENT" | "MEDIUM" | "AT_RISK" | "NO_COLLECTIONS";
   status: string;
   costsList: { id: string; costType: string; amount: number; description: string }[];
 }
@@ -49,6 +52,7 @@ interface RentabiliteClientProps {
     agencyNetMargin: number;
     agencyMarginPercentage: number;
     totalProjects: number;
+    totalMrr?: number;
     profitableProjectsCount: number;
     atRiskProjectsCount: number;
   };
@@ -104,7 +108,7 @@ export function RentabiliteClient({
             Analyse de la Rentabilité & Contrôle de Gestion
           </h1>
           <p className="text-sm text-neutral-400 mt-1">
-            Calcul de la marge nette réelle par projet, client et typologie de pack d'offres.
+            Marge calculée sur les encaissements réels des abonnements signés, moins les coûts imputés. Le MRR reprend les mensualités des contrats actifs.
           </p>
         </div>
         <button
@@ -148,7 +152,9 @@ export function RentabiliteClient({
             {kpis.totalAgencyRevenue.toLocaleString("fr-FR")}{" "}
             <span className="text-sm font-normal text-neutral-400">DA</span>
           </div>
-          <p className="text-xs text-neutral-400 mt-1">{kpis.totalProjects} projets suivis</p>
+          <p className="text-xs text-neutral-400 mt-1">
+            Paiements terminés, tous les temps · {kpis.totalProjects} abonnements · MRR {(kpis.totalMrr || 0).toLocaleString("fr-FR")} DA
+          </p>
         </div>
 
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 shadow-sm">
@@ -196,7 +202,7 @@ export function RentabiliteClient({
             {kpis.agencyMarginPercentage}%
           </div>
           <p className="text-xs text-neutral-400 mt-1">
-            {kpis.profitableProjectsCount} projets très rentables (&gt;35%)
+            {kpis.profitableProjectsCount} abonnement{kpis.profitableProjectsCount > 1 ? "s" : ""} très rentable{kpis.profitableProjectsCount > 1 ? "s" : ""} (&gt;35%)
           </p>
         </div>
       </div>
@@ -211,7 +217,7 @@ export function RentabiliteClient({
               : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/50"
           }`}
         >
-          Rentabilité par Projet ({projects.length})
+          Rentabilité par abonnement ({projects.length})
         </button>
         <button
           onClick={() => setActiveTab("PACKS")}
@@ -232,9 +238,9 @@ export function RentabiliteClient({
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="border-b border-neutral-800 bg-neutral-950/40 text-neutral-400 text-xs uppercase font-semibold">
-                  <th className="py-3.5 px-4">Projet & Client</th>
+                  <th className="py-3.5 px-4">Client & abonnement</th>
                   <th className="py-3.5 px-4">Offre</th>
-                  <th className="py-3.5 px-4 text-right">CA Facturé</th>
+                  <th className="py-3.5 px-4 text-right">Encaissé</th>
                   <th className="py-3.5 px-4 text-right">Coûts Imputés</th>
                   <th className="py-3.5 px-4 text-right">Marge Nette</th>
                   <th className="py-3.5 px-4 text-center">Taux Marge (%)</th>
@@ -245,20 +251,22 @@ export function RentabiliteClient({
                 {projects.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-neutral-400">
-                      Aucun projet enregistré.
+                      Aucun abonnement client enregistré.
                     </td>
                   </tr>
                 ) : (
                   projects.map((p) => {
-                    const isHigh = p.marginPercentage >= 35;
-                    const isMid = p.marginPercentage >= 20 && p.marginPercentage < 35;
+                    const health = p.health || (p.revenue <= 0 && p.costs <= 0 ? "NO_COLLECTIONS" : p.marginPercentage >= 35 ? "EXCELLENT" : p.marginPercentage >= 20 ? "MEDIUM" : "AT_RISK");
+                    const isHigh = health === "EXCELLENT";
+                    const isMid = health === "MEDIUM";
+                    const noCollections = health === "NO_COLLECTIONS";
 
                     return (
                       <tr key={p.id} className="hover:bg-neutral-800/30 transition">
                         <td className="py-3 px-4">
                           <div className="font-semibold text-neutral-200">{p.name}</div>
                           <div className="text-xs text-neutral-400 font-mono">
-                            {p.code} • {p.clientName}
+                            {p.code} • {(p.monthlyFee || 0).toLocaleString("fr-FR")} DA / mois
                           </div>
                         </td>
                         <td className="py-3 px-4">
@@ -278,27 +286,31 @@ export function RentabiliteClient({
                         <td className="py-3 px-4 text-center font-mono font-bold">
                           <span
                             className={
-                              isHigh
+                              noCollections
+                                ? "text-neutral-400"
+                                : isHigh
                                 ? "text-emerald-400"
                                 : isMid
                                 ? "text-amber-400"
                                 : "text-rose-400"
                             }
                           >
-                            {p.marginPercentage}%
+                            {noCollections ? "—" : `${p.marginPercentage}%`}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-center">
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
-                              isHigh
+                              noCollections
+                                ? "bg-neutral-800 text-neutral-300 border border-neutral-700"
+                                : isHigh
                                 ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/40"
                                 : isMid
                                 ? "bg-amber-950/60 text-amber-400 border border-amber-800/40"
                                 : "bg-rose-950/60 text-rose-400 border border-rose-800/40"
                             }`}
                           >
-                            {isHigh ? "Excellente" : isMid ? "Moyenne" : "À Risque"}
+                            {noCollections ? "Sans encaissement" : isHigh ? "Excellente" : isMid ? "Moyenne" : "À Risque"}
                           </span>
                         </td>
                       </tr>
@@ -405,9 +417,9 @@ export function RentabiliteClient({
                   className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">Sélectionner un projet...</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.code} - {p.name} ({p.clientName})
+                  {projects.filter((p) => p.projectId).map((p) => (
+                    <option key={p.projectId} value={p.projectId || ""}>
+                      {p.code} - {p.name}
                     </option>
                   ))}
                 </select>

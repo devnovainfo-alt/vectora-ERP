@@ -79,7 +79,7 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
   const totalPipeline = Math.max(1, metrics.totalProspects);
 
   const funnelSteps = [
-    { label: "Nouveaux Leads", count: pb.newCount, color: "bg-sky-500", textColor: "text-sky-400", icon: Target, href: "/prospection" },
+    { label: "Statut Nouveau", count: pb.newCount, color: "bg-sky-500", textColor: "text-sky-400", icon: Target, href: "/base-prospects" },
     { label: "Contactes", count: pb.contactedCount, color: "bg-blue-500", textColor: "text-blue-400", icon: PhoneCall, href: "/appels" },
     { label: "Interesses", count: pb.interestedCount, color: "bg-amber-500", textColor: "text-amber-400", icon: Sparkles, href: "/relances" },
     { label: "RDV Fixes", count: pb.meetingScheduledCount, color: "bg-violet-500", textColor: "text-violet-400", icon: Calendar, href: "/rendez-vous" },
@@ -105,9 +105,9 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
 
   const kpiCards = [
     {
-      label: "Tresorerie Encaissée",
+      label: "Trésorerie encaissée",
       value: formatCurrency(metrics.totalCollected),
-      change: `${collectionRate}% du CA`,
+      change: `Tous les temps · ${collectionRate}% des contrats`,
       icon: Wallet,
       gradient: "from-emerald-500/20 to-teal-500/10",
       border: "border-emerald-500/30",
@@ -116,9 +116,9 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
       trendUp: collectionRate >= 50,
     },
     {
-      label: "Creances a Recouvrer",
+      label: "Reste sur contrats",
       value: formatCurrency(metrics.balanceRemaining),
-      change: "Echeances en cours",
+      change: "Valeur contrats − encaissé, tous les temps",
       icon: TrendingDown,
       gradient: "from-amber-500/20 to-orange-500/10",
       border: "border-amber-500/30",
@@ -136,9 +136,9 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
       iconColor: "text-blue-400",
     },
     {
-      label: "Clients Signes",
-      value: String(metrics.activeClients),
-      change: "Sous contrat actif",
+      label: "Clients signés",
+      value: String(metrics.signedClients),
+      change: `${metrics.activeClients} contrats actifs`,
       icon: UserCheck,
       gradient: "from-violet-500/20 to-purple-500/10",
       border: "border-violet-500/25",
@@ -146,9 +146,9 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
       iconColor: "text-violet-400",
     },
     {
-      label: "Pipeline Leads",
+      label: "Prospects",
       value: String(metrics.totalProspects),
-      change: `${metrics.conversionRate}% conversion`,
+      change: `${metrics.virginProspects} vierges · ${metrics.convertedProspects} convertis · ${metrics.conversionRate}%`,
       icon: Target,
       gradient: "from-sky-500/20 to-indigo-500/10",
       border: "border-sky-500/25",
@@ -301,7 +301,7 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
                 </span>
               </span>
               <span className="text-amber-400 flex items-center gap-1.5">
-                Creances : {formatCurrency(metrics.balanceRemaining)}
+                Reste contrats : {formatCurrency(metrics.balanceRemaining)}
                 <span className="text-[10px] font-bold bg-amber-500/15 px-1.5 py-0.5 rounded-md border border-amber-500/25">
                   {100 - collectionRate}%
                 </span>

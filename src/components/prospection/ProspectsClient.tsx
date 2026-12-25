@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { ProspectAiEmailModal } from "@/components/prospection/ProspectAiEmailModal";
+import { CrmMobileFilters } from "@/components/common/CrmMobileFilters";
 
 interface ProspectItem {
   id: string;
@@ -145,11 +146,13 @@ export function ProspectsClient({
 
   useEffect(() => {
     try {
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
+        setTableViewMode("cards");
+        return;
+      }
       const saved = localStorage.getItem("crm_prospection_view_mode");
       if (saved === "cards" || saved === "table10") {
         setTableViewMode(saved);
-      } else if (typeof window !== "undefined" && window.innerWidth < 768) {
-        setTableViewMode("cards");
       }
     } catch {}
   }, []);
@@ -1016,6 +1019,9 @@ export function ProspectsClient({
       )}
 
       {/* Filters Bar */}
+      <CrmMobileFilters
+        activeCount={[search, selectedSector, selectedWilaya, selectedStatus, selectedCallStatus, selectedCommercial].filter(Boolean).length}
+      >
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 bg-neutral-900/60 border border-neutral-800 p-3 rounded-2xl">
         <div className="relative">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
@@ -1146,10 +1152,11 @@ export function ProspectsClient({
           })}
         </div>
       )}
+      </CrmMobileFilters>
 
       {/* VUE 1 : TABLEAU 10 COLONNES + COLONNE COMMERCIALE */}
       {tableViewMode === "table10" && (
-        <div className="bg-neutral-900/80 border border-neutral-800/80 rounded-2xl overflow-hidden shadow-xl w-full min-w-0">
+        <div className="hidden md:block bg-neutral-900/80 border border-neutral-800/80 rounded-2xl overflow-hidden shadow-xl w-full min-w-0">
           <div className="w-full overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700 min-w-0">
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
@@ -1468,7 +1475,8 @@ export function ProspectsClient({
       )}
 
       {/* VUE 2 : CARTES ERP */}
-      {tableViewMode === "cards" && (
+      {(tableViewMode === "cards" || true) && (
+        <div className={tableViewMode === "cards" ? "" : "md:hidden"}>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {paginatedProspects.map((prospect) => (
             <div
@@ -1581,6 +1589,7 @@ export function ProspectsClient({
               </div>
             </div>
           ))}
+        </div>
         </div>
       )}
 

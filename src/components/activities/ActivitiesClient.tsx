@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { getActivitiesDataAction } from "@/actions/activities";
+import { formatAuditSentence } from "@/lib/auditFormat";
 
 interface ActivityItem {
   id: string;
@@ -385,7 +386,12 @@ export function ActivitiesClient({ initialData, currentUser }: ActivitiesClientP
           badgeColor: "bg-neutral-800 text-neutral-400 border-neutral-700",
           icon: Activity,
           targetName: item.module,
-          summary: detailsObj.notes || detailsObj.message || item.details || "Action enregistrée",
+          summary: formatAuditSentence({
+            action: item.action,
+            module: item.module,
+            details: item.details,
+            userName: item.user?.name,
+          }),
           type: "OTHER",
         };
     }
@@ -494,7 +500,9 @@ export function ActivitiesClient({ initialData, currentUser }: ActivitiesClientP
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span>
-              Toute l'équipe active est actuellement en poste • Aucun collaborateur en pause.
+              {data.kpis.activeClockedInCount > 0
+                ? "Aucun collaborateur n'est en pause pour le moment."
+                : "Aucun collaborateur n'a pointé son arrivée pour le moment."}
             </span>
           </div>
           <span className="text-neutral-500 font-mono">
@@ -694,11 +702,14 @@ export function ActivitiesClient({ initialData, currentUser }: ActivitiesClientP
             <div className="bg-neutral-900/60 border border-neutral-800 rounded-2xl p-12 text-center space-y-3">
               <Activity className="w-10 h-10 text-neutral-600 mx-auto" />
               <h3 className="text-sm font-semibold text-neutral-300">
-                Aucune activité trouvée pour ces critères
+                {selectedCategory === "ALL" && selectedUser === "ALL" && selectedDateRange === "ALL" && !searchQuery.trim()
+                  ? "Aucune activité n'a encore été enregistrée"
+                  : "Aucune activité trouvée pour ces critères"}
               </h3>
               <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-                Modifiez la période, réinitialisez les filtres ou attendez les prochaines actions
-                des collaborateurs.
+                {selectedCategory === "ALL" && selectedUser === "ALL" && selectedDateRange === "ALL" && !searchQuery.trim()
+                  ? "Les prochaines actions des collaborateurs apparaîtront ici."
+                  : "Modifiez la période, réinitialisez les filtres ou attendez les prochaines actions des collaborateurs."}
               </p>
             </div>
           ) : (

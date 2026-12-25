@@ -40,7 +40,7 @@ function ensureBackupsDir() {
 export async function createFullDatabaseBackup(): Promise<BackupResult> {
   const timestamp = new Date();
   const dateStr = timestamp.toISOString().replace(/[:.]/g, "-");
-  const filename = `backup-boostera-${dateStr}.json`;
+  const filename = `backup-vectora-${dateStr}.json`;
   const filepath = path.join(BACKUPS_DIR, filename);
 
   try {
@@ -159,7 +159,7 @@ function pruneOldBackups(keepCount = 30) {
     if (!fs.existsSync(BACKUPS_DIR)) return;
     const files = fs
       .readdirSync(BACKUPS_DIR)
-      .filter((f) => f.startsWith("backup-boostera-") && f.endsWith(".json"))
+      .filter((f) => (f.startsWith("backup-vectora-") || f.startsWith("backup-boostera-")) && f.endsWith(".json"))
       .map((f) => ({
         name: f,
         time: fs.statSync(path.join(BACKUPS_DIR, f)).mtime.getTime(),
@@ -187,7 +187,7 @@ export function listLocalBackups(): BackupMetadata[] {
     if (!fs.existsSync(BACKUPS_DIR)) return [];
     const files = fs
       .readdirSync(BACKUPS_DIR)
-      .filter((f) => f.startsWith("backup-boostera-") && f.endsWith(".json"))
+      .filter((f) => (f.startsWith("backup-vectora-") || f.startsWith("backup-boostera-")) && f.endsWith(".json"))
       .map((f) => {
         const fullPath = path.join(BACKUPS_DIR, f);
         const stats = fs.statSync(fullPath);

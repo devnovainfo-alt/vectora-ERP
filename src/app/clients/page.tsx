@@ -28,6 +28,16 @@ export default async function ClientsPage({ searchParams }: ClientsPageProps) {
     orderBy: { name: "asc" },
   });
 
+  const knownIds = new Set(salesUsers.map((user) => user.id));
+  for (const client of clients as Array<{ assignedTo?: { id: string; name: string } | null }>) {
+    const assignee = client.assignedTo;
+    if (assignee && !knownIds.has(assignee.id)) {
+      salesUsers.push({ id: assignee.id, name: assignee.name });
+      knownIds.add(assignee.id);
+    }
+  }
+  salesUsers.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+
   return (
     <AppShell>
       <ClientsClient

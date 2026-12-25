@@ -38,6 +38,7 @@ import {
   History,
   RefreshCw,
   Building2,
+  Repeat,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./SidebarContext";
@@ -74,7 +75,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    groupTitle: "OPERATIONS",
+    groupTitle: "OPÉRATIONS",
     gradient: "from-sky-500/20 to-blue-500/20",
     items: [
       { label: "Base Prospects", href: "/base-prospects", icon: Database, accentColor: "text-cyan-400" },
@@ -97,8 +98,11 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-emerald-500/20 to-cyan-500/20",
     items: [
       { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
-      { label: "Calendrier Taches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
+      { label: "Calendrier Tâches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
+      { label: "Production Commerciale", href: "/production-commerciale", icon: Kanban, accentColor: "text-emerald-400" },
+      { label: "Calendrier Commercial", href: "/calendrier-commercial", icon: CalendarDays, accentColor: "text-blue-400" },
       { label: "Clients", href: "/clients", icon: Users, accentColor: "text-cyan-400" },
+      { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
       { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
     ],
   },
@@ -108,16 +112,16 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Collaborateurs", href: "/collaborateurs", icon: UserCheck, accentColor: "text-indigo-400" },
       { label: "Ressources Humaines", href: "/rh", icon: Briefcase, accentColor: "text-purple-400" },
-      { label: "Equipes", href: "/equipes", icon: Layers, accentColor: "text-violet-400" },
+      { label: "Équipes", href: "/equipes", icon: Layers, accentColor: "text-violet-400" },
     ],
   },
   {
     groupTitle: "FINANCE & ACHATS",
     gradient: "from-emerald-500/20 to-teal-500/20",
     items: [
-      { label: "Finance & Tresorerie", href: "/finance", icon: CreditCard, accentColor: "text-emerald-400" },
+      { label: "Finance & Trésorerie", href: "/finance", icon: CreditCard, accentColor: "text-emerald-400" },
       { label: "Facturation", href: "/facturation", icon: Receipt, accentColor: "text-amber-400" },
-      { label: "Rentabilite", href: "/rentabilite", icon: TrendingUp, accentColor: "text-emerald-400" },
+      { label: "Rentabilité", href: "/rentabilite", icon: TrendingUp, accentColor: "text-emerald-400" },
       { label: "Fournisseurs", href: "/fournisseurs", icon: Truck, accentColor: "text-orange-400" },
       { label: "Achats & Commandes", href: "/achats", icon: ShoppingCart, accentColor: "text-amber-400" },
     ],
@@ -127,22 +131,22 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-blue-500/20 to-cyan-500/20",
     items: [
       { label: "Reporting & KPIs", href: "/reporting", icon: BarChart3, accentColor: "text-blue-400" },
-      { label: "Activites Collaborateurs", href: "/activites", icon: Activity, accentColor: "text-cyan-400" },
+      { label: "Activités Collaborateurs", href: "/activites", icon: Activity, accentColor: "text-cyan-400" },
     ],
   },
   {
-    groupTitle: "PARAMETRES",
+    groupTitle: "PARAMÈTRES",
     gradient: "from-neutral-500/10 to-neutral-600/10",
     items: [
-      { label: "Pointages & Emargement", href: "/parametres/pointages", icon: Clock, accentColor: "text-emerald-400" },
-      { label: "Roles & Permissions", href: "/parametres/roles-permissions", icon: Users, badge: "RBAC", accentColor: "text-blue-400" },
+      { label: "Pointages & Émargement", href: "/parametres/pointages", icon: Clock, accentColor: "text-emerald-400" },
+      { label: "Rôles & Permissions", href: "/parametres/roles-permissions", icon: Users, badge: "RBAC", accentColor: "text-blue-400" },
       { label: "Direction principale", href: "/parametres/direction", icon: ShieldCheck, accentColor: "text-amber-400" },
-      { label: "Baremes Commissions", href: "/parametres/commissions", icon: Percent, accentColor: "text-purple-400" },
+      { label: "Barèmes Commissions", href: "/parametres/commissions", icon: Percent, accentColor: "text-purple-400" },
       { label: "Notifications & Emails", href: "/parametres/notifications", icon: Mail, accentColor: "text-cyan-400" },
       { label: "Configuration Agence", href: "/parametres/agence", icon: Building2, accentColor: "text-indigo-400" },
       { label: "Journal d'Audit", href: "/parametres/audit", icon: History, accentColor: "text-neutral-400" },
       { label: "Sauvegardes DB", href: "/parametres/sauvegardes", icon: Database, accentColor: "text-emerald-400" },
-      { label: "Mises a jour", href: "/parametres/mises-a-jour", icon: RefreshCw, badge: "Deploy", accentColor: "text-cyan-400" },
+      { label: "Mises à jour", href: "/parametres/mises-a-jour", icon: RefreshCw, badge: "Deploy", accentColor: "text-cyan-400" },
     ],
   },
 ];
@@ -180,6 +184,7 @@ const COMMERCIAL_NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Production Commerciale", href: "/production-commerciale", icon: Kanban, accentColor: "text-emerald-400" },
       { label: "Calendrier Commercial", href: "/calendrier-commercial", icon: CalendarDays, accentColor: "text-blue-400" },
+      { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
     ],
   },
 ];
@@ -204,7 +209,8 @@ const TECHNICIAN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-emerald-500/20 to-blue-500/20",
     items: [
       { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
-      { label: "Calendrier Taches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
+      { label: "Calendrier Tâches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
+      { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
       { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
       { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ", accentColor: "text-emerald-400" },
     ],
@@ -241,19 +247,14 @@ export function Sidebar({
   };
 
   const scheduleSidebarHide = () => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = setTimeout(() => {
-      setHoverHidden(true);
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
-    }, 150);
+    }
   };
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (window.innerWidth >= 768) setHoverHidden(true);
-    });
     return () => {
-      cancelAnimationFrame(frame);
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
   }, []);
@@ -431,7 +432,7 @@ export function Sidebar({
             type="button"
             onClick={toggleCollapsed}
             className="sidebar-collapse-btn p-1.5 text-neutral-500 hover:text-cyan-400 hover:bg-neutral-800/80 rounded-lg transition-all cursor-pointer"
-            title={collapsed ? "Agrandir le menu" : "Reduire le menu"}
+            title={collapsed ? "Agrandir le menu" : "Réduire le menu"}
           >
             {collapsed ? (
               <ChevronRight className="w-4 h-4" />

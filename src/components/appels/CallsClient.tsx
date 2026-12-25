@@ -55,6 +55,7 @@ import {
   Trash2,
   Save,
 } from "lucide-react";
+import { CrmMobileFilters } from "@/components/common/CrmMobileFilters";
 
 interface CallItem {
   id: string;
@@ -854,6 +855,9 @@ export function CallsClient({
       {activeTab === "prospects10" && (
         <div className="space-y-4">
           {/* Filters Bar */}
+          <CrmMobileFilters
+            activeCount={[search, selectedSector, selectedWilaya, selectedStatus, selectedCallStatus, selectedCommercial].filter(Boolean).length}
+          >
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 bg-neutral-900/60 border border-neutral-800 p-3 rounded-2xl">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
@@ -941,10 +945,30 @@ export function CallsClient({
               ))}
             </select>
           </div>
+          </CrmMobileFilters>
 
           {/* TABLEAU EXACTEMENT IDENTIQUE A PROSPECTION */}
           <div className="bg-neutral-900/80 border border-neutral-800/80 rounded-2xl overflow-hidden shadow-xl w-full min-w-0">
-            <div className="w-full overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700 min-w-0">
+            <div className="md:hidden divide-y divide-neutral-800">
+              {paginatedProspects.length === 0 ? (
+                <p className="py-10 text-center text-xs text-neutral-500">
+                  Aucun prospect dans les appels pour le moment.
+                </p>
+              ) : (
+                paginatedProspects.map((prospect) => (
+                  <button
+                    key={prospect.id}
+                    type="button"
+                    onClick={() => openEditModal(prospect)}
+                    className="w-full text-left p-3"
+                  >
+                    <div className="font-bold text-sm text-neutral-100">{prospect.companyName}</div>
+                    <div className="text-xs text-neutral-400">{prospect.phone} · {prospect.callStatus || "Appel"}</div>
+                  </button>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block w-full overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700 min-w-0">
               <table className="w-full text-left text-xs whitespace-nowrap">
                 <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                   <tr>

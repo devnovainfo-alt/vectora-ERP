@@ -1,6 +1,17 @@
+import { UnavailableModule } from "@/components/common/UnavailableModule";
+import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
-/** L'assistant IA a été supprimé : redirection vers le tableau de bord. */
-export default function AssistantIaPage() {
-  redirect("/dashboard");
+export default async function AssistantIaPage() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  return (
+    <UnavailableModule
+      title="Assistant IA retiré"
+      message="L'assistant IA n'est plus disponible. La prospection et la production restent accessibles depuis le menu."
+      href="/prospection"
+      hrefLabel="Ouvrir la prospection"
+    />
+  );
 }

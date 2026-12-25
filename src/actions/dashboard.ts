@@ -10,6 +10,7 @@ import {
   type MonthlyGoalDisplay,
 } from "@/lib/goals-sync";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
+import { isVirginProspect } from "@/lib/utils";
 
 export interface DashboardMetricsResult {
   role: string;
@@ -23,6 +24,7 @@ export interface DashboardMetricsResult {
 
   // Données Communes & Direction
   totalProspects: number;
+  virginProspects: number;
   newProspects: number;
   interestedProspects: number;
   convertedProspects: number;
@@ -30,6 +32,7 @@ export interface DashboardMetricsResult {
   totalCalls: number;
   upcomingAppointments: number;
   activeClients: number;
+  signedClients: number;
   totalContractValue: number;
   totalCollected: number;
   balanceRemaining: number;
@@ -188,6 +191,11 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
 
   // 1. Prospects metrics de base
   const totalProspects = await prisma.prospect.count({ where: repFilter });
+  const prospectFlags = await prisma.prospect.findMany({
+    where: repFilter,
+    select: { status: true, callStatus: true, rawState: true, response: true, notes: true },
+  });
+  const virginProspects = prospectFlags.filter((prospect) => isVirginProspect(prospect)).length;
   const newProspects = await prisma.prospect.count({
     where: { ...repFilter, status: ProspectStatus.NEW },
   });
@@ -215,9 +223,14 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
   });
 
   // 4. Clients & Finance
-  const activeClients = await prisma.client.count({
-    where: { ...repFilter, status: ClientStatus.ACTIVE },
-  });
+  const [activeClients, signedClients] = await Promise.all([
+    prisma.client.count({
+      where: { ...repFilter, status: ClientStatus.ACTIVE },
+    }),
+    prisma.client.count({
+      where: repFilter,
+    }),
+  ]);
 
   let totalContractValue = 0;
   let totalCollected = 0;
@@ -716,6 +729,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
     myMonthlyGoals,
     allTeamGoals,
     totalProspects,
+    virginProspects,
     newProspects,
     interestedProspects,
     convertedProspects,
@@ -723,6 +737,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
     totalCalls,
     upcomingAppointments,
     activeClients,
+    signedClients,
     totalContractValue,
     totalCollected,
     balanceRemaining,

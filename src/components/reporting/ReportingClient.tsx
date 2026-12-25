@@ -201,7 +201,7 @@ export function ReportingClient({ initialData }: ReportingClientProps) {
             <span className="text-sm font-normal text-emerald-500/80">DA</span>
           </div>
           <p className="text-xs text-neutral-400 mt-1">
-            Facturé : {data.finance.totalInvoiced.toLocaleString("fr-FR")} DA
+            Période sélectionnée · facturé {data.finance.totalInvoiced.toLocaleString("fr-FR")} DA
           </p>
         </div>
 
@@ -263,19 +263,19 @@ export function ReportingClient({ initialData }: ReportingClientProps) {
               Entonnoir Commercial
             </div>
             <span className="text-xs font-mono font-bold text-emerald-400">
-              {data.commercial.commercialConversionRate}% de conversion globale
+              {data.commercial.commercialConversionRate}% · clients créés / prospects créés sur la période
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div className="bg-neutral-950/60 p-3.5 rounded-xl border border-neutral-800 space-y-1">
-              <div className="text-xs text-neutral-400">Prospects Réceptionnés</div>
+              <div className="text-xs text-neutral-400">Prospects créés sur la période</div>
               <div className="text-xl font-bold font-mono text-neutral-100">
                 {data.commercial.totalProspects}
               </div>
             </div>
             <div className="bg-neutral-950/60 p-3.5 rounded-xl border border-neutral-800 space-y-1">
-              <div className="text-xs text-neutral-400">Clients Signés / Closés</div>
+              <div className="text-xs text-neutral-400">Clients créés sur la période</div>
               <div className="text-xl font-bold font-mono text-emerald-400">
                 {data.commercial.convertedClients}
               </div>

@@ -29,7 +29,7 @@ export async function getProductionKanban(params: {
     whereClause.domain = "COMMERCIAL";
   } else if (params.domain === "TECH") {
     // Inclut les anciennes tâches sans champ domain
-    whereClause.OR = [...(whereClause.OR || []), { domain: "TECH" }, { domain: null }, { domain: { isSet: false } }];
+    whereClause.domain = { not: "COMMERCIAL" };
   }
 
   if (params.assigneeId) {
@@ -865,7 +865,7 @@ export async function getTechnicianCalendarData(params?: {
   const domainFilter = params?.domain === "COMMERCIAL"
     ? { domain: "COMMERCIAL" }
     : params?.domain === "TECH"
-      ? { OR: [{ domain: "TECH" }, { domain: null }, { domain: { isSet: false } }] }
+      ? { domain: { not: "COMMERCIAL" } }
       : {};
 
   const tasks = await prisma.projectTask.findMany({

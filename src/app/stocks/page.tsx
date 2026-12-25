@@ -1,13 +1,17 @@
-import React from "react";
-import { AppShell } from "@/components/layout/AppShell";
+import { UnavailableModule } from "@/components/common/UnavailableModule";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { getStocksAndAssetsAction } from "@/actions/stocks";
-import { StocksClient } from "@/components/stocks/StocksClient";
 
 export default async function StocksPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  redirect("/dashboard");
+  return (
+    <UnavailableModule
+      title="Stocks indisponible"
+      message="Le module Stocks n'est plus ouvert dans cette version. Les achats et les fournisseurs restent disponibles."
+      href="/achats"
+      hrefLabel="Ouvrir Achats & Commandes"
+    />
+  );
 }

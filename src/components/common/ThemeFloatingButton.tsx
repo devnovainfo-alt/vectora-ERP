@@ -21,7 +21,7 @@ export function ThemeFloatingButton() {
   ];
 
   return (
-    <div className="fixed bottom-20 right-3 sm:bottom-4 sm:right-4 z-40 flex flex-col items-end gap-2 select-none">
+    <div className="fixed bottom-20 right-3 sm:bottom-4 sm:right-4 z-40 hidden sm:flex flex-col items-end gap-2 select-none">
       {/* Expanded Palette Dock */}
       {expanded && (
         <div className="p-2.5 rounded-2xl bg-neutral-900/95 backdrop-blur-xl border border-neutral-700/80 shadow-2xl space-y-2 animate-in fade-in slide-in-from-bottom-3 duration-200 w-[calc(100vw-2rem)] sm:w-64 max-w-xs">

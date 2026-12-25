@@ -333,7 +333,7 @@ export function FacturationClient({
             {kpis.totalBilled.toLocaleString("fr-FR")} <span className="text-sm font-normal text-neutral-400">DA</span>
           </div>
           <p className="text-xs text-neutral-400 mt-1">
-            {kpis.totalInvoices} facture{kpis.totalInvoices > 1 ? "s" : ""} émises
+            Toutes les factures émises
           </p>
         </div>
 
@@ -350,9 +350,7 @@ export function FacturationClient({
             {kpis.totalCollected.toLocaleString("fr-FR")} <span className="text-sm font-normal text-emerald-500/80">DA</span>
           </div>
           <p className="text-xs text-neutral-400 mt-1">
-            {kpis.totalBilled > 0
-              ? Math.round((kpis.totalCollected / kpis.totalBilled) * 100)
-              : 0}% du total facturé
+            Encaissements rattachés aux factures
           </p>
         </div>
 
@@ -447,7 +445,9 @@ export function FacturationClient({
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-neutral-400">
                     <Receipt className="w-8 h-8 mx-auto mb-2 text-neutral-500 opacity-40" />
-                    Aucune facture trouvée pour ces critères.
+                    {invoices.length === 0 && activeStatus === "ALL" && !searchQuery.trim()
+                      ? "Aucune facture n'a encore été émise."
+                      : "Aucune facture ne correspond à ces critères."}
                   </td>
                 </tr>
               ) : (

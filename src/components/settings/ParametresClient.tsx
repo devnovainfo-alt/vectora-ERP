@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useTransition } from "react";
+import { formatAuditSentence } from "@/lib/auditFormat";
 import { useRouter } from "next/navigation";
 import {
   Settings,
@@ -275,6 +276,7 @@ export function ParametresClient({
   const [userSearchQuery, setUserSearchQuery] = useState("");
   const [requestActionLoadingId, setRequestActionLoadingId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -1701,7 +1703,8 @@ export function ParametresClient({
                   </tr>
                 ) : (
                   auditLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-neutral-800/30 transition">
+                    <React.Fragment key={log.id}>
+                    <tr className="hover:bg-neutral-800/30 transition">
                       <td className="py-3 px-4 font-mono text-xs text-neutral-400 whitespace-nowrap">
                         {new Date(log.createdAt).toLocaleString("fr-FR")}
                       </td>
@@ -1716,10 +1719,44 @@ export function ParametresClient({
                       <td className="py-3 px-4 text-xs text-neutral-400">
                         {log.module}
                       </td>
-                      <td className="py-3 px-4 text-xs font-mono text-neutral-400 max-w-md truncate">
-                        {log.details || "—"}
+                      <td className="py-3 px-4 text-xs text-neutral-200 max-w-md">
+                        <div className="flex items-start justify-between gap-2">
+                          <span>
+                            {formatAuditSentence({
+                              action: log.action,
+                              module: log.module,
+                              details: log.details,
+                              userName: log.user?.name,
+                            })}
+                          </span>
+                          {log.details && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedAuditId(expandedAuditId === log.id ? null : log.id)}
+                              className="shrink-0 text-[11px] font-semibold text-blue-400 hover:text-blue-300"
+                            >
+                              {expandedAuditId === log.id ? "Masquer" : "Détail"}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
+                    {expandedAuditId === log.id && log.details && (
+                      <tr>
+                        <td colSpan={5} className="px-4 pb-3">
+                          <pre className="p-3 rounded-xl bg-neutral-950 text-[11px] font-mono text-neutral-300 overflow-x-auto border border-neutral-800">
+                            {(() => {
+                              try {
+                                return JSON.stringify(JSON.parse(log.details), null, 2);
+                              } catch {
+                                return log.details;
+                              }
+                            })()}
+                          </pre>
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   ))
                 )}
               </tbody>

@@ -6,6 +6,7 @@ import { Header } from "./Header";
 import { ROLES } from "@/lib/constants";
 import { cookies } from "next/headers";
 import { SidebarProvider } from "./SidebarContext";
+import { BreadcrumbLabelProvider } from "./BreadcrumbLabel";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -24,6 +25,7 @@ export async function AppShell({ children }: AppShellProps) {
 
   return (
     <SidebarProvider>
+      <BreadcrumbLabelProvider>
       <div className="app-root-canvas h-screen text-neutral-100 flex overflow-hidden w-full max-w-[100vw]">
         {/* Fixed Sidebar */}
         <Sidebar
@@ -41,6 +43,7 @@ export async function AppShell({ children }: AppShellProps) {
           </main>
         </div>
       </div>
+      </BreadcrumbLabelProvider>
     </SidebarProvider>
   );
 }

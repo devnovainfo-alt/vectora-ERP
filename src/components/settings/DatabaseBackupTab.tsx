@@ -124,10 +124,10 @@ export function DatabaseBackupTab() {
             </div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Database className="w-5 h-5 text-indigo-400" />
-              Protection Intégrale de la Base de Données (Neon PostgreSQL)
+              Protection intégrale de la base MongoDB
             </h2>
             <p className="text-xs text-neutral-400 max-w-2xl">
-              Toutes les 33 tables du CRM (Prospects, Clients, Appels, Relances, Factures, Employés, Pointages, Projets, Stocks, etc.) sont archivées en toute sécurité avec horodatage et déduplication.
+              Les tables actives du CRM Vectora Digital (Prospects, Clients, Appels, Relances, Factures, Employés, Pointages, Projets) sont archivées avec horodatage. Les fichiers s'appellent backup-vectora-….json.
             </p>
           </div>
 

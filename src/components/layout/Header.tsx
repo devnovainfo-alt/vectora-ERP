@@ -241,6 +241,15 @@ export function Header({ userName, userRole }: HeaderProps) {
 
       {/* Right Actions */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="header-icon-btn p-2 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-900 rounded-xl sm:hidden transition-colors cursor-pointer"
+          title="Changer le thème"
+        >
+          <Palette className="w-4 h-4" />
+        </button>
+
         {/* Quick Actions Menu (Nouveau prospect, facture, etc.) */}
         <QuickActionsMenu />
 
@@ -404,7 +413,7 @@ export function Header({ userName, userRole }: HeaderProps) {
                 {userName || "Administrateur"}
               </span>
               <span className="user-profile-role text-[10px] text-cyan-400 font-semibold">
-                {userRole || "Admin"}
+                Vectora Digital · {userRole || "Admin"}
               </span>
             </div>
             <ChevronDown

@@ -30,11 +30,9 @@ export default function GlobalError({
           <p className="text-xs text-neutral-400 leading-relaxed">
             Le système a intercepté une anomalie technique. Aucune donnée n'a été corrompue.
           </p>
-          {error?.message && (
-            <div className="mt-3 p-2.5 rounded-lg bg-neutral-950/80 border border-neutral-800/80 text-neutral-400 font-mono text-[11px] text-left break-all max-h-24 overflow-y-auto">
-              {error.message}
-            </div>
-          )}
+          <p className="text-xs text-neutral-500 leading-relaxed">
+            Réessayez, ou revenez au tableau de bord. Le détail technique reste dans le journal du serveur.
+          </p>
         </div>
 
         <div className="flex items-center justify-center gap-3 pt-2">

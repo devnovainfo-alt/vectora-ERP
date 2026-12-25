@@ -359,7 +359,14 @@ export function DocumentsExplorerView({
           <FolderOpen className="w-10 h-10 text-neutral-600 mx-auto" />
           <h3 className="text-sm font-semibold text-neutral-300">Aucun document trouvé</h3>
           <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-            Aucun fichier ne correspond à vos filtres actuels.
+            {initialData.documents.length === 0 &&
+            activeCategory === "ALL" &&
+            selectedClientId === "ALL" &&
+            selectedProjectId === "ALL" &&
+            selectedFileType === "ALL" &&
+            !search.trim()
+              ? "Aucun document n'a encore été ajouté."
+              : "Aucun fichier ne correspond à vos filtres actuels."}
           </p>
           <Button onClick={() => setIsUploadModalOpen(true)} variant="outline" size="sm" className="mt-2">
             Ajouter un document

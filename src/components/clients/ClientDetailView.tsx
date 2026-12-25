@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { SetBreadcrumbLabel } from "@/components/layout/BreadcrumbLabel";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -1091,6 +1092,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
 
   return (
     <div className="space-y-6">
+      <SetBreadcrumbLabel label={clientData.companyName} />
       {/* Top Breadcrumb & Back */}
       <div className="flex items-center justify-between">
         <Link
@@ -1100,18 +1102,6 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
           <ArrowLeft className="w-4 h-4" />
           <span>Retour à la liste des clients</span>
         </Link>
-
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setOpenDeleteModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/20 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
-            title="Supprimer définitivement ce client (Admin)"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Supprimer le client</span>
-          </button>
-        )}
       </div>
 
       {/* Main Header Card with Monthly Contract Focus */}

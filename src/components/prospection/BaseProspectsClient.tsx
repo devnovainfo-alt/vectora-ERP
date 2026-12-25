@@ -57,6 +57,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import * as XLSX from "xlsx";
+import { CrmMobileFilters } from "@/components/common/CrmMobileFilters";
 import { ProspectAiEmailModal } from "@/components/prospection/ProspectAiEmailModal";
 
 interface ProspectItem {
@@ -1178,6 +1179,9 @@ export function BaseProspectsClient({
       </div>
 
       {/* Filters Bar */}
+      <CrmMobileFilters
+        activeCount={[search, selectedSector, selectedWilaya, selectedStatus, selectedCallStatus, selectedCommercial].filter(Boolean).length}
+      >
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-3 bg-neutral-900/60 border border-neutral-800 p-3 rounded-2xl">
         <div className="relative md:col-span-3 xl:col-span-2">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
@@ -1264,10 +1268,55 @@ export function BaseProspectsClient({
           ))}
         </select>
       </div>
+      </CrmMobileFilters>
 
       {/* Global Table */}
       <div className="rounded-2xl border border-neutral-800 bg-neutral-900/40 overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-neutral-800">
+          {paginatedProspects.length === 0 ? (
+            <p className="py-10 text-center text-xs text-neutral-500">
+              {prospects.length === 0
+                ? "Aucun prospect n'est encore enregistré dans la base."
+                : "Aucun prospect ne correspond aux filtres sélectionnés."}
+            </p>
+          ) : (
+            paginatedProspects.map((prospect) => (
+              <div key={prospect.id} className="p-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenEditModal(prospect)}
+                  className="w-full text-left"
+                >
+                  <div className="font-bold text-sm text-neutral-100">{prospect.companyName}</div>
+                  <div className="text-xs text-neutral-400">{prospect.phone} · {prospect.sector}</div>
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={prospect.callStatus || ""}
+                    onChange={(e) => handleInlineFieldChange(prospect.id, "callStatus", e.target.value)}
+                    className="h-8 px-2 text-[11px] bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-200"
+                  >
+                    <option value="">— Appel —</option>
+                    <option value="EFFECTUE">EFFECTUE</option>
+                    <option value="PAS DE REPONSE">PAS DE REPONSE</option>
+                    <option value="A RAPPELER">A RAPPELER</option>
+                  </select>
+                  <select
+                    value={prospect.assignedTo?.id || ""}
+                    onChange={(e) => handleInlineFieldChange(prospect.id, "assignedToId", e.target.value)}
+                    className="h-8 px-2 text-[11px] bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-200"
+                  >
+                    <option value="">Non assigné</option>
+                    {salesUsers.map((u) => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
@@ -1285,7 +1334,9 @@ export function BaseProspectsClient({
               {paginatedProspects.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-neutral-500">
-                    Aucun prospect trouvé dans la base pour les filtres sélectionnés.
+                    {prospects.length === 0
+                      ? "Aucun prospect n'est encore enregistré dans la base."
+                      : "Aucun prospect ne correspond aux filtres sélectionnés."}
                   </td>
                 </tr>
               ) : (
