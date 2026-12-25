@@ -12,7 +12,7 @@ export interface ThemeConfig {
   subtitle: string;
   description: string;
   category: ThemeCategory;
-  mode: "light" | "dark" | "glass";
+  mode: "light" | "dark";
   dotColor: string;
   gradient: string;
   badgeColor: string;
@@ -54,20 +54,20 @@ export const THEMES: Record<ThemeName, ThemeConfig> = {
     bgHex: "#080b11",
   },
 
-  // ==================== 3. STYLE IPHONE GLASS ====================
+  // ==================== 3. GLASSMORPHISM SOFT ====================
   glass: {
     id: "glass",
-    name: "iPhone Glass",
-    subtitle: "Liquid Glassmorphism iOS",
-    description: "Inspiré de l'iPhone Apple — Effet verre dépoli translucide, reflets liquides, flou d'arrière-plan et cartes flottantes.",
+    name: "Glassmorphism Soft",
+    subtitle: "Verre dépoli lumineux",
+    description: "Surfaces translucides, flou doux, bordures claires et fond pastel. Style par défaut de l'ERP.",
     category: "glass",
-    mode: "glass",
-    dotColor: "bg-sky-400",
-    gradient: "from-sky-400 via-indigo-500 to-purple-500",
-    badgeColor: "bg-sky-500/20 text-sky-200 border-sky-400/40",
-    previewBg: "bg-[#0c101d]",
-    primaryHex: "#38bdf8",
-    bgHex: "#0c101d",
+    mode: "light",
+    dotColor: "bg-[#4f7cff]",
+    gradient: "from-[#8eb0ff] via-[#4f7cff] to-[#8b7cf6]",
+    badgeColor: "bg-white/70 text-[#1d3f9a] border-white",
+    previewBg: "bg-[#e7eefc]",
+    primaryHex: "#4f7cff",
+    bgHex: "#e7eefc",
   },
 };
 
@@ -82,17 +82,21 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeName>("light");
+  const [theme, setThemeState] = useState<ThemeName>("glass");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const migrated = localStorage.getItem("boostera-theme-soft");
     const saved = localStorage.getItem("boostera-theme") as ThemeName | null;
-    if (saved && THEMES[saved]) {
+    if (!migrated) {
+      localStorage.setItem("boostera-theme-soft", "1");
+      applyTheme("glass");
+    } else if (saved && THEMES[saved]) {
       applyTheme(saved);
     } else {
-      applyTheme("light");
+      applyTheme("glass");
     }
   }, []);
 
@@ -105,7 +109,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       document.documentElement.setAttribute("data-theme-mode", config.mode);
 
       document.documentElement.classList.remove("light", "dark", "glass");
-      document.documentElement.classList.add(config.mode);
+      if (newTheme === "glass") {
+        document.documentElement.classList.add("glass", "light");
+      } else {
+        document.documentElement.classList.add(config.mode);
+      }
 
       if (config.mode === "light") {
         document.documentElement.classList.remove("dark");
@@ -117,7 +125,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
       document.cookie = `boostera-theme=${newTheme}; path=/; max-age=31536000; SameSite=Lax`;
       const metaTheme = document.querySelectorAll('meta[name="theme-color"]');
-      const nextColor = config.mode === "light" ? "#f3f6fc" : config.mode === "glass" ? "#090d16" : "#080b11";
+      const nextColor = newTheme === "glass" ? "#e7eefc" : config.mode === "light" ? "#f3f6fc" : "#080b11";
       metaTheme.forEach((el) => el.setAttribute("content", nextColor));
     }
   };

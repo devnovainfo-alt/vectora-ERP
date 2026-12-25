@@ -54,8 +54,8 @@ export default function RootLayout({
   return (
     <html
       lang="fr"
-      className={`${geistSans.variable} ${geistMono.variable} light h-full antialiased`}
-      data-theme="light"
+      className={`${geistSans.variable} ${geistMono.variable} glass light h-full antialiased`}
+      data-theme="glass"
       data-theme-mode="light"
       suppressHydrationWarning
     >
@@ -69,15 +69,23 @@ export default function RootLayout({
             __html: `
               (function() {
                 try {
-                  var saved = localStorage.getItem('boostera-theme') || 'light';
-                  if (saved !== 'light' && saved !== 'dark' && saved !== 'glass') {
-                    saved = 'light';
+                  var migrated = localStorage.getItem('boostera-theme-soft');
+                  var saved = localStorage.getItem('boostera-theme') || 'glass';
+                  if (!migrated) {
+                    saved = 'glass';
+                    localStorage.setItem('boostera-theme-soft', '1');
+                    localStorage.setItem('boostera-theme', 'glass');
                   }
+                  if (saved !== 'light' && saved !== 'dark' && saved !== 'glass') {
+                    saved = 'glass';
+                  }
+                  var mode = saved === 'dark' ? 'dark' : 'light';
                   document.documentElement.setAttribute('data-theme', saved);
-                  document.documentElement.setAttribute('data-theme-mode', saved);
+                  document.documentElement.setAttribute('data-theme-mode', mode);
                   document.documentElement.classList.remove('light', 'dark', 'glass');
-                  document.documentElement.classList.add(saved);
-                  if (saved === 'light') {
+                  document.documentElement.classList.add(saved === 'glass' ? 'glass' : mode);
+                  if (saved === 'glass') document.documentElement.classList.add('light');
+                  if (mode === 'light') {
                     document.documentElement.classList.remove('dark');
                     document.documentElement.style.colorScheme = 'light';
                   } else {
@@ -90,7 +98,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-full bg-neutral-950 text-neutral-100 font-sans theme-transition">
+      <body className="min-h-full bg-transparent text-neutral-100 font-sans theme-transition">
         <ThemeProvider>
           <ThemeSwitcherModal />
           <ThemeFloatingButton />

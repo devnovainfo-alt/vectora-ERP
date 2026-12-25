@@ -8,7 +8,7 @@ export function ThemeFloatingButton() {
   const { theme, setTheme, setIsModalOpen } = useTheme();
   const [expanded, setExpanded] = useState(false);
 
-  const currentTheme = THEMES[theme] || THEMES.light;
+  const currentTheme = THEMES[theme] || THEMES.glass;
 
   const themeOptions: {
     key: ThemeName;
@@ -17,7 +17,7 @@ export function ThemeFloatingButton() {
   }[] = [
     { key: "light", label: "Clair", icon: Sun },
     { key: "dark", label: "Dark", icon: Moon },
-    { key: "glass", label: "Glass iOS", icon: Smartphone },
+    { key: "glass", label: "Soft", icon: Smartphone },
   ];
 
   return (
