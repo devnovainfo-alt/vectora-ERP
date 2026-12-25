@@ -1909,6 +1909,24 @@ html.light:not(.glass) .text-gradient-brand {
   opacity: 0;
 }
 
+.remarks-sidebar {
+  background: rgba(10, 14, 24, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+html.glass .remarks-sidebar,
+[data-theme="glass"] .remarks-sidebar {
+  background: rgba(255, 255, 255, 0.72);
+  border-left-color: rgba(255, 255, 255, 0.86);
+  box-shadow: -18px 0 40px rgba(79, 124, 255, 0.12);
+}
+
+html.light:not(.glass) .remarks-sidebar {
+  background: #ffffff;
+  border-left-color: #dbe3f0;
+}
+
 /* ========================================================
    ACCESSIBILITY: REDUCED MOTION & FORCED COLORS
    ======================================================== */

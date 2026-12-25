@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { FOLLOWUP_STATUSES, APPOINTMENT_TYPES } from "@/lib/constants";
 import { FollowUpStatus, CallResult } from "@prisma/client";
 import { formatDate, toLocalDateString, buildWhatsAppUrl } from "@/lib/utils";
@@ -19,9 +19,11 @@ import {
   updateFollowUpRemarksAndNotesAction,
 } from "@/actions/followups";
 import { updateProspectField } from "@/actions/prospects";
+import { updateClientRemarksAction } from "@/actions/clients";
+import { RemarksSidebar } from "@/components/common/RemarksSidebar";
 import { Modal } from "@/components/ui/Modal";
-import { RemarkHistory } from "@/components/common/RemarkHistory";
-import { getLatestRemarkText, getRemarksSearchText } from "@/lib/remarks";
+import { RemarkHistory, RemarkHistoryHandle } from "@/components/common/RemarkHistory";
+import { getLatestRemarkText, getRemarksSearchText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
@@ -46,7 +48,6 @@ import {
   X,
   MessageSquare,
   RotateCcw,
-  Tag,
   ChevronDown,
   Check,
   Loader2,
@@ -229,10 +230,10 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
   const [remarksModalOpen, setRemarksModalOpen] = useState(false);
   const [targetRemarksItem, setTargetRemarksItem] = useState<FollowUpItem | null>(null);
   const [editProspectNotes, setEditProspectNotes] = useState("");
-  const [editProspectResponse, setEditProspectResponse] = useState("");
-  const [editFollowUpNotes, setEditFollowUpNotes] = useState("");
+  const remarksRef = useRef<RemarkHistoryHandle>(null);
   const [isSavingRemarks, setIsSavingRemarks] = useState(false);
   const [remarksError, setRemarksError] = useState<string | null>(null);
+  const [remarksContact, setRemarksContact] = useState<NormalizedContact | null>(null);
 
   // Partition Prospection vs Rendez-vous (Partie Spéciale)
   const prospectionFollowUps = useMemo(
@@ -353,9 +354,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
   const openRemarksModal = (item: FollowUpItem) => {
     const contact = getContactInfo(item);
     setTargetRemarksItem(item);
-    setEditProspectNotes(contact.notes || "");
-    setEditProspectResponse(contact.response || "");
-    setEditFollowUpNotes(item.notes && !item.notes.startsWith("Relance Étape") ? item.notes : "");
+    setEditProspectNotes(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes));
     setRemarksError(null);
     setRemarksModalOpen(true);
   };
@@ -369,9 +368,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
     setIsSavingRemarks(true);
     setRemarksError(null);
 
-    const newProspectNotes = editProspectNotes.trim() || null;
-    const newProspectResponse = editProspectResponse.trim() || null;
-    const newFollowUpNotes = editFollowUpNotes.trim() || null;
+    const newProspectNotes = (remarksRef.current?.commitDraft() || editProspectNotes).trim() || null;
 
     // Optimistic UI Update
     setFollowUps((prev) =>
@@ -381,9 +378,8 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
         if (f.id === targetRemarksItem.id) {
           return {
             ...f,
-            notes: newFollowUpNotes || f.notes,
             prospect: f.prospect
-              ? { ...f.prospect, notes: newProspectNotes, response: newProspectResponse }
+              ? { ...f.prospect, notes: newProspectNotes, response: null }
               : null,
             client: f.client ? { ...f.client, notes: newProspectNotes } : null,
           };
@@ -392,7 +388,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
           return {
             ...f,
             prospect: f.prospect
-              ? { ...f.prospect, notes: newProspectNotes, response: newProspectResponse }
+              ? { ...f.prospect, notes: newProspectNotes, response: null }
               : null,
             client: f.client ? { ...f.client, notes: newProspectNotes } : null,
           };
@@ -407,14 +403,13 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
         prospectId: targetRemarksItem.prospect?.id || null,
         clientId: targetRemarksItem.client?.id || null,
         notes: newProspectNotes,
-        response: newProspectResponse,
-        followUpNotes: newFollowUpNotes,
+        response: null,
       });
 
       if (res.success) {
         setFeedbackMessage({
           type: "success",
-          text: `✓ Remarques et réponses pour "${contact.companyName}" enregistrées avec succès.`,
+          text: `✓ Remarques pour "${contact.companyName}" enregistrées avec succès.`,
         });
         setRemarksModalOpen(false);
         setTargetRemarksItem(null);
@@ -496,18 +491,10 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
 
     // 7. Présence de remarques / réponses
     if (filterHasRemarks === "WITH") {
-      const hasAny = Boolean(
-        (contact.notes && contact.notes.trim()) ||
-        (contact.response && contact.response.trim()) ||
-        (f.notes && f.notes.trim() && !f.notes.startsWith("Relance Étape"))
-      );
+      const hasAny = Boolean(getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, f.notes)));
       if (!hasAny) return false;
     } else if (filterHasRemarks === "WITHOUT") {
-      const hasAny = Boolean(
-        (contact.notes && contact.notes.trim()) ||
-        (contact.response && contact.response.trim()) ||
-        (f.notes && f.notes.trim() && !f.notes.startsWith("Relance Étape"))
-      );
+      const hasAny = Boolean(getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, f.notes)));
       if (hasAny) return false;
     }
 
@@ -523,8 +510,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
       f.user.name.toLowerCase().includes(q) ||
       (f.notes && f.notes.toLowerCase().includes(q)) ||
       (f.appointment?.title && f.appointment.title.toLowerCase().includes(q)) ||
-      getRemarksSearchText(contact.notes).includes(q) ||
-      (contact.response && contact.response.toLowerCase().includes(q))
+      getRemarksSearchText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, f.notes)).includes(q)
     );
   });
 
@@ -1407,7 +1393,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
             {/* 7. Remarques & Réponses */}
             <div className="space-y-1">
               <label className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block">
-                Remarques & Réponses :
+                Remarques :
               </label>
               <select
                 value={filterHasRemarks}
@@ -1417,7 +1403,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                 }`}
               >
                 <option value="ALL">Toutes (avec ou sans)</option>
-                <option value="WITH">💬 Avec remarques / réponses</option>
+                <option value="WITH">💬 Avec remarques</option>
                 <option value="WITHOUT">Sans remarques</option>
               </select>
             </div>
@@ -1527,7 +1513,14 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                   <div>
                     <h3 className="text-base font-bold text-neutral-100 flex items-center gap-1.5">
                       <Building className="w-4 h-4 text-blue-400 shrink-0" />
-                      <span className="truncate">{contact.companyName}</span>
+                      <button
+                        type="button"
+                        onClick={() => setRemarksContact(contact)}
+                        className="truncate text-left hover:text-blue-400 hover:underline cursor-pointer"
+                        title="Ouvrir les remarques"
+                      >
+                        {contact.companyName}
+                      </button>
                       {!contact.isProspect && (
                         <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
                           Client
@@ -1611,60 +1604,38 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
                         <MessageSquare className="w-3 h-3 text-amber-400" />
-                        <span>Remarques & Réponses</span>
+                        <span>Remarques</span>
                       </span>
                       <button
                         type="button"
                         onClick={() => openRemarksModal(item)}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold text-amber-300 hover:text-white bg-amber-500/10 hover:bg-amber-500/25 border border-amber-500/20 transition-all cursor-pointer"
-                        title="Modifier la remarque, la réponse ou la note de relance"
+                        title="Modifier la remarque"
                       >
                         <Edit3 className="w-2.5 h-2.5" />
-                        <span>{contact.notes || contact.response ? "Modifier" : "+ Ajouter"}</span>
+                        <span>{getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes)) ? "Modifier" : "+ Ajouter"}</span>
                       </button>
                     </div>
 
-                    {getLatestRemarkText(contact.notes) && (
+                    {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes)) && (
                       <div
                         onClick={() => openRemarksModal(item)}
                         className="bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 p-2 rounded-xl text-xs text-amber-200 cursor-pointer transition-colors group"
                         title="Cliquer pour modifier la remarque"
                       >
                         <p className="font-medium text-amber-100 whitespace-normal line-clamp-3">
-                          {getLatestRemarkText(contact.notes)}
+                          {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes))}
                         </p>
                       </div>
                     )}
 
-                    {contact.response && contact.response !== getLatestRemarkText(contact.notes) && (
-                      <p
-                        onClick={() => openRemarksModal(item)}
-                        className="text-[11px] text-neutral-300 px-1 cursor-pointer hover:text-white transition-colors"
-                        title="Cliquer pour modifier la réponse"
-                      >
-                        <span className="text-neutral-500 font-semibold">Réponse :</span> {contact.response}
-                      </p>
-                    )}
-
-                    {getLatestRemarkText(item.notes) &&
-                      !getLatestRemarkText(item.notes).startsWith("Relance Étape") &&
-                      getLatestRemarkText(item.notes) !== getLatestRemarkText(contact.notes) && (
-                        <p
-                          onClick={() => openRemarksModal(item)}
-                          className="text-[11px] text-neutral-400 italic bg-neutral-950/40 hover:bg-neutral-950/70 p-2 rounded-lg border border-neutral-850 hover:border-neutral-700 whitespace-normal cursor-pointer transition-colors"
-                          title="Cliquer pour modifier la note"
-                        >
-                          Note relance : "{getLatestRemarkText(item.notes)}"
-                        </p>
-                      )}
-
-                    {!contact.notes && !contact.response && (!item.notes || item.notes.startsWith("Relance Étape")) && (
+                    {!getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes)) && (
                       <button
                         type="button"
                         onClick={() => openRemarksModal(item)}
                         className="w-full py-2 px-2 text-[11px] text-neutral-500 hover:text-amber-300 bg-neutral-950/40 hover:bg-amber-500/5 border border-dashed border-neutral-800 hover:border-amber-500/30 rounded-xl text-center transition-all cursor-pointer"
                       >
-                        + Ajouter une remarque ou réponse
+                        + Ajouter une remarque
                       </button>
                     )}
                   </div>
@@ -1746,7 +1717,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                   <th className="py-3 px-3">ADRESS</th>
                   <th className="py-3 px-3">APPEL</th>
                   <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
-                  <th className="py-3 px-3 min-w-[220px] max-w-[320px] text-amber-700 dark:text-amber-400 font-bold">REMARQUES DU PROSPECT</th>
+                  <th className="py-3 px-3 min-w-[220px] max-w-[320px] text-amber-700 dark:text-amber-400 font-bold">REMARQUES</th>
                   <th className="py-3 px-3">DATE PRÉVUE</th>
                   <th className="py-3 px-3 text-center">{activeSection === "rdv" ? "DÉLAI / RDV" : "ÉTAPE"}</th>
                   <th className="py-3 px-3">STATUT</th>
@@ -1787,9 +1758,14 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-1.5 max-w-[220px] truncate">
                           <Building className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                          <span className="font-bold text-neutral-100 truncate">
+                          <button
+                            type="button"
+                            onClick={() => setRemarksContact(contact)}
+                            className="font-bold text-neutral-100 truncate text-left hover:text-blue-400 hover:underline cursor-pointer"
+                            title="Ouvrir les remarques"
+                          >
                             {contact.companyName}
-                          </span>
+                          </button>
                           {!contact.isProspect && (
                             <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
                               Client
@@ -1974,7 +1950,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                       <td className="py-2.5 px-3 min-w-[240px] max-w-[340px]">
                         <div className="flex items-start justify-between gap-1.5 group">
                           <div className="space-y-1 flex-1 min-w-0">
-                            {getLatestRemarkText(contact.notes) ? (
+                            {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes)) ? (
                               <div
                                 onClick={() => openRemarksModal(item)}
                                 className="text-xs bg-amber-500/10 dark:bg-amber-950/40 hover:bg-amber-500/15 border border-amber-500/30 dark:border-amber-500/30 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors shadow-xs"
@@ -1984,34 +1960,12 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                                   💬 Remarque :
                                 </span>
                                 <p className="font-semibold whitespace-normal line-clamp-2 text-neutral-900 dark:text-amber-100 leading-snug">
-                                  {getLatestRemarkText(contact.notes)}
+                                  {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes))}
                                 </p>
                               </div>
                             ) : null}
 
-                            {contact.response && contact.response !== getLatestRemarkText(contact.notes) ? (
-                              <p
-                                onClick={() => openRemarksModal(item)}
-                                className="text-[11px] text-neutral-800 dark:text-neutral-200 whitespace-normal line-clamp-1 truncate pl-1 cursor-pointer hover:text-black dark:hover:text-white transition-colors"
-                                title="Cliquer pour modifier la réponse"
-                              >
-                                <span className="text-neutral-600 dark:text-neutral-400 font-bold">Rép :</span> {contact.response}
-                              </p>
-                            ) : null}
-
-                            {getLatestRemarkText(item.notes) &&
-                            !getLatestRemarkText(item.notes).startsWith("Relance Étape") &&
-                            getLatestRemarkText(item.notes) !== getLatestRemarkText(contact.notes) ? (
-                              <p
-                                onClick={() => openRemarksModal(item)}
-                                className="text-[10px] text-neutral-700 dark:text-neutral-400 italic whitespace-normal line-clamp-1 pl-1 cursor-pointer hover:text-neutral-900 dark:hover:text-neutral-300 transition-colors"
-                                title="Cliquer pour modifier la note"
-                              >
-                                Note : {getLatestRemarkText(item.notes)}
-                              </p>
-                            ) : null}
-
-                            {!contact.notes && !contact.response && (!item.notes || item.notes.startsWith("Relance Étape")) ? (
+                            {!getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes)) ? (
                               <button
                                 type="button"
                                 onClick={() => openRemarksModal(item)}
@@ -2028,7 +1982,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                             type="button"
                             onClick={() => openRemarksModal(item)}
                             className="p-1.5 rounded-lg bg-neutral-200/80 dark:bg-neutral-900/80 hover:bg-amber-500/20 text-neutral-700 dark:text-neutral-400 hover:text-amber-800 dark:hover:text-amber-300 border border-neutral-300 dark:border-neutral-800 hover:border-amber-500/30 transition-all cursor-pointer shrink-0 opacity-80 group-hover:opacity-100"
-                            title="Modifier les remarques et réponses"
+                            title="Modifier les remarques"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -2742,11 +2696,11 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
           setRemarksModalOpen(false);
           setTargetRemarksItem(null);
         }}
-        title="Modifier les remarques et réponses"
+        title="Modifier les remarques"
         description={
           targetRemarksItem
-            ? `Mise à jour des notes commerciales et retours pour ${getContactInfo(targetRemarksItem).companyName}`
-            : "Mise à jour des remarques et réponses"
+            ? `Mise à jour des remarques pour ${getContactInfo(targetRemarksItem).companyName}`
+            : "Mise à jour des remarques"
         }
         maxWidth="lg"
       >
@@ -2792,48 +2746,13 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                 <span className="text-[10px] text-neutral-500">Chaque remarque est enregistrée avec date et heure</span>
               </div>
               <RemarkHistory
+                ref={remarksRef}
                 value={editProspectNotes}
                 prospectId={targetRemarksItem.prospect?.id}
                 onChange={setEditProspectNotes}
                 placeholder="Écrire une nouvelle remarque (besoins, objections, contexte...)"
                 addLabel="Ajouter la remarque"
                 maxHeightClass="max-h-44"
-              />
-            </div>
-
-            {/* 2. Réponse du prospect */}
-            {remarksContact.isProspect && (
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5" />
-                    <span>Réponse du prospect (Retour immédiat ou synthèse de l&apos;échange) :</span>
-                  </label>
-                </div>
-                <textarea
-                  rows={2}
-                  value={editProspectResponse}
-                  onChange={(e) => setEditProspectResponse(e.target.value)}
-                  placeholder="Ex: Intéressé par une présentation, envoyer catalogue sur WhatsApp"
-                  className="w-full p-2.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors"
-                />
-              </div>
-            )}
-
-            {/* 3. Note spécifique de la relance */}
-            <div className="space-y-1.5 pt-1">
-              <label className="text-xs font-semibold text-neutral-300 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-blue-400" />
-                <span>Note interne de suivi de la relance :</span>
-              </label>
-              <RemarkHistory
-                value={editFollowUpNotes}
-                prospectId={targetRemarksItem.prospect?.id}
-                onChange={setEditFollowUpNotes}
-                placeholder="Ex: Relance prévue le 24/09 pour finaliser la proposition"
-                addLabel="Ajouter la note"
-                maxHeightClass="max-h-36"
-                compact
               />
             </div>
 
@@ -2862,6 +2781,42 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
           );
         })()}
       </Modal>
+
+      <RemarksSidebar
+        open={Boolean(remarksContact)}
+        recordName={remarksContact?.companyName || "Contact"}
+        value={
+          remarksContact?.isProspect
+            ? mergeLegacyFieldsIntoRemarks(remarksContact.notes, remarksContact.response)
+            : remarksContact?.notes
+        }
+        prospectId={remarksContact?.isProspect ? remarksContact.id : null}
+        onClose={() => setRemarksContact(null)}
+        onSave={async (next) => {
+          if (!remarksContact) return;
+          if (remarksContact.isProspect) {
+            await updateProspectField(remarksContact.id, "notes", next);
+            setFollowUps((prev) =>
+              prev.map((item) =>
+                item.prospect?.id === remarksContact.id
+                  ? { ...item, prospect: { ...item.prospect, notes: next, response: null } }
+                  : item
+              )
+            );
+            setRemarksContact((prev) => (prev ? { ...prev, notes: next, response: null } : prev));
+            return;
+          }
+          const res = await updateClientRemarksAction(remarksContact.id, next);
+          setFollowUps((prev) =>
+            prev.map((item) =>
+              item.client?.id === remarksContact.id
+                ? { ...item, client: { ...item.client, notes: res.notes } }
+                : item
+            )
+          );
+          setRemarksContact((prev) => (prev ? { ...prev, notes: res.notes } : prev));
+        }}
+      />
     </div>
   );
 }

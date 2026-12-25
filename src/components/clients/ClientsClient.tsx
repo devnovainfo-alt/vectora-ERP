@@ -9,7 +9,8 @@ import { CrmMobileFilters } from "@/components/common/CrmMobileFilters";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { formatCurrency, toLocalDateString, formatDate } from "@/lib/utils";
-import { createClientAction, deleteClientAction } from "@/actions/clients";
+import { createClientAction, deleteClientAction, updateClientRemarksAction } from "@/actions/clients";
+import { RemarksSidebar } from "@/components/common/RemarksSidebar";
 import {
   CustomOfferConfigurator,
   CustomOfferCalculationResult,
@@ -68,6 +69,7 @@ interface ClientItem {
   wilaya: string | null;
   status: ClientStatus;
   offerType: OfferType;
+  notes?: string | null;
   hasWebsite?: boolean;
   contractValue: number | { toString(): string };
   monthlyFee: number | { toString(): string };
@@ -178,6 +180,7 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
   const [search, setSearch] = useState(initialSearch);
 
   const [clientToDelete, setClientToDelete] = useState<ClientItem | null>(null);
+  const [remarksClient, setRemarksClient] = useState<ClientItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -702,9 +705,14 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
                           <Building className="w-4 h-4" />
                         </div>
                         <div className="min-w-0 max-w-xs">
-                          <p className="font-bold text-neutral-100 truncate text-xs" title={client.companyName}>
+                          <button
+                            type="button"
+                            onClick={() => setRemarksClient(client)}
+                            className="font-bold text-neutral-100 truncate text-xs text-left hover:text-blue-400 hover:underline cursor-pointer"
+                            title="Ouvrir les remarques du client"
+                          >
                             {client.companyName}
-                          </p>
+                          </button>
                           {client.brandName && (
                             <p className="text-[11px] text-neutral-400 truncate" title={client.brandName}>
                               {client.brandName}
@@ -1604,6 +1612,19 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
           </div>
         </div>
       </Modal>
+
+      <RemarksSidebar
+        open={Boolean(remarksClient)}
+        recordName={remarksClient?.companyName || "Client"}
+        value={remarksClient?.notes}
+        onClose={() => setRemarksClient(null)}
+        onSave={async (next) => {
+          if (!remarksClient) return;
+          const res = await updateClientRemarksAction(remarksClient.id, next);
+          setClients((prev) => prev.map((client) => (client.id === remarksClient.id ? { ...client, notes: res.notes } : client)));
+          setRemarksClient((prev) => (prev ? { ...prev, notes: res.notes } : prev));
+        }}
+      />
     </div>
   );
 }

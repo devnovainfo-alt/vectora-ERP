@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   SECTORS,
@@ -22,8 +22,9 @@ import { Modal } from "@/components/ui/Modal";
 import { formatDate, formatDateTime, toLocalDateString, buildWhatsAppUrl } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { trackCommunicationClick } from "@/lib/tracking";
-import { RemarkCell, RemarkHistory } from "@/components/common/RemarkHistory";
-import { getRemarksSearchText } from "@/lib/remarks";
+import { RemarkCell } from "@/components/common/RemarkHistory";
+import { RemarksSidebar, RemarksSidebarHandle } from "@/components/common/RemarksSidebar";
+import { getRemarksSearchText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 import {
   updateProspect,
   updateProspectField,
@@ -147,6 +148,8 @@ export function CallsClient({
   currentUserId,
   canDelete,
 }: Props) {
+  const [remarksOpen, setRemarksOpen] = useState(false);
+  const remarksSidebarRef = useRef<RemarksSidebarHandle>(null);
   const router = useRouter();
   const [stats, setStats] = useState<CallStats>(initialStats);
   const [activeTab, setActiveTab] = useState<"prospects10" | "history">("prospects10");
@@ -265,8 +268,12 @@ export function CallsClient({
                 ...p,
                 rawState: "A RAPPELER",
                 callStatus: "A RAPPELER",
-                response: `Reporté au ${formattedDate}`,
-                notes: res.followUp.notes || p.notes,
+                response: null,
+                notes: mergeLegacyFieldsIntoRemarks(
+                  p.notes,
+                  p.response,
+                  res.followUp.notes || `Reporté au ${formattedDate}`
+                ),
                 activeFollowUp: {
                   id: res.followUp.id,
                   scheduledAt: res.followUp.scheduledAt,
@@ -319,12 +326,24 @@ export function CallsClient({
       callStatus: p.callStatus || "",
       rawState: p.rawState || "",
       callResult: initialCallResult,
-      response: p.response || "",
-      notes: p.notes || "",
+      response: "",
+      notes: mergeLegacyFieldsIntoRemarks(p.notes, p.response),
       assignedToId: p.assignedTo?.id || "",
       prospectionDate: toLocalDateString(p.prospectionDate),
     });
     setEditModalOpen(true);
+    setRemarksOpen(true);
+  };
+
+  const closeProspectFiche = () => {
+    setEditModalOpen(false);
+    setRemarksOpen(false);
+  };
+
+  const saveProspectRemarks = async (prospectId: string, next: string) => {
+    setEditForm((prev) => (prev.id === prospectId ? { ...prev, notes: next } : prev));
+    setProspects((prev) => prev.map((p) => (p.id === prospectId ? { ...p, notes: next, response: null } : p)));
+    await updateProspectField(prospectId, "notes", next);
   };
 
   // Direct Inline Cell Modification from the table
@@ -539,6 +558,7 @@ export function CallsClient({
       : isContactMade
       ? toLocalDateString(new Date())
       : null;
+    const savedNotes = remarksSidebarRef.current?.commitDraft() || editForm.notes || undefined;
 
     try {
       const res = await updateProspect(editForm.id, {
@@ -552,8 +572,8 @@ export function CallsClient({
         callStatus: editForm.callStatus || undefined,
         rawState: editForm.rawState || undefined,
         callResult: (editForm.callResult as CallResult) || undefined,
-        response: editForm.response || undefined,
-        notes: editForm.notes || undefined,
+        response: null,
+        notes: savedNotes,
         assignedToId: editForm.assignedToId || null,
         prospectionDate: resolvedDate,
       });
@@ -576,8 +596,8 @@ export function CallsClient({
                 calls: editForm.callResult
                   ? [{ id: "temp", result: editForm.callResult as CallResult, calledAt: new Date(), comment: null }]
                   : p.calls,
-                response: editForm.response,
-                notes: editForm.notes,
+                response: null,
+                notes: savedNotes || "",
                 prospectionDate: resolvedDate ? new Date(resolvedDate) : null,
                 assignedTo: targetUser ? { id: targetUser.id, name: targetUser.name } : null,
               }
@@ -585,7 +605,7 @@ export function CallsClient({
         )
       );
 
-      setEditModalOpen(false);
+      closeProspectFiche();
       setFeedbackMessage({
         type: "success",
         text: `Fiche de "${editForm.companyName}" mise à jour et synchronisée avec succès !`,
@@ -613,7 +633,7 @@ export function CallsClient({
     }
 
     setProspects((prev) => prev.filter((p) => p.id !== prospectId));
-    setEditModalOpen(false);
+    closeProspectFiche();
     setFeedbackMessage({ type: "success", text: "Prospect supprimé avec succès." });
   };
 
@@ -688,8 +708,7 @@ export function CallsClient({
       (p.contactName && p.contactName.toLowerCase().includes(search.toLowerCase())) ||
       p.phone.includes(search) ||
       (p.email && p.email.toLowerCase().includes(search.toLowerCase())) ||
-      (p.response && p.response.toLowerCase().includes(search.toLowerCase())) ||
-      getRemarksSearchText(p.notes).includes(search.toLowerCase()) ||
+      getRemarksSearchText(mergeLegacyFieldsIntoRemarks(p.notes, p.response)).includes(search.toLowerCase()) ||
       (p.assignedTo?.name && p.assignedTo.name.toLowerCase().includes(search.toLowerCase()));
 
     const matchesSector = !selectedSector || p.sector === selectedSector;
@@ -982,7 +1001,6 @@ export function CallsClient({
                     <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
                     <th className="py-3 px-3">PERSONNE CONTACTÉE</th>
                     <th className="py-3 px-3">MAIL</th>
-                    <th className="py-3 px-3">REPENSE</th>
                     <th className="py-3 px-3">REMARQUE</th>
                     <th className="py-3 px-3 text-blue-400 bg-blue-950/20">COMMERCIAL</th>
                     <th className="py-3 px-3 text-right">ACTIONS</th>
@@ -1175,31 +1193,10 @@ export function CallsClient({
                         {prospect.email || "—"}
                       </td>
 
-                      {/* 9. REPENSE (Édition directe en ligne) */}
-                      <td className="py-2 px-2">
-                        <input
-                          type="text"
-                          defaultValue={prospect.response || ""}
-                          onBlur={(e) => {
-                            if (e.target.value !== (prospect.response || "")) {
-                              handleInlineFieldChange(prospect.id, "response", e.target.value);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              (e.target as HTMLInputElement).blur();
-                            }
-                          }}
-                          placeholder="Réponse..."
-                          className="w-32 h-7 px-2 text-[11px] bg-neutral-950/70 border border-transparent hover:border-neutral-700 focus:border-blue-500 focus:bg-neutral-900 rounded-lg text-amber-400/90 placeholder:text-neutral-600 focus:outline-none font-sans truncate transition-colors"
-                          title="Modifier directement la réponse (Entrée pour valider)"
-                        />
-                      </td>
-
-                      {/* 10. REMARQUE (Historique: ajouter + date/heure) */}
+                      {/* 9. REMARQUE (Historique: ajouter + date/heure) */}
                       <td className="py-2 px-2 align-top">
                         <RemarkCell
-                          value={prospect.notes}
+                          value={mergeLegacyFieldsIntoRemarks(prospect.notes, prospect.response)}
                           prospectId={prospect.id}
                           placeholder="Nouvelle remarque..."
                           onAdd={(nextValue) => handleInlineFieldChange(prospect.id, "notes", nextValue)}
@@ -1478,7 +1475,7 @@ export function CallsClient({
       {/* 1. MODAL: FICHE PROSPECT & MODIFICATION DES DÉTAILS */}
       <Modal
         isOpen={editModalOpen}
-        onClose={() => setEditModalOpen(false)}
+        onClose={closeProspectFiche}
         title={`Fiche Prospect : ${editForm.companyName}`}
         description="Consultez et modifiez les détails du prospect, ou synchronisez le commercial assigné"
         maxWidth="2xl"
@@ -1491,7 +1488,7 @@ export function CallsClient({
               <button
                 type="button"
                 onClick={() => {
-                  setEditModalOpen(false);
+                  closeProspectFiche();
                   if (activeProspect) {
                     setCallForm((prev) => ({ ...prev, prospectId: activeProspect.id }));
                     setCallModalOpen(true);
@@ -1507,7 +1504,7 @@ export function CallsClient({
                 <button
                   type="button"
                   onClick={() => {
-                    setEditModalOpen(false);
+                    closeProspectFiche();
                     openRescheduleModal(activeProspect);
                   }}
                   className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-600 hover:text-white text-amber-300 border border-amber-500/30 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -1551,7 +1548,7 @@ export function CallsClient({
                   <button
                     type="button"
                     onClick={() => {
-                      setEditModalOpen(false);
+                      closeProspectFiche();
                       if (activeProspect) {
                         setAppointmentForm((prev) => ({ ...prev, title: `RDV — ${activeProspect.companyName}` }));
                         setAppointmentModalOpen(true);
@@ -1717,29 +1714,10 @@ export function CallsClient({
               onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
               placeholder="contact@entreprise.dz"
             />
-
-            <Input
-              label="REPENSE (Réponse du client)"
-              value={editForm.response}
-              onChange={(e) => setEditForm({ ...editForm, response: e.target.value })}
-              placeholder="Réponse reçue lors de la prospection..."
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-neutral-300">REMARQUE & Notes (historique)</label>
-            <RemarkHistory
-              value={editForm.notes}
-              prospectId={editForm.id}
-              onChange={(next) => setEditForm({ ...editForm, notes: next })}
-              placeholder="Écrire une nouvelle remarque (détails, besoins, retours d'échanges...)"
-              addLabel="Ajouter la remarque"
-              maxHeightClass="max-h-44"
-            />
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
-            <Button type="button" variant="outline" onClick={() => setEditModalOpen(false)}>
+            <Button type="button" variant="outline" onClick={closeProspectFiche}>
               Annuler
             </Button>
             <Button type="submit" isLoading={isLoading} className="gap-1.5 bg-blue-600 hover:bg-blue-500">
@@ -1800,7 +1778,7 @@ export function CallsClient({
           />
 
           <Input
-            label="Notes / Commentaires (REPENSE)"
+            label="Remarque"
             value={callForm.comment}
             onChange={(e) => setCallForm({ ...callForm, comment: e.target.value })}
             placeholder="Objections, points d'accord, devis attendu..."
@@ -1922,6 +1900,16 @@ export function CallsClient({
           setRescheduleTarget(null);
         }}
         onConfirm={handleConfirmReschedule}
+      />
+
+      <RemarksSidebar
+        ref={remarksSidebarRef}
+        open={remarksOpen && Boolean(editForm.id)}
+        recordName={editForm.companyName || "Prospect"}
+        value={editForm.notes}
+        prospectId={editForm.id}
+        onClose={() => setRemarksOpen(false)}
+        onSave={(next) => saveProspectRemarks(editForm.id, next)}
       />
     </div>
   );

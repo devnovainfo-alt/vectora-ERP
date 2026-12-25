@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { mapCallStatusToCallData } from "@/lib/utils";
 import { syncSingleProspectFollowUp } from "@/actions/prospects";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
+import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 
 export async function logCallAction(data: {
   prospectId?: string;
@@ -78,7 +79,16 @@ export async function logCallAction(data: {
       updatePayload.rawState = rawState;
     }
     if (data.comment?.trim()) {
-      updatePayload.response = data.comment.trim();
+      const current = await prisma.prospect.findUnique({
+        where: { id: data.prospectId },
+        select: { notes: true, response: true },
+      });
+      updatePayload.notes = appendRemarkToNotes(
+        mergeLegacyFieldsIntoRemarks(current?.notes, current?.response),
+        data.comment.trim(),
+        user.name
+      );
+      updatePayload.response = null;
     }
 
     await prisma.prospect.update({
@@ -88,6 +98,15 @@ export async function logCallAction(data: {
 
     // Auto-synchronisation immédiate et automatique des relances
     await syncSingleProspectFollowUp(data.prospectId, user.id);
+  } else if (data.clientId && data.comment?.trim()) {
+    const client = await prisma.client.findUnique({
+      where: { id: data.clientId },
+      select: { notes: true },
+    });
+    await prisma.client.update({
+      where: { id: data.clientId },
+      data: { notes: appendRemarkToNotes(client?.notes, data.comment.trim(), user.name) },
+    });
   }
 
   await createAuditLog({

@@ -57,7 +57,9 @@ import {
   updateClientStatusAction,
   deleteClientAction,
   updateClientWeeklyAutomationAction,
+  updateClientRemarksAction,
 } from "@/actions/clients";
+import { RemarksSidebar } from "@/components/common/RemarksSidebar";
 import { dispatchWeeklyClientAutomationAction } from "@/actions/clientAutomation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -242,6 +244,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
   const router = useRouter();
   const isAdmin = currentUserRole === "ADMIN";
   const [clientData, setClientData] = useState(client);
+  const [remarksOpen, setRemarksOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<
     "history" | "projects" | "invoices" | "payments" | "documents" | "media"
   >("history");
@@ -1102,6 +1105,13 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
           <ArrowLeft className="w-4 h-4" />
           <span>Retour à la liste des clients</span>
         </Link>
+        <button
+          type="button"
+          onClick={() => setRemarksOpen(true)}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200"
+        >
+          Remarques
+        </button>
       </div>
 
       {/* Main Header Card with Monthly Contract Focus */}
@@ -4738,6 +4748,17 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
           </div>
         </div>
       </Modal>
+
+      <RemarksSidebar
+        open={remarksOpen}
+        recordName={clientData.companyName}
+        value={clientData.notes}
+        onClose={() => setRemarksOpen(false)}
+        onSave={async (next) => {
+          const res = await updateClientRemarksAction(clientData.id, next);
+          setClientData((prev: typeof clientData) => ({ ...prev, notes: res.notes }));
+        }}
+      />
     </div>
   );
 }

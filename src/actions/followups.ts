@@ -8,6 +8,31 @@ import { revalidatePath } from "next/cache";
 import { autoSyncFollowUpsInternal } from "@/actions/prospects";
 import { syncPostAppointmentFollowUpsInternal } from "@/actions/appointments";
 import { isRdvFollowUp } from "@/lib/followups-rdv";
+import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata } from "@/lib/remarks";
+
+async function notesWithRemark(currentNotes: string | null | undefined, currentResponse: string | null | undefined, texts: Array<string | null | undefined>, by?: string | null) {
+  let notes = mergeLegacyFieldsIntoRemarks(currentNotes, currentResponse);
+  for (const text of texts) {
+    if (text?.trim()) notes = appendRemarkToNotes(notes, text.trim(), by);
+  }
+  return notes || null;
+}
+
+async function appendClientRemark(clientId: string | null | undefined, texts: Array<string | null | undefined>, by?: string | null) {
+  if (!clientId) return;
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { notes: true },
+  });
+  let notes = client?.notes || "";
+  for (const text of texts) {
+    if (text?.trim()) notes = appendRemarkToNotes(notes, text.trim(), by);
+  }
+  await prisma.client.update({
+    where: { id: clientId },
+    data: { notes: notes || null },
+  });
+}
 
 export async function getFollowUps(params: { status?: FollowUpStatus; userId?: string } = {}) {
   const user = await requireAuth();
@@ -169,13 +194,21 @@ async function applyProspectRescheduleSideEffects(params: {
     updatedNotes,
   } = params;
 
+  const currentProspect = await prisma.prospect.findUnique({
+    where: { id: prospectId },
+    select: { notes: true, response: true },
+  });
   await prisma.prospect.update({
     where: { id: prospectId },
     data: {
       rawState: "A RAPPELER",
       callStatus: "A RAPPELER",
-      response: `Reporté au ${newDate.toLocaleDateString("fr-FR")}`,
-      notes: updatedNotes || undefined,
+      response: null,
+      notes: await notesWithRemark(
+        currentProspect?.notes,
+        currentProspect?.response,
+        [`Reporté au ${newDate.toLocaleDateString("fr-FR")}`, updatedNotes]
+      ),
     },
   });
 
@@ -218,7 +251,7 @@ export async function rescheduleFollowUpAction(data: {
 
   const current = await prisma.followUp.findUnique({
     where: { id: data.followUpId },
-    include: { prospect: true },
+    include: { prospect: true, client: true },
   });
 
   if (!current) {
@@ -246,7 +279,11 @@ export async function rescheduleFollowUpAction(data: {
       rawScheduledAt: data.scheduledAt,
       updatedNotes,
     });
-  } else {
+  } else if (current.clientId) {
+    await appendClientRemark(current.clientId, [
+      `Reporté au ${newDate.toLocaleDateString("fr-FR")}`,
+      updatedNotes,
+    ]);
     await createAuditLog({
       userId: user.id,
       action: "RESCHEDULE_FOLLOWUP",
@@ -335,6 +372,7 @@ export async function processFollowUpAction(data: {
     where: { id: data.followUpId },
     include: {
       prospect: true,
+      client: true,
     },
   });
 
@@ -357,13 +395,22 @@ export async function processFollowUpAction(data: {
     });
 
     if (currentFollowUp.prospectId) {
+      const currentProspect = await prisma.prospect.findUnique({
+        where: { id: currentFollowUp.prospectId },
+        select: { notes: true, response: true },
+      });
       await prisma.prospect.update({
         where: { id: currentFollowUp.prospectId },
         data: {
           status: ProspectStatus.NOT_INTERESTED,
           rawState: "PAS INTERESSE",
           callStatus: "EFFECTUE",
-          response: "Pas intéressé (Relance)",
+          response: null,
+          notes: await notesWithRemark(
+            currentProspect?.notes,
+            currentProspect?.response,
+            ["Pas intéressé (Relance)", data.notes]
+          ),
           prospectionDate: new Date(),
         },
       });
@@ -399,6 +446,8 @@ export async function processFollowUpAction(data: {
       } catch (e) {
         console.warn("Appointment cancellation skipped:", e);
       }
+    } else if (currentFollowUp.clientId) {
+      await appendClientRemark(currentFollowUp.clientId, ["Pas intéressé (Relance)", data.notes]);
     }
 
     await createAuditLog({
@@ -420,13 +469,22 @@ export async function processFollowUpAction(data: {
     });
 
     if (currentFollowUp.prospectId) {
+      const currentProspect = await prisma.prospect.findUnique({
+        where: { id: currentFollowUp.prospectId },
+        select: { notes: true, response: true },
+      });
       await prisma.prospect.update({
         where: { id: currentFollowUp.prospectId },
         data: {
           status: ProspectStatus.INTERESTED,
           rawState: "INTERESSE",
           callStatus: "EFFECTUE",
-          response: "Intéressé (Relance J+3)",
+          response: null,
+          notes: await notesWithRemark(
+            currentProspect?.notes,
+            currentProspect?.response,
+            ["Intéressé (Relance J+3)", data.notes]
+          ),
           prospectionDate: new Date(),
         },
       });
@@ -463,6 +521,8 @@ export async function processFollowUpAction(data: {
           notes: "Relance automatique programmée suite à intérêt (J+3)",
         },
       });
+    } else if (currentFollowUp.clientId) {
+      await appendClientRemark(currentFollowUp.clientId, ["Intéressé (Relance J+3)", data.notes]);
     }
 
     await createAuditLog({
@@ -500,12 +560,21 @@ export async function processFollowUpAction(data: {
     });
 
     if (currentFollowUp.prospectId) {
+      const currentProspect = await prisma.prospect.findUnique({
+        where: { id: currentFollowUp.prospectId },
+        select: { notes: true, response: true },
+      });
       await prisma.prospect.update({
         where: { id: currentFollowUp.prospectId },
         data: {
           rawState: "A RAPPELER",
           callStatus: "A RAPPELER",
-          response: `À relancer (${delayLabel})`,
+          response: null,
+          notes: await notesWithRemark(
+            currentProspect?.notes,
+            currentProspect?.response,
+            [`À relancer (${delayLabel})`, data.notes]
+          ),
           prospectionDate: new Date(),
         },
       });
@@ -544,6 +613,8 @@ export async function processFollowUpAction(data: {
           notes: `Relance automatique reportée à ${delayLabel}`,
         },
       });
+    } else if (currentFollowUp.clientId) {
+      await appendClientRemark(currentFollowUp.clientId, [`À relancer (${delayLabel})`, data.notes]);
     }
 
     await createAuditLog({
@@ -655,12 +726,27 @@ export async function logFollowUpCallAction(data: {
     }
     if (!isConverted && newStatus) updateData.status = newStatus;
     if (data.comment?.trim()) {
-      updateData.response = data.comment.trim();
+      updateData.notes = await notesWithRemark(
+        followUp.prospect.notes,
+        followUp.prospect.response,
+        [data.comment.trim()],
+        user.name
+      );
+      updateData.response = null;
     }
 
     await prisma.prospect.update({
       where: { id: prospectId },
       data: updateData,
+    });
+  } else if (clientId && data.comment?.trim()) {
+    const client = await prisma.client.findUnique({
+      where: { id: clientId },
+      select: { notes: true },
+    });
+    await prisma.client.update({
+      where: { id: clientId },
+      data: { notes: appendRemarkToNotes(client?.notes, data.comment.trim(), user.name) },
     });
   }
 
@@ -863,12 +949,18 @@ export async function updateFollowUpRemarksAndNotesAction(data: {
 
   let updatedProspect = null;
   if (data.prospectId) {
+    const current = await prisma.prospect.findUnique({
+      where: { id: data.prospectId },
+      select: { notes: true, response: true },
+    });
     const prospectUpdateData: any = {};
-    if (data.notes !== undefined) {
-      prospectUpdateData.notes = data.notes?.trim() || null;
-    }
-    if (data.response !== undefined) {
-      prospectUpdateData.response = data.response?.trim() || null;
+    if (data.notes !== undefined || data.response !== undefined) {
+      let nextNotes = data.notes !== undefined
+        ? preserveNoteMetadata(current?.notes, data.notes)
+        : current?.notes || null;
+      nextNotes = mergeLegacyFieldsIntoRemarks(nextNotes, data.response ?? current?.response, data.followUpNotes) || null;
+      prospectUpdateData.notes = nextNotes;
+      prospectUpdateData.response = null;
     }
 
     updatedProspect = await prisma.prospect.update({
@@ -876,23 +968,23 @@ export async function updateFollowUpRemarksAndNotesAction(data: {
       data: prospectUpdateData,
     });
   } else if (data.clientId && data.notes !== undefined) {
+    const current = await prisma.client.findUnique({
+      where: { id: data.clientId },
+      select: { notes: true },
+    });
     await prisma.client.update({
       where: { id: data.clientId },
       data: {
-        notes: data.notes?.trim() || null,
+        notes: mergeLegacyFieldsIntoRemarks(
+          preserveNoteMetadata(current?.notes, data.notes),
+          null,
+          data.followUpNotes
+        ) || null,
       },
     });
   }
 
   let updatedFollowUp = null;
-  if (data.followUpNotes !== undefined) {
-    updatedFollowUp = await prisma.followUp.update({
-      where: { id: data.followUpId },
-      data: {
-        notes: data.followUpNotes?.trim() || null,
-      },
-    });
-  }
 
   try {
     await createAuditLog({
