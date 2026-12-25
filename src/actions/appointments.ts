@@ -156,6 +156,20 @@ export async function createAppointmentAction(data: {
   assignedUserId?: string;
 }) {
   const user = await requireAuth();
+  const { getMeetingRules, filterMeetingUsers } = await import("@/lib/directionAccess");
+  const meetingRules = await getMeetingRules(user.id);
+  if (!meetingRules.canCreate) {
+    throw new Error("Ce profil n'est pas autorisé à assister aux réunions.");
+  }
+  const assignedUserId = data.assignedUserId || user.id;
+  const allowedAssignees = filterMeetingUsers(
+    [{ id: assignedUserId }],
+    meetingRules,
+    meetingRules.blockedIds
+  );
+  if (allowedAssignees.length === 0) {
+    throw new Error("Cette personne n'est pas autorisée à assister aux réunions.");
+  }
 
   const appt = await prisma.appointment.create({
     data: {
@@ -168,7 +182,7 @@ export async function createAppointmentAction(data: {
       notes: data.notes?.trim() || null,
       prospectId: data.prospectId || null,
       clientId: data.clientId || null,
-      userId: data.assignedUserId || user.id,
+      userId: assignedUserId,
       status: AppointmentStatus.SCHEDULED,
     },
     include: {

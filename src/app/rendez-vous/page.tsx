@@ -3,12 +3,10 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getAppointments, getPostAppointmentFollowUpsCount } from "@/actions/appointments";
 import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
-import { getCurrentUser } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { enforceDirectionPage, filterMeetingUsers, getMeetingRules } from "@/lib/directionAccess";
 
 export default async function RendezVousPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await enforceDirectionPage("RENDEZ_VOUS");
 
   const [appointments, postAppointmentFollowUpsCount] = await Promise.all([
     getAppointments(),
@@ -30,6 +28,7 @@ export default async function RendezVousPage() {
     select: { id: true, name: true, role: true },
     orderBy: { name: "asc" },
   });
+  const meetingRules = await getMeetingRules(user.id);
 
   return (
     <AppShell>
@@ -38,8 +37,9 @@ export default async function RendezVousPage() {
         postAppointmentFollowUpsCount={postAppointmentFollowUpsCount}
         prospectsList={prospectsList}
         clientsList={clientsList}
-        salesUsers={salesUsers}
+        salesUsers={filterMeetingUsers(salesUsers, meetingRules, meetingRules.blockedIds)}
         currentUserId={user.id}
+        canCreateMeeting={meetingRules.canCreate}
       />
     </AppShell>
   );

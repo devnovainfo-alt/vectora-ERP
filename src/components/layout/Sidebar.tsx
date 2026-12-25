@@ -41,6 +41,7 @@ import {
   Repeat,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { hrefAllowedByDirection } from "@/lib/directionAccessShared";
 import { useSidebar } from "./SidebarContext";
 
 let globalSidebarScrollTop = 0;
@@ -50,6 +51,7 @@ interface SidebarProps {
   rawRole?: string;
   userName?: string;
   initialCollapsed?: boolean;
+  allowedHrefs?: string[] | null;
 }
 
 interface NavItem {
@@ -225,6 +227,7 @@ export function Sidebar({
   rawRole,
   userName,
   initialCollapsed = false,
+  allowedHrefs = null,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -316,6 +319,12 @@ export function Sidebar({
   } else if (isTechnician) {
     visibleGroups = TECHNICIAN_NAV_GROUPS;
   }
+  visibleGroups = visibleGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => hrefAllowedByDirection(item.href, allowedHrefs)),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const isItemActive = (href: string) => {
     if (href.includes("?")) {

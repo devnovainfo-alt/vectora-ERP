@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { CommercialDashboard } from "@/components/dashboard/CommercialDashboard";
 import { TechnicianDashboard } from "@/components/dashboard/TechnicianDashboard";
 import { ExecutiveDashboard } from "@/components/dashboard/ExecutiveDashboard";
+import { getAllowedDirectionHrefs } from "@/lib/directionAccess";
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
@@ -44,10 +45,12 @@ export default async function DashboardPage() {
     };
   }
 
+  const allowedHrefs = await getAllowedDirectionHrefs(user);
+
   return (
     <AppShell>
       {metrics.isCommercial ? (
-        <CommercialDashboard metrics={metrics} userName={user.name} />
+        <CommercialDashboard metrics={metrics} userName={user.name} allowedHrefs={allowedHrefs} />
       ) : metrics.isTechnician ? (
         <TechnicianDashboard metrics={metrics} userName={user.name} />
       ) : (

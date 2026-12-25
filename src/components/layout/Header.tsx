@@ -44,6 +44,7 @@ import { useTheme } from "@/components/common/ThemeProvider";
 interface HeaderProps {
   userName?: string;
   userRole?: string;
+  allowedHrefs?: string[] | null;
 }
 
 interface NotificationItem {
@@ -56,7 +57,7 @@ interface NotificationItem {
   createdAt: Date | string;
 }
 
-export function Header({ userName, userRole }: HeaderProps) {
+export function Header({ userName, userRole, allowedHrefs = null }: HeaderProps) {
   const router = useRouter();
   const { toggleMobile } = useSidebar();
   const { setIsModalOpen } = useTheme();
@@ -251,7 +252,7 @@ export function Header({ userName, userRole }: HeaderProps) {
         </button>
 
         {/* Quick Actions Menu (Nouveau prospect, facture, etc.) */}
-        <QuickActionsMenu />
+        <QuickActionsMenu allowedHrefs={allowedHrefs} />
 
         {/* Attendance Fast Tracking */}
         <HeaderAttendancePill />

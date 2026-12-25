@@ -640,6 +640,8 @@ export async function saveDirectionAccessConfigAction(data: {
     });
 
     revalidatePath("/parametres");
+    revalidatePath("/parametres/direction");
+    revalidatePath("/rendez-vous");
     return { success: true };
   } catch (err: any) {
     const msg = err?.message || "Erreur lors de l'enregistrement";

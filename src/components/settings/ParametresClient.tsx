@@ -475,13 +475,20 @@ export function ParametresClient({
   };
 
   // Direction principale
-  const [directionProfileId, setDirectionProfileId] = useState<string>(users[0]?.id || "");
+  const activeDirectionUsers = users.filter((user) => user.isActive);
+  const [directionProfileId, setDirectionProfileId] = useState<string>(() => {
+    const configured = activeDirectionUsers.find((user) =>
+      (directionAccessConfigs || []).some((config) => config.profileId === user.id)
+    );
+    return configured?.id || activeDirectionUsers[0]?.id || "";
+  });
   const [directionForm, setDirectionForm] = useState<{ pageKeys: string[]; canAttend: boolean; attendeeIds: string[] }>({
     pageKeys: [],
     canAttend: false,
     attendeeIds: [],
   });
   const [directionFeedback, setDirectionFeedback] = useState<string | null>(null);
+  const [directionFeedbackError, setDirectionFeedbackError] = useState(false);
 
   useEffect(() => {
     const cfg = (directionAccessConfigs || []).find((c: any) => c.profileId === directionProfileId);
@@ -500,9 +507,11 @@ export function ParametresClient({
           profileId: directionProfileId,
           ...directionForm,
         });
-        setDirectionFeedback("Configuration Direction principale enregistrée.");
+        setDirectionFeedbackError(false);
+        setDirectionFeedback("Configuration enregistrée. Les pages cochées et les autorisations de réunion s'appliquent à ce profil.");
         router.refresh();
       } catch (err: any) {
+        setDirectionFeedbackError(true);
         setDirectionFeedback(err?.message || "Erreur lors de l'enregistrement.");
       }
     });
@@ -1776,7 +1785,7 @@ export function ParametresClient({
               <div>
                 <h2 className="text-base font-bold text-neutral-100">Direction principale — accès & réunions</h2>
                 <p className="text-xs text-neutral-400 mt-0.5">
-                  Sélectionnez un profil/collaborateur, les pages CRM accessibles et les personnes autorisées à assister aux réunions.
+                  Sélectionnez un collaborateur actif. Les pages cochées limitent son menu et ses accès. Le rôle peut encore bloquer une page. Les personnes cochées sont celles qui peuvent être assignées à ses réunions.
                 </p>
               </div>
               <Button onClick={handleSaveDirectionConfig} disabled={isPending || !directionProfileId} className="h-9 text-xs">
@@ -1793,7 +1802,7 @@ export function ParametresClient({
                   onChange={(e) => setDirectionProfileId(e.target.value)}
                   className="w-full h-9 px-3 text-sm bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200 cursor-pointer"
                 >
-                  {users.map((u) => (
+                  {activeDirectionUsers.map((u) => (
                     <option key={u.id} value={u.id} className="bg-neutral-900">
                       {u.name} — {ROLES.find((r) => r.key === u.role)?.label || u.role}
                     </option>
@@ -1841,7 +1850,7 @@ export function ParametresClient({
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-neutral-300">Personnes pouvant assister (réunions)</label>
                 <div className="max-h-56 overflow-y-auto p-3 rounded-xl bg-neutral-950/60 border border-neutral-800 space-y-2">
-                  {users.map((u) => {
+                  {activeDirectionUsers.map((u) => {
                     const checked = directionForm.attendeeIds.includes(u.id);
                     return (
                       <label key={u.id} className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
@@ -1866,7 +1875,7 @@ export function ParametresClient({
             </div>
 
             {directionFeedback && (
-              <p className="text-xs text-emerald-400">{directionFeedback}</p>
+              <p className={`text-xs ${directionFeedbackError ? "text-rose-400" : "text-emerald-600"}`}>{directionFeedback}</p>
             )}
           </div>
         </div>

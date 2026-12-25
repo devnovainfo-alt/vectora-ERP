@@ -3,16 +3,15 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getClientDetail } from "@/actions/clients";
 import { ClientDetailView } from "@/components/clients/ClientDetailView";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
 import { notFound, redirect } from "next/navigation";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
 export default async function ClientDetailPage({ params }: PageProps) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await enforceDirectionPage("CLIENTS");
 
   // Section réservée exclusivement aux administrateurs
   if (user.role !== "ADMIN" && user.role !== "SALES_DIRECTOR") {
