@@ -17,8 +17,7 @@ export function ThemeSwitcherModal() {
     {
       key: "light",
       icon: Sun,
-      tag: "PAR DÉFAUT",
-      isDefault: true,
+      tag: "CLAIR",
     },
     {
       key: "dark",
@@ -28,7 +27,8 @@ export function ThemeSwitcherModal() {
     {
       key: "glass",
       icon: Smartphone,
-      tag: "APPLE iOS",
+      tag: "PAR DÉFAUT",
+      isDefault: true,
     },
   ];
 
@@ -37,7 +37,7 @@ export function ThemeSwitcherModal() {
       isOpen={isModalOpen}
       onClose={() => setIsModalOpen(false)}
       title="Ambiance & Thèmes Vectora Digital"
-      description="Choisissez votre style d'affichage : Clair (Par Défaut), Sombre ou le style verre dépoli iPhone Glass."
+      description="Choisissez votre style d'affichage : Glassmorphism Soft (par défaut), Clair ou Sombre."
       maxWidth="3xl"
     >
       <div className="space-y-4">
@@ -168,7 +168,7 @@ export function ThemeSwitcherModal() {
         {/* Footer */}
         <div className="flex justify-between items-center pt-2 border-t border-neutral-800">
           <span className="text-[11px] text-neutral-500">
-            3 styles : Clair, Sombre et iPhone Glass
+            3 styles : Glassmorphism Soft, Clair et Sombre
           </span>
           <button
             type="button"
