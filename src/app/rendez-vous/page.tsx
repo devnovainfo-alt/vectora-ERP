@@ -4,6 +4,7 @@ import { getAppointments, getPostAppointmentFollowUpsCount } from "@/actions/app
 import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
 import { enforceDirectionPage, filterMeetingUsers, getMeetingRules } from "@/lib/directionAccess";
+import { getAppointmentCalendarTasks } from "@/actions/production";
 
 export default async function RendezVousPage() {
   const user = await enforceDirectionPage("RENDEZ_VOUS");
@@ -29,6 +30,7 @@ export default async function RendezVousPage() {
     orderBy: { name: "asc" },
   });
   const meetingRules = await getMeetingRules(user.id);
+  const calendarTasks = user.role === "ADMIN" ? await getAppointmentCalendarTasks() : [];
 
   return (
     <AppShell>
@@ -40,6 +42,8 @@ export default async function RendezVousPage() {
         salesUsers={filterMeetingUsers(salesUsers, meetingRules, meetingRules.blockedIds)}
         currentUserId={user.id}
         canCreateMeeting={meetingRules.canCreate}
+        isAdmin={user.role === "ADMIN"}
+        calendarTasks={calendarTasks}
       />
     </AppShell>
   );

@@ -32,6 +32,7 @@ import {
   rescheduleAppointmentAction,
   deleteAppointmentAction,
 } from "@/actions/appointments";
+import { createTaskAction } from "@/actions/production";
 import { convertProspectToClient } from "@/actions/prospects";
 import {
   CustomOfferConfigurator,
@@ -92,6 +93,20 @@ const getCommercialBadgeStyle = (name?: string, id?: string) => {
   return palettes[index];
 };
 
+interface CalendarTaskItem {
+  id: string;
+  title: string;
+  status: string;
+  dueDate: string | null;
+  createdAt: string;
+  clientId: string | null;
+  clientName: string | null;
+}
+
+function calendarTaskDate(task: CalendarTaskItem) {
+  return toLocalDateString(task.dueDate || task.createdAt);
+}
+
 interface AppointmentItem {
   id: string;
   title: string;
@@ -132,6 +147,8 @@ interface Props {
   salesUsers?: { id: string; name: string; role?: string }[];
   currentUserId?: string;
   canCreateMeeting?: boolean;
+  isAdmin?: boolean;
+  calendarTasks?: CalendarTaskItem[];
 }
 
 const MONTH_NAMES = [
@@ -180,7 +197,18 @@ export function AppointmentsClient({
   salesUsers = [],
   currentUserId,
   canCreateMeeting = true,
+  isAdmin = false,
+  calendarTasks = [],
 }: Props) {
+  const [tasks, setTasks] = useState<CalendarTaskItem[]>(calendarTasks);
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskClientId, setTaskClientId] = useState("");
+  const [taskFeedback, setTaskFeedback] = useState<string | null>(null);
+  const [taskSaving, setTaskSaving] = useState(false);
+
+  useEffect(() => {
+    setTasks(calendarTasks);
+  }, [calendarTasks]);
   const router = useRouter();
   const [appointments, setAppointments] = useState<AppointmentItem[]>(initialAppointments);
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
@@ -489,6 +517,9 @@ export function AppointmentsClient({
   // Open Appointment detail modal with prefilled data
   const openAppointmentDetail = (appt: AppointmentItem) => {
     setSelectedAppointment(appt);
+    setTaskTitle("");
+    setTaskFeedback(null);
+    setTaskClientId(appt.client?.id || "");
     setIsRescheduling(false);
     setIsEditingInfo(false);
     setStatusRemark("");
@@ -832,6 +863,7 @@ export function AppointmentsClient({
       isCurrentMonth: boolean;
       isToday: boolean;
       appointments: AppointmentItem[];
+      tasks: CalendarTaskItem[];
     }[] = [];
 
     // Previous month padding days
@@ -847,6 +879,7 @@ export function AppointmentsClient({
         appointments: filteredAppointments.filter(
           (a) => toLocalDateString(a.startTime) === dateStr
         ),
+        tasks: tasks.filter((task) => calendarTaskDate(task) === dateStr),
       });
     }
 
@@ -862,6 +895,7 @@ export function AppointmentsClient({
         appointments: filteredAppointments.filter(
           (a) => toLocalDateString(a.startTime) === dateStr
         ),
+        tasks: tasks.filter((task) => calendarTaskDate(task) === dateStr),
       });
     }
 
@@ -878,11 +912,12 @@ export function AppointmentsClient({
         appointments: filteredAppointments.filter(
           (a) => toLocalDateString(a.startTime) === dateStr
         ),
+        tasks: tasks.filter((task) => calendarTaskDate(task) === dateStr),
       });
     }
 
     return days;
-  }, [year, month, filteredAppointments]);
+  }, [year, month, filteredAppointments, tasks]);
 
   const monthAppointmentsCount = useMemo(() => {
     return filteredAppointments.filter((a) => {
@@ -915,6 +950,58 @@ export function AppointmentsClient({
       .filter((a) => toLocalDateString(a.startTime) === selectedDayDateStr)
       .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
   }, [filteredAppointments, selectedDayDateStr]);
+
+  const selectedDayTasks = useMemo(() => {
+    if (!selectedDayDateStr) return [];
+    return tasks.filter((task) => calendarTaskDate(task) === selectedDayDateStr);
+  }, [tasks, selectedDayDateStr]);
+
+  const handleCreateTaskFromAppointment = async () => {
+    if (!selectedAppointment || !isAdmin) return;
+    if (!taskTitle.trim()) {
+      setTaskFeedback("Indiquez le titre de la tâche.");
+      return;
+    }
+    const clientId = selectedAppointment.client?.id || taskClientId;
+    if (!clientId) {
+      setTaskFeedback("Choisissez le client auquel rattacher la tâche.");
+      return;
+    }
+    setTaskSaving(true);
+    setTaskFeedback(null);
+    try {
+      const due = toLocalDateString(selectedAppointment.startTime);
+      const result = await createTaskAction({
+        clientId,
+        title: taskTitle.trim(),
+        dueDate: due,
+        description: `Tâche ajoutée depuis le rendez-vous « ${selectedAppointment.title} ».`,
+        domain: "TECH",
+      });
+      if (result.success && result.task) {
+        const created = result.task;
+        setTasks((prev) => [
+          {
+            id: created.id,
+            title: created.title,
+            status: created.status,
+            dueDate: created.dueDate ? new Date(created.dueDate).toISOString() : null,
+            createdAt: new Date(created.createdAt).toISOString(),
+            clientId: created.project?.client?.id || clientId,
+            clientName: created.project?.client?.companyName || selectedAppointment.client?.companyName || null,
+          },
+          ...prev,
+        ]);
+        setTaskTitle("");
+        setTaskFeedback("Tâche ajoutée au calendrier.");
+        router.refresh();
+      }
+    } catch (error: any) {
+      setTaskFeedback(error?.message || "Impossible d'ajouter la tâche.");
+    } finally {
+      setTaskSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -1283,6 +1370,11 @@ export function AppointmentsClient({
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 font-normal">
                   {monthAppointmentsCount} RDV ce mois-ci
                 </span>
+                {isAdmin && (
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 font-normal">
+                    {tasks.filter((task) => calendarTaskDate(task).startsWith(`${year}-${String(month + 1).padStart(2, "0")}`)).length} tâches
+                  </span>
+                )}
               </h2>
             </div>
 
@@ -1457,6 +1549,21 @@ export function AppointmentsClient({
                       );
                     })}
 
+                    {dayItem.tasks.slice(0, 2).map((task) => (
+                      <div
+                        key={task.id}
+                        className="px-1.5 py-1 rounded-md text-[10px] font-medium border bg-cyan-500/15 text-cyan-200 border-cyan-500/30 truncate"
+                        title={`${task.title}${task.clientName ? ` — ${task.clientName}` : ""}`}
+                      >
+                        Tâche · {task.title}
+                      </div>
+                    ))}
+                    {dayItem.tasks.length > 2 && (
+                      <div className="text-[9px] font-bold text-cyan-300 text-center">
+                        +{dayItem.tasks.length - 2} tâches
+                      </div>
+                    )}
+
                     {dayItem.appointments.length > 4 && (
                       <button
                         type="button"
@@ -1473,7 +1580,7 @@ export function AppointmentsClient({
                   </div>
 
                   {/* Empty state bottom hint */}
-                  {dayItem.appointments.length === 0 && (
+                  {dayItem.appointments.length === 0 && dayItem.tasks.length === 0 && (
                     <div className="h-4" />
                   )}
                 </div>
@@ -1709,6 +1816,18 @@ export function AppointmentsClient({
             </Button>
             )}
           </div>
+
+          {selectedDayTasks.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-cyan-300">Tâches du calendrier ({selectedDayTasks.length})</p>
+              {selectedDayTasks.map((task) => (
+                <div key={task.id} className="px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-xs text-cyan-100">
+                  <span className="font-semibold">{task.title}</span>
+                  {task.clientName && <span className="text-cyan-300/80"> — {task.clientName}</span>}
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Liste des rendez-vous */}
           {selectedDayAppointments.length === 0 ? (
@@ -2401,6 +2520,50 @@ export function AppointmentsClient({
                 </button>
               </div>
             </div>
+
+            {isAdmin && (
+              <div className="p-4 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-3">
+                <div>
+                  <h4 className="text-xs font-bold text-neutral-100">Ajouter une tâche</h4>
+                  <p className="text-[11px] text-neutral-400 mt-0.5">
+                    La tâche est planifiée à la date de ce rendez-vous et apparaît aussi dans le calendrier des tâches.
+                  </p>
+                </div>
+                {!selectedAppointment.client && (
+                  <select
+                    value={taskClientId}
+                    onChange={(e) => setTaskClientId(e.target.value)}
+                    className="w-full h-9 px-3 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100"
+                  >
+                    <option value="">Choisir un client</option>
+                    {clientsList.map((client) => (
+                      <option key={client.id} value={client.id}>{client.companyName}</option>
+                    ))}
+                  </select>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    value={taskTitle}
+                    onChange={(e) => setTaskTitle(e.target.value)}
+                    placeholder="Titre de la tâche"
+                    className="flex-1 h-9 px-3 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100"
+                  />
+                  <Button size="sm" onClick={handleCreateTaskFromAppointment} disabled={taskSaving}>
+                    {taskSaving ? "Ajout..." : "Ajouter la tâche"}
+                  </Button>
+                </div>
+                {taskFeedback && <p className="text-[11px] text-cyan-300">{taskFeedback}</p>}
+                {tasks.filter((task) => calendarTaskDate(task) === toLocalDateString(selectedAppointment.startTime) && (!selectedAppointment.client || task.clientId === selectedAppointment.client.id)).length > 0 && (
+                  <div className="space-y-1">
+                    {tasks
+                      .filter((task) => calendarTaskDate(task) === toLocalDateString(selectedAppointment.startTime) && (!selectedAppointment.client || task.clientId === selectedAppointment.client.id))
+                      .map((task) => (
+                        <p key={task.id} className="text-[11px] text-neutral-300">• {task.title}</p>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex items-center justify-between pt-3 border-t border-neutral-800">
               <button
