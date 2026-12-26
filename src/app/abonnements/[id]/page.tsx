@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { AbonnementDetailView } from "@/components/abonnements/AbonnementDetailView";
 import { enforceDirectionPage } from "@/lib/directionAccess";
+import { getSubscriptionsRedirect } from "@/lib/subscriptionsRedirect";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -72,7 +73,7 @@ export default async function AbonnementDetailPage({ params }: PageProps) {
 
   return (
     <AppShell>
-      <AbonnementDetailView client={client} users={users} />
+      <AbonnementDetailView client={client} users={users} backHref={await getSubscriptionsRedirect()} />
     </AppShell>
   );
 }

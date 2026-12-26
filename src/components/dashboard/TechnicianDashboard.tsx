@@ -90,12 +90,6 @@ export function TechnicianDashboard({ metrics, userName }: TechnicianDashboardPr
                 <span>Projets</span>
               </Button>
             </Link>
-            <Link href="/abonnements">
-              <Button variant="outline" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer">
-                <Repeat className="w-3.5 h-3.5 text-purple-400" />
-                <span>Abonnements</span>
-              </Button>
-            </Link>
           </div>
         </div>
 
@@ -308,13 +302,6 @@ export function TechnicianDashboard({ metrics, userName }: TechnicianDashboardPr
                   Abonnements en Production ({data.activeSubscriptionsList.length})
                 </h3>
               </div>
-              <Link
-                href="/abonnements"
-                className="text-xs text-purple-400 hover:text-purple-300 hover:underline flex items-center gap-1 font-medium"
-              >
-                <span>Studio Éditorial</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
             </div>
 
             <div className="space-y-2">

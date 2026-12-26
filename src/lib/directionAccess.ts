@@ -128,7 +128,7 @@ export async function enforceDirectionPage(pageKey: DirectionPageKey) {
   const access = await getDirectionAccess(user.id);
   if (access.configured && !directionPageAllowed(pageKey, access.pageKeys)) {
     const fallback =
-      CRM_PAGE_OPTIONS.find((page) => directionPageAllowed(page.key, access.pageKeys) && page.key !== pageKey)?.href ||
+      CRM_PAGE_OPTIONS.find((page) => directionPageAllowed(page.key, access.pageKeys) && page.key !== pageKey && page.key !== "ABONNEMENTS")?.href ||
       "/dashboard";
     redirect(fallback === CRM_PAGE_OPTIONS.find((page) => page.key === pageKey)?.href ? "/dashboard" : fallback);
   }
