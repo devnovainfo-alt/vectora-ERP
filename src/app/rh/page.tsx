@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getRhDataAction } from "@/actions/rh";
 import { getTeamsDataAction } from "@/actions/teams";
 import { RhClient } from "@/components/rh/RhClient";
-import { userCanOpenDirectionPage } from "@/lib/directionAccess";
+import { getDirectionAccess, userCanOpenDirectionPage } from "@/lib/directionAccess";
 
 export default async function RhPage({
   searchParams,
@@ -20,12 +20,13 @@ export default async function RhPage({
     redirect("/dashboard");
   }
 
-  // Restrictions RBAC
+  const access = await getDirectionAccess(user.id);
   if (
-    user.role === "SALES_REP" ||
-    user.role === "DEVELOPER" ||
-    user.role === "DESIGNER" ||
-    user.role === "VIDEO_EDITOR"
+    !access.configured &&
+    (user.role === "SALES_REP" ||
+      user.role === "DEVELOPER" ||
+      user.role === "DESIGNER" ||
+      user.role === "VIDEO_EDITOR")
   ) {
     redirect("/dashboard");
   }

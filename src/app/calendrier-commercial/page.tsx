@@ -1,7 +1,8 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
-import { enforceDirectionPage } from "@/lib/directionAccess";
+import { enforceDirectionPage, getDirectionAccess } from "@/lib/directionAccess";
+import { directionPageAllowed } from "@/lib/directionAccessShared";
 import { getTechnicianCalendarData } from "@/actions/production";
 import { TechnicianCalendarClient } from "@/components/production/TechnicianCalendarClient";
 
@@ -17,7 +18,10 @@ export default async function CommercialCalendarPage({
 }) {
   const user = await enforceDirectionPage("CALENDRIER_COMMERCIAL");
   if (user.role === "SALES_REP") {
-    redirect("/rendez-vous");
+    const access = await getDirectionAccess(user.id);
+    if (!access.configured || !directionPageAllowed("CALENDRIER_COMMERCIAL", access.pageKeys)) {
+      redirect("/rendez-vous");
+    }
   }
 
   const params = await searchParams;

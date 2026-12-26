@@ -11,6 +11,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { userCanLoadRhData } from "@/lib/directionAccess";
 import { syncDailyAbsences } from "./attendance";
 import {
   getPayrollCycleDates,
@@ -28,7 +29,7 @@ export type { EmployeeTodayBreak };
 
 export async function getRhDataAction(monthParam?: number, yearParam?: number) {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "ADMIN" && user.role !== "SALES_DIRECTOR" && user.role !== "HR")) {
+  if (!user || !(await userCanLoadRhData(user))) {
     throw new Error("Accès réservé aux Administrateurs et aux RH");
   }
 

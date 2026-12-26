@@ -85,6 +85,13 @@ export async function userCanOpenDirectionPage(
   return roleDefaultAllowsPage(user.role, pageKey);
 }
 
+export async function userCanLoadRhData(user: { id: string; role: string }): Promise<boolean> {
+  if (user.role === "ADMIN" || user.role === "SALES_DIRECTOR" || user.role === "HR") return true;
+  const access = await getDirectionAccess(user.id);
+  if (!access.configured) return false;
+  return directionPageAllowed("RH", access.pageKeys) || directionPageAllowed("EQUIPES", access.pageKeys);
+}
+
 export async function enforceDirectionPage(pageKey: DirectionPageKey) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");

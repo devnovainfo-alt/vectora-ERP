@@ -4,7 +4,7 @@ import { getClients } from "@/actions/clients";
 import { prisma } from "@/lib/prisma";
 import { ClientsClient } from "@/components/clients/ClientsClient";
 import { redirect } from "next/navigation";
-import { enforceDirectionPage } from "@/lib/directionAccess";
+import { enforceDirectionPage, getDirectionAccess } from "@/lib/directionAccess";
 
 interface ClientsPageProps {
   searchParams?: Promise<{ search?: string }>;
@@ -13,8 +13,8 @@ interface ClientsPageProps {
 export default async function ClientsPage({ searchParams }: ClientsPageProps) {
   const user = await enforceDirectionPage("CLIENTS");
 
-  // Section réservée exclusivement aux administrateurs
-  if (user.role !== "ADMIN" && user.role !== "SALES_DIRECTOR") {
+  const access = await getDirectionAccess(user.id);
+  if (!access.configured && user.role !== "ADMIN" && user.role !== "SALES_DIRECTOR") {
     redirect("/dashboard");
   }
 
