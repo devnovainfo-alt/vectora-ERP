@@ -3,7 +3,6 @@ export type SettingsTabKey =
   | "USERS"
   | "DIRECTION"
   | "COMMISSIONS"
-  | "NOTIFICATIONS"
   | "AGENCY"
   | "AUDIT"
   | "BACKUP"
@@ -45,13 +44,6 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     label: "Barèmes de Commissions",
     title: "Barèmes de Commissions",
     description: "Gestion des règles et taux de commissions commerciales.",
-  },
-  {
-    slug: "notifications",
-    tab: "NOTIFICATIONS",
-    label: "Notifications & Emails",
-    title: "Notifications & Routage E-mail",
-    description: "Routage automatique des notifications e-mail par rôle et type d'événement.",
   },
   {
     slug: "agence",
