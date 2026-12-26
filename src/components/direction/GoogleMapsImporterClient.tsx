@@ -75,7 +75,7 @@ const SECTOR_CARDS = [
 ];
 
 export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMapsImporterClientProps) {
-  const [activeTab, setActiveTab] = useState<"PASTE" | "FILE">("PASTE");
+  const [activeTab, setActiveTab] = useState<"SEARCH" | "PASTE" | "FILE">("SEARCH");
 
   // Search State: Sector-First
   const [selectedSector, setSelectedSector] = useState("Cabinet médical");
@@ -260,11 +260,11 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
           } else {
             const newCount = res.prospects.filter((p) => !p.isDuplicate).length;
             const apiNotice = res.googleApiStatus?.success
-              ? " (via Google Places API Officiel ✨)"
-              : "";
+              ? " via Google Places"
+              : " via OpenStreetMap, car Google Places n'a pas renvoyé de fiches";
             setFeedback({
               type: "success",
-              message: `${res.prospects.length} établissements trouvés${apiNotice} dans le secteur "${selectedSector}" (${newCount} nouveaux prospects qualifiés prêts à importer).`,
+              message: `${res.prospects.length} établissements trouvés${apiNotice} dans le secteur "${selectedSector}" (${newCount} nouveaux prospects prêts à importer).`,
             });
           }
         }
@@ -660,7 +660,7 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
             Import Prospects Google Maps
           </h1>
           <p className="text-xs md:text-sm text-neutral-400 mt-1 max-w-2xl">
-            Recherche avancée multicritère par commune, filtrage sans site web, note Google et répartition équitable (Round-Robin) entre commerciaux.
+            Choisissez le secteur, la wilaya et la commune. Google Places renvoie une liste à cocher, puis l&apos;ERP importe les fiches après contrôle des doublons. Le collage depuis Maps et le fichier Excel restent disponibles.
           </p>
         </div>
 
@@ -683,6 +683,21 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
       {/* Mode Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-1">
         <div className="flex items-center gap-1 sm:gap-2">
+
+          <button
+            onClick={() => setActiveTab("SEARCH")}
+            className={`flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl transition-all cursor-pointer ${
+              activeTab === "SEARCH"
+                ? "bg-neutral-800/90 text-blue-400 border-b-2 border-blue-500 shadow-sm"
+                : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/50"
+            }`}
+          >
+            <Search className="w-4 h-4" />
+            <span>Recherche Places</span>
+            <span className="px-1.5 py-0.5 rounded text-[10px] bg-blue-500/20 text-blue-300 font-bold hidden sm:inline">
+              Principal
+            </span>
+          </button>
 
           <button
             onClick={() => setActiveTab("PASTE")}
@@ -871,6 +886,161 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
         </div>
       )}
 
+
+      {/* Mode 1: Google Places search */}
+      {activeTab === "SEARCH" && (
+        <div className="p-6 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-5 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div>
+              <div className="text-xs font-black text-blue-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Search className="w-4 h-4 text-blue-400" />
+                Recherche Google Places
+              </div>
+              <p className="text-xs text-neutral-400 mt-1 max-w-2xl leading-relaxed">
+                Sélectionnez les fiches utiles. L&apos;ERP récupère le nom, le téléphone, l&apos;adresse, la note et le site, puis les ajoute comme prospects après contrôle des doublons.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowApiKeySettings(true)}
+              className="px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-semibold cursor-pointer shrink-0"
+            >
+              {googleApiKey ? "Clé Places enregistrée" : "Ajouter la clé Places"}
+            </button>
+          </div>
+
+          {!googleApiKey && (
+            <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-100 leading-relaxed">
+              Une clé Google Cloud avec Places API suffit. Sans clé, la recherche complète la liste avec OpenStreetMap, qui contient moins de téléphones en Algérie.
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+            {SECTOR_CARDS.map((card) => (
+              <button
+                key={card.sector}
+                type="button"
+                onClick={() => {
+                  setSelectedSector(card.sector);
+                  setSelectedSubCategory("");
+                }}
+                className={`text-left p-3 rounded-xl border transition cursor-pointer ${
+                  selectedSector === card.sector
+                    ? "bg-blue-600/20 border-blue-500/50 text-neutral-100"
+                    : "bg-neutral-950/60 border-neutral-800 text-neutral-300 hover:border-neutral-600"
+                }`}
+              >
+                <div className="text-base leading-none">{card.icon}</div>
+                <div className="text-[11px] font-bold mt-1.5">{card.label}</div>
+                <div className="text-[10px] text-neutral-500 mt-0.5 hidden md:block">{card.desc}</div>
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <label className="space-y-1.5">
+              <span className="text-[11px] font-semibold text-neutral-400">Spécialité</span>
+              <select
+                value={selectedSubCategory}
+                onChange={(e) => setSelectedSubCategory(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200"
+              >
+                <option value="">Tout le secteur</option>
+                {availableSubCategories.map((sub) => (
+                  <option key={sub.query} value={sub.query}>
+                    {sub.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1.5">
+              <span className="text-[11px] font-semibold text-neutral-400">Wilaya</span>
+              <select
+                value={selectedWilaya}
+                onChange={(e) => {
+                  setSelectedWilaya(e.target.value);
+                  setSelectedCommune("Toutes les communes");
+                }}
+                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200"
+              >
+                {WILAYAS.map((wilaya) => (
+                  <option key={wilaya} value={wilaya}>
+                    {wilaya}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1.5">
+              <span className="text-[11px] font-semibold text-neutral-400">Commune</span>
+              <select
+                value={selectedCommune}
+                onChange={(e) => setSelectedCommune(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200"
+              >
+                {availableCommunes.map((commune) => (
+                  <option key={commune} value={commune}>
+                    {commune}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-300">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyWithPhone}
+                onChange={(e) => setOnlyWithPhone(e.target.checked)}
+              />
+              Uniquement avec téléphone
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyWithoutWebsite}
+                onChange={(e) => {
+                  setOnlyWithoutWebsite(e.target.checked);
+                  if (e.target.checked) setOnlyWithWebsite(false);
+                }}
+              />
+              Sans site web
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyWithWebsite}
+                onChange={(e) => {
+                  setOnlyWithWebsite(e.target.checked);
+                  if (e.target.checked) setOnlyWithoutWebsite(false);
+                }}
+              />
+              Avec site web
+            </label>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSearch}
+            disabled={isSearching || !selectedSector}
+            className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {isSearching ? (
+              <>
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                <span>Recherche en cours...</span>
+              </>
+            ) : (
+              <>
+                <Search className="w-4 h-4" />
+                <span>Rechercher les prospects</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Mode 2: Paste Form */}
       {activeTab === "PASTE" && (
