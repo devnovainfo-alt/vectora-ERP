@@ -44,6 +44,13 @@ export default async function DesktopWidgetPage() {
           </a>
         </section>
 
+        <p className="text-sm text-neutral-400">
+          Vous souhaitez installer tout Vectora ERP ?{" "}
+          <a href="/application-windows" className="font-semibold text-blue-400 hover:underline">
+            Télécharger l&apos;application Windows complète
+          </a>
+        </p>
+
         <section className="rounded-2xl border border-neutral-800 bg-neutral-900 p-6">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-neutral-100">
             <Monitor className="h-5 w-5" />
