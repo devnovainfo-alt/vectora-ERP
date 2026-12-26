@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="30dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical">
+    <TextView android:id="@+id/vw_previous" android:layout_width="36dp" android:layout_height="match_parent"
+        android:gravity="center" android:text="‹" android:textSize="22sp" android:textColor="#0F172A"
+        android:contentDescription="Mois précédent" />
+    <TextView android:id="@+id/vw_month" android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:gravity="center" android:textSize="13sp"
+        android:textStyle="bold" android:textColor="#0F172A" android:maxLines="1" />
+    <TextView android:id="@+id/vw_next" android:layout_width="36dp" android:layout_height="match_parent"
+        android:gravity="center" android:text="›" android:textSize="22sp" android:textColor="#0F172A"
+        android:contentDescription="Mois suivant" />
+    <TextView android:id="@+id/vw_today" android:layout_width="wrap_content" android:layout_height="match_parent"
+        android:paddingStart="6dp" android:paddingEnd="6dp" android:gravity="center"
+        android:text="Aujourd'hui" android:textSize="11sp" android:textColor="#4F46E5" />
+</LinearLayout>
