@@ -4,7 +4,8 @@ import { getDashboardMetrics } from "@/actions/dashboard";
 import { CommercialDashboard } from "@/components/dashboard/CommercialDashboard";
 import { TechnicianDashboard } from "@/components/dashboard/TechnicianDashboard";
 import { ExecutiveDashboard } from "@/components/dashboard/ExecutiveDashboard";
-import { enforceDirectionPage, getAllowedDirectionHrefs } from "@/lib/directionAccess";
+import { enforceDirectionPage, getAllowedDirectionHrefs, getDirectionAccess, userCanOpenDirectionPage } from "@/lib/directionAccess";
+import { DashboardOffersProvider } from "@/components/common/OffersCatalogModal";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -47,16 +48,22 @@ export default async function DashboardPage() {
   }
 
   const allowedHrefs = await allowedHrefsPromise;
+  const access = await getDirectionAccess(user.id);
+  const canCreateClient =
+    (access.configured || user.role === "ADMIN" || user.role === "SALES_DIRECTOR") &&
+    (await userCanOpenDirectionPage(user, "CLIENTS"));
 
   return (
     <AppShell>
-      {metrics.isCommercial ? (
-        <CommercialDashboard metrics={metrics} userName={user.name} allowedHrefs={allowedHrefs} />
-      ) : metrics.isTechnician ? (
-        <TechnicianDashboard metrics={metrics} userName={user.name} />
-      ) : (
-        <ExecutiveDashboard metrics={metrics} userName={user.name} />
-      )}
+      <DashboardOffersProvider canCreateClient={canCreateClient}>
+        {metrics.isCommercial ? (
+          <CommercialDashboard metrics={metrics} userName={user.name} allowedHrefs={allowedHrefs} />
+        ) : metrics.isTechnician ? (
+          <TechnicianDashboard metrics={metrics} userName={user.name} />
+        ) : (
+          <ExecutiveDashboard metrics={metrics} userName={user.name} />
+        )}
+      </DashboardOffersProvider>
     </AppShell>
   );
 }

@@ -30,6 +30,7 @@ import { formatCurrency, formatDateTime } from "@/lib/utils";
 import type { DashboardMetricsResult } from "@/actions/dashboard";
 import { DailyAttendanceWidget } from "@/components/attendance/DailyAttendanceWidget";
 import { MonthlyGoalsWidget } from "@/components/dashboard/MonthlyGoalsWidget";
+import { DashboardOffersButton } from "@/components/common/OffersCatalogModal";
 
 interface ExecutiveDashboardProps {
   metrics: DashboardMetricsResult;
@@ -175,6 +176,7 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
                   Direction Generale • ERP
                 </span>
                 <span className="text-[11px] text-neutral-500 capitalize">{currentDate}</span>
+                <DashboardOffersButton />
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-neutral-100 mt-2.5 flex items-center gap-2.5">

@@ -24,6 +24,7 @@ import { formatDateTime } from "@/lib/utils";
 import type { DashboardMetricsResult } from "@/actions/dashboard";
 import { DailyAttendanceWidget } from "@/components/attendance/DailyAttendanceWidget";
 import { MonthlyGoalsWidget } from "@/components/dashboard/MonthlyGoalsWidget";
+import { DashboardOffersButton } from "@/components/common/OffersCatalogModal";
 
 interface TechnicianDashboardProps {
   metrics: DashboardMetricsResult;
@@ -90,6 +91,7 @@ export function TechnicianDashboard({ metrics, userName }: TechnicianDashboardPr
                 <span>Projets</span>
               </Button>
             </Link>
+            <DashboardOffersButton />
           </div>
         </div>
 

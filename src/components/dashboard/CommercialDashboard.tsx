@@ -26,6 +26,7 @@ import { trackCommunicationClick } from "@/lib/tracking";
 import type { DashboardMetricsResult } from "@/actions/dashboard";
 import { DailyAttendanceWidget } from "@/components/attendance/DailyAttendanceWidget";
 import { MonthlyGoalsWidget } from "@/components/dashboard/MonthlyGoalsWidget";
+import { DashboardOffersButton } from "@/components/common/OffersCatalogModal";
 import { hrefAllowedByDirection } from "@/lib/directionAccessShared";
 
 interface CommercialDashboardProps {
@@ -106,6 +107,7 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
               </Button>
             </Link>
             )}
+            <DashboardOffersButton />
           </div>
         </div>
 

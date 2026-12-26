@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { enforceDirectionPage, getDirectionAccess } from "@/lib/directionAccess";
 
 interface ClientsPageProps {
-  searchParams?: Promise<{ search?: string }>;
+  searchParams?: Promise<{ search?: string; offer?: string; website?: string }>;
 }
 
 export default async function ClientsPage({ searchParams }: ClientsPageProps) {
@@ -45,6 +45,15 @@ export default async function ClientsPage({ searchParams }: ClientsPageProps) {
         userRole={user.role}
         currentUserId={user.id}
         initialSearch={resolvedParams.search || ""}
+        initialOffer={
+          resolvedParams.offer === "STARTER" ||
+          resolvedParams.offer === "SILVER" ||
+          resolvedParams.offer === "GOLD" ||
+          resolvedParams.offer === "CUSTOM"
+            ? resolvedParams.offer
+            : undefined
+        }
+        initialOfferWebsite={resolvedParams.website === "1"}
       />
     </AppShell>
   );
