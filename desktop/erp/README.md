@@ -18,6 +18,7 @@ The application supports Windows 10 and Windows 11 and installs for the current 
 - Immutable application files are cached on the computer, and links available to the user are prefetched to speed up navigation.
 - Previously visited pages remain available offline through the ERP's existing offline mode. Queued changes synchronize when the connection returns.
 - **Widget calendrier** opens the included calendar widget with the same account.
+- **Tâches du jour** opens the included widget for today's tasks and overdue tasks with the same account.
 - Signing out of the desktop application also signs out the linked widget and clears cached private data.
 - The application checks for updates after startup and periodically afterwards. Updates are verified with SHA-256 before installation.
 - **Options** contains settings for starting with Windows, opening the widget automatically, and keeping the application in the notification area.
@@ -32,4 +33,4 @@ From the repository root, run:
 powershell -NoProfile -ExecutionPolicy Bypass -File desktop\erp\build.ps1
 ```
 
-This builds both the calendar widget and the full application. Commit both rebuilt executables with any source changes. The WebView2 SDK files in `vendor` are version 1.0.2903.40; their license and notices are included there.
+This builds both widgets and the full application. Commit all rebuilt executables with any source changes. The WebView2 SDK files in `vendor` are version 1.0.2903.40; their license and notices are included there.
