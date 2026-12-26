@@ -168,7 +168,7 @@ const COMMERCIAL_NAV_GROUPS: NavGroup[] = [
       { label: "Base Prospects", href: "/base-prospects", icon: Database, accentColor: "text-cyan-400" },
       { label: "Prospection", href: "/prospection", icon: Target, badge: "Vierges", accentColor: "text-blue-400" },
       { label: "Appels", href: "/appels", icon: PhoneCall, accentColor: "text-indigo-400" },
-      { label: "Rendez-vous", href: "/rendez-vous", icon: Calendar, accentColor: "text-violet-400" },
+      { label: "Calendrier", href: "/rendez-vous", icon: Calendar, accentColor: "text-violet-400" },
       { label: "Relances", href: "/relances", icon: Clock, accentColor: "text-amber-400" },
       { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ", accentColor: "text-emerald-400" },
     ],
@@ -185,7 +185,6 @@ const COMMERCIAL_NAV_GROUPS: NavGroup[] = [
     gradient: "from-emerald-500/20 to-blue-500/20",
     items: [
       { label: "Production Commerciale", href: "/production-commerciale", icon: Kanban, accentColor: "text-emerald-400" },
-      { label: "Calendrier Commercial", href: "/calendrier-commercial", icon: CalendarDays, accentColor: "text-blue-400" },
       { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
     ],
   },
@@ -322,7 +321,15 @@ export function Sidebar({
   visibleGroups = visibleGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => hrefAllowedByDirection(item.href, allowedHrefs)),
+      items: group.items.filter((item) => {
+        if (item.href === "/rendez-vous" && isCommercial) {
+          return (
+            hrefAllowedByDirection("/rendez-vous", allowedHrefs) ||
+            hrefAllowedByDirection("/calendrier-commercial", allowedHrefs)
+          );
+        }
+        return hrefAllowedByDirection(item.href, allowedHrefs);
+      }),
     }))
     .filter((group) => group.items.length > 0);
 

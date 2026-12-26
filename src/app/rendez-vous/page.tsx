@@ -3,11 +3,27 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getAppointments, getPostAppointmentFollowUpsCount } from "@/actions/appointments";
 import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
-import { enforceDirectionPage, filterMeetingUsers, getMeetingRules } from "@/lib/directionAccess";
-import { getAppointmentCalendarTasks } from "@/actions/production";
+import { enforceDirectionPage, filterMeetingUsers, getDirectionAccess, getMeetingRules } from "@/lib/directionAccess";
+import { directionPageAllowed } from "@/lib/directionAccessShared";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { getAppointmentCalendarTasks, getCommercialAppointmentCalendarTasks } from "@/actions/production";
 
 export default async function RendezVousPage() {
-  const user = await enforceDirectionPage("RENDEZ_VOUS");
+  const currentUser = await getCurrentUser();
+  if (!currentUser) redirect("/login");
+
+  let user = currentUser;
+  if (currentUser.role === "SALES_REP") {
+    const access = await getDirectionAccess(currentUser.id);
+    const allowed =
+      !access.configured ||
+      directionPageAllowed("RENDEZ_VOUS", access.pageKeys) ||
+      directionPageAllowed("CALENDRIER_COMMERCIAL", access.pageKeys);
+    if (!allowed) redirect("/dashboard");
+  } else {
+    user = await enforceDirectionPage("RENDEZ_VOUS");
+  }
 
   const [appointments, postAppointmentFollowUpsCount] = await Promise.all([
     getAppointments(),
@@ -30,7 +46,12 @@ export default async function RendezVousPage() {
     orderBy: { name: "asc" },
   });
   const meetingRules = await getMeetingRules(user.id);
-  const calendarTasks = user.role === "ADMIN" ? await getAppointmentCalendarTasks() : [];
+  const calendarTasks =
+    user.role === "ADMIN"
+      ? await getAppointmentCalendarTasks()
+      : user.role === "SALES_REP"
+        ? await getCommercialAppointmentCalendarTasks()
+        : [];
 
   return (
     <AppShell>
@@ -43,6 +64,7 @@ export default async function RendezVousPage() {
         currentUserId={user.id}
         canCreateMeeting={meetingRules.canCreate}
         isAdmin={user.role === "ADMIN"}
+        isCommercial={user.role === "SALES_REP"}
         calendarTasks={calendarTasks}
       />
     </AppShell>

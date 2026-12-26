@@ -342,8 +342,7 @@ export function CommercialSalesDesk({ prospects, clients, followUps, tasks }: Pr
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
             <Link href="/relances" className="px-3 py-1.5 rounded-xl border border-neutral-800 text-neutral-200">Relances</Link>
-            <Link href="/calendrier-commercial" className="px-3 py-1.5 rounded-xl border border-neutral-800 text-neutral-200">Calendrier commercial</Link>
-            <Link href="/rendez-vous" className="px-3 py-1.5 rounded-xl border border-neutral-800 text-neutral-200">Rendez-vous</Link>
+            <Link href="/rendez-vous" className="px-3 py-1.5 rounded-xl border border-neutral-800 text-neutral-200">Calendrier</Link>
           </div>
         </div>
       </div>

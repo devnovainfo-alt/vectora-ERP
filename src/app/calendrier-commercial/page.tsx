@@ -1,4 +1,5 @@
 import React from "react";
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { enforceDirectionPage } from "@/lib/directionAccess";
 import { getTechnicianCalendarData } from "@/actions/production";
@@ -14,7 +15,10 @@ export default async function CommercialCalendarPage({
 }: {
   searchParams: Promise<{ month?: string; year?: string }>;
 }) {
-  await enforceDirectionPage("CALENDRIER_COMMERCIAL");
+  const user = await enforceDirectionPage("CALENDRIER_COMMERCIAL");
+  if (user.role === "SALES_REP") {
+    redirect("/rendez-vous");
+  }
 
   const params = await searchParams;
   const month = params.month ? parseInt(params.month, 10) : undefined;
