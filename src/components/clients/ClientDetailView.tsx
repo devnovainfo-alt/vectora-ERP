@@ -61,6 +61,8 @@ import {
   updateClientRemarksAction,
 } from "@/actions/clients";
 import { RemarksSidebar } from "@/components/common/RemarksSidebar";
+import { ClientSubscriptionChecklist } from "@/components/clients/ClientSubscriptionChecklist";
+import { ListChecks } from "lucide-react";
 import { scheduleClientPublicationsAction } from "@/actions/clientAutomation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -248,7 +250,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
   const [clientData, setClientData] = useState(client);
   const [remarksOpen, setRemarksOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<
-    "history" | "projects" | "invoices" | "payments" | "documents" | "media"
+    "history" | "checklist" | "projects" | "invoices" | "payments" | "documents" | "media"
   >("history");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -1412,6 +1414,18 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
         </button>
 
         <button
+          onClick={() => setActiveTab("checklist")}
+          className={`pb-3 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+            activeTab === "checklist"
+              ? "border-blue-500 text-blue-400"
+              : "border-transparent text-neutral-400 hover:text-neutral-200"
+          }`}
+        >
+          <ListChecks className="w-4 h-4" />
+          <span>Checklist abonnement</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab("projects")}
           className={`pb-3 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
             activeTab === "projects"
@@ -1532,6 +1546,13 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
             </div>
           )}
         </div>
+      )}
+
+      {activeTab === "checklist" && (
+        <ClientSubscriptionChecklist
+          clientId={clientData.id}
+          subscriptionVersion={`${clientData.offerType}:${clientData.hasWebsite}:${clientData.updatedAt || ""}`}
+        />
       )}
 
       {/* TAB 2: Projets & Production */}
