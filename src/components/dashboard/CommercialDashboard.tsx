@@ -231,29 +231,31 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
             )}
           </div>
 
-          {/* Relances du jour */}
-          {data.pendingFollowUpsList.length > 0 && (
-            <div className="pt-3 border-t border-neutral-800/80 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Relances à traiter ({data.myDueFollowUpsCount})</span>
-                </div>
-                {canOpen("/relances") && (
-                <Link
-                  href="/relances"
-                  className="text-[11px] text-amber-400 hover:underline flex items-center gap-1"
-                >
-                  <span>Gérer</span>
-                  <ArrowUpRight className="w-3 h-3" />
-                </Link>
-                )}
+          <div className="pt-3 border-t border-neutral-800/80 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
+                <Clock className="w-3.5 h-3.5" />
+                <span>Relances à traiter ({data.myDueFollowUpsCount})</span>
               </div>
+              {canOpen("/relances") && (
+              <Link
+                href="/relances"
+                className="text-[11px] text-amber-400 hover:underline flex items-center gap-1"
+              >
+                <span>Gérer</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </Link>
+              )}
+            </div>
 
+            {data.pendingFollowUpsList.length === 0 ? (
+              <p className="text-[11px] text-neutral-500">Aucune relance due aujourd&apos;hui.</p>
+            ) : (
               <div className="space-y-2">
                 {data.pendingFollowUpsList.slice(0, 3).map((fol) => (
-                  <div
+                  <Link
                     key={fol.id}
+                    href={canOpen("/relances") ? "/relances" : "#"}
                     className="p-2.5 rounded-lg bg-amber-500/5 border border-amber-500/20 text-xs flex items-center justify-between"
                   >
                     <span className="text-neutral-200 font-medium truncate">
@@ -262,11 +264,11 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
                     <span className="text-[10px] text-amber-400/80 font-mono shrink-0 ml-2">
                       {new Date(fol.scheduledAt).toLocaleDateString("fr-FR")}
                     </span>
-                  </div>
+                  </Link>
                 ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Mes Derniers Prospects Qualifiés */}
@@ -293,9 +295,9 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
             {data.recentProspectsList.length === 0 ? (
               <div className="p-8 text-center rounded-xl bg-neutral-950/40 border border-neutral-800/80">
                 <Target className="w-8 h-8 text-neutral-600 mx-auto mb-2" />
-                <p className="text-xs text-neutral-400 font-medium">Aucun prospect assigné.</p>
+                <p className="text-xs text-neutral-400 font-medium">Aucun prospect qualifié pour le moment.</p>
                 <p className="text-[11px] text-neutral-500 mt-0.5">
-                  Importez ou créez votre premier prospect dès maintenant.
+                  Les prospects intéressés, en rendez-vous ou avec une offre apparaissent ici.
                 </p>
               </div>
             ) : (

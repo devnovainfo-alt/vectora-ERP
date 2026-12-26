@@ -41,8 +41,8 @@ export default async function DashboardPage() {
       totalCollected: 0,
       balanceRemaining: 0,
       conversionRate: 0,
-    recentActivities: [],
-    salesReps: [],
+      recentActivities: [],
+      salesReps: [],
     };
   }
 
