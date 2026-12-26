@@ -2686,6 +2686,12 @@ export function AppointmentsClient({
           <CalendarTaskDetails
             key={selectedTask.id}
             task={selectedTask}
+            onDelete={() => {
+              const id = selectedTask.id;
+              setTasks((prev) => prev.filter((task) => task.id !== id));
+              setSelectedTask((prev) => (prev?.id === id ? null : prev));
+              router.refresh();
+            }}
             onChange={(changes) => {
               setTasks((prev) => prev.map((task) => (task.id === selectedTask.id ? { ...task, ...changes } : task)));
               setSelectedTask((prev) => (prev && prev.id === selectedTask.id ? { ...prev, ...changes } : prev));
