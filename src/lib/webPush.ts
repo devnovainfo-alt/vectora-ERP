@@ -197,6 +197,8 @@ export async function deliverPushNotifications(notifications: PushInput[]) {
   if (!notifications.length) return;
   const { deliverDesktopNotifications } = await import("@/lib/desktopPush");
   await deliverDesktopNotifications(notifications);
+  const { deliverAndroidNotifications } = await import("@/lib/androidPush");
+  await deliverAndroidNotifications(notifications);
   const userIds = [...new Set(notifications.map((n) => n.userId))];
   const subscriptions = await getPushSubscriptions({ userId: { $in: userIds } });
   if (!subscriptions.length) return;

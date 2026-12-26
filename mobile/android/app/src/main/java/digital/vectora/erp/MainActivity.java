@@ -12,14 +12,24 @@ public class MainActivity extends BridgeActivity {
     private VectoraReleaseChecker releaseChecker;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String lastSession = null;
+    private long lastNotificationCheck = 0;
 
     private final Runnable sessionMonitor = new Runnable() {
         @Override
         public void run() {
             String session = VectoraWidgetData.token(MainActivity.this);
-            if (lastSession == null || !lastSession.equals(session)) {
+            boolean changed = lastSession == null || !lastSession.equals(session);
+            if (changed) {
                 lastSession = session;
                 refreshWidget();
+            }
+            android.content.Context context = getApplicationContext();
+            if (VectoraNotifications.active(context)) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (changed || now - lastNotificationCheck >= 20000) {
+                    lastNotificationCheck = now;
+                    VectoraNotifications.backgroundPoll(context);
+                }
             }
             handler.postDelayed(this, 2000);
         }
@@ -29,6 +39,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(VectoraUpdatePlugin.class);
         registerPlugin(VectoraWidgetPlugin.class);
+        registerPlugin(VectoraNotificationsPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         releaseChecker = new VectoraReleaseChecker(this, getBridge());
@@ -44,7 +55,23 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void openWidget(Intent intent) {
-        if (intent == null || !VectoraAgendaWidget.OPEN.equals(intent.getAction())) return;
+        if (intent == null) return;
+        if (VectoraNotifications.OPEN.equals(intent.getAction())) {
+            intent.setAction(Intent.ACTION_MAIN);
+            String server = VectoraWidgetData.server(this);
+            String token = VectoraWidgetData.token(this);
+            String session = intent.getStringExtra("session");
+            String path = "/dashboard";
+            if (!token.isEmpty() && !VectoraWidgetData.expired(token) &&
+                VectoraNotifications.hash(token).equals(session)) {
+                path = VectoraNotifications.safePath(intent.getStringExtra("url"));
+            }
+            if (!server.isEmpty() && getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().loadUrl(server + path);
+            }
+            return;
+        }
+        if (!VectoraAgendaWidget.OPEN.equals(intent.getAction())) return;
         String tab = "tasks".equals(intent.getStringExtra("tab")) ? "taches" : "calendrier";
         intent.setAction(Intent.ACTION_MAIN);
         String server = VectoraWidgetData.server(this);
@@ -75,6 +102,7 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         handler.removeCallbacks(sessionMonitor);
         CookieManager.getInstance().flush();
+        VectoraNotifications.schedule(getApplicationContext());
         refreshWidget();
         super.onPause();
     }

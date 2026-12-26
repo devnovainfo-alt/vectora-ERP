@@ -5,6 +5,7 @@ import { getTaskStart } from "@/lib/taskTime";
 import { findPushDocuments, getPushSubscriptions, pushCommand, sendPushToSubscription } from "@/lib/webPush";
 import { pushCategory } from "@/lib/pushCategories";
 import { deliverDesktopNotifications, desktopPushUsers } from "@/lib/desktopPush";
+import { androidPushUsers, deliverAndroidNotifications } from "@/lib/androidPush";
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -154,6 +155,11 @@ export async function processCalendarReminders(currentUserId?: string) {
   } catch (error) {
     console.warn("Impossible de charger les abonnements Windows :", error instanceof Error ? error.message : error);
   }
+  try {
+    for (const userId of await androidPushUsers()) candidates.add(userId);
+  } catch (error) {
+    console.warn("Impossible de charger les abonnements Android :", error instanceof Error ? error.message : error);
+  }
   if (currentUserId) candidates.add(currentUserId);
   if (!candidates.size) return;
 
@@ -186,6 +192,7 @@ export async function processCalendarReminders(currentUserId?: string) {
 
     const category = pushCategory(reminder.type);
     await deliverDesktopNotifications([{ ...data, tag: reminder.id }]);
+    await deliverAndroidNotifications([{ ...data, tag: reminder.id }]);
     await Promise.allSettled(
       subscriptions
         .filter((s) => s.userId === reminder.userId && s.categories?.includes(category))

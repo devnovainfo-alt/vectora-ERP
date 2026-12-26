@@ -27,6 +27,7 @@ import {
   setNotificationSoundEnabled,
 } from "@/lib/sound";
 import { logoutAction } from "@/actions/auth";
+import { clearAndroidNotifications } from "@/components/layout/AndroidPushNotificationControls";
 import { MobileAgendaMenuButton } from "@/components/mobile/MobileAgendaHost";
 import { clearMobileWidget } from "@/lib/mobileWidget";
 import { PushNotificationControls } from "@/components/layout/PushNotificationControls";
@@ -522,7 +523,7 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
 
               {/* Logout Form */}
               <div className="pt-1 border-t border-neutral-800/60">
-                <form action={logoutAction} onSubmit={() => clearMobileWidget()}>
+                <form action={logoutAction} onSubmit={() => { clearMobileWidget(); void clearAndroidNotifications(); }}>
                   <button
                     type="submit"
                     className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-colors cursor-pointer"

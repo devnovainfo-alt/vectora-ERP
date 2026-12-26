@@ -19,6 +19,7 @@ import {
   type WidgetTab,
 } from "@/lib/mobileWidget";
 import styles from "./MobileAgendaWidget.module.css";
+import { clearAndroidNotifications } from "@/components/layout/AndroidPushNotificationControls";
 
 const MobileAgendaWidget = dynamic(
   () => import("./MobileAgendaWidget").then((module) => module.MobileAgendaWidget),
@@ -91,7 +92,10 @@ export function MobileAgendaHost() {
   useEffect(() => {
     const isPublic = publicPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
     if (isPublic) {
-      if (pathname === "/login") clearMobileWidget();
+      if (pathname === "/login") {
+        clearMobileWidget();
+        void clearAndroidNotifications();
+      }
       const timer = window.setTimeout(() => setOpen(null), 0);
       return () => window.clearTimeout(timer);
     }
