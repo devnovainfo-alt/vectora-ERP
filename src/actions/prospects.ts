@@ -12,7 +12,9 @@ import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata
 import {
   isProspectContactedForRelance,
   isProspectNotInterested,
+  isProspectUnreachable,
   normalizeFollowUpLabel,
+  unreachableFollowUpDate,
 } from "@/lib/followup-eligibility";
 import { closeNotInterestedFollowUps } from "@/lib/close-not-interested-followups";
 import { awardClientSigningCommissionAction } from "@/actions/rh";
@@ -520,7 +522,7 @@ export async function updateProspect(
     } else if (callResult === CallResult.UNREACHABLE) {
       updatePayload.status = ProspectStatus.CONTACTED;
       updatePayload.callStatus = "INJOIGNABLE";
-      updatePayload.rawState = "PAS DE CONTACT";
+      updatePayload.rawState = "INJOIGNABLE";
     }
   }
 
@@ -704,7 +706,7 @@ export async function updateProspectField(
       } else if (callResult === CallResult.UNREACHABLE) {
         updateData.status = ProspectStatus.CONTACTED;
         updateData.callStatus = "INJOIGNABLE";
-        updateData.rawState = "PAS DE CONTACT";
+        updateData.rawState = "INJOIGNABLE";
       }
     } else {
       // Reinitialization of call result
@@ -1034,11 +1036,23 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
     if (!p) return;
 
     const isEligible = isProspectContactedForRelance(p.rawState, p.callStatus, p.status);
+    const isUnreachable = isProspectUnreachable(p);
     const now = Date.now();
     const targetUserId = p.assignedToId || assignedUserId;
 
     if (isEligible) {
-      if (p.followUps.length === 0 && targetUserId) {
+      const unreachableOpen = p.followUps.filter((followUp) => followUp.sourceType === "UNREACHABLE");
+      if (unreachableOpen.length > 0) {
+        await prisma.followUp.updateMany({
+          where: { id: { in: unreachableOpen.map((followUp) => followUp.id) } },
+          data: {
+            status: FollowUpStatus.LOST,
+            notes: "Relance injoignable clôturée : le prospect a été recontacté",
+          },
+        });
+      }
+      const remaining = p.followUps.length - unreachableOpen.length;
+      if (remaining === 0 && targetUserId) {
         await prisma.followUp.create({
           data: {
             prospectId: p.id,
@@ -1051,6 +1065,42 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
           },
         });
       }
+    } else if (isUnreachable) {
+      await prisma.followUp.updateMany({
+        where: {
+          prospectId: p.id,
+          status: FollowUpStatus.SCHEDULED,
+          AND: [
+            {
+              OR: [{ sourceType: null }, { sourceType: { not: "UNREACHABLE" } }],
+            },
+            {
+              NOT: {
+                OR: RDV_FOLLOWUP_WHERE_OR,
+              },
+            },
+          ],
+        },
+        data: {
+          status: FollowUpStatus.LOST,
+          notes: "Relance remplacée : prospect injoignable, à rappeler après 1 jour",
+        },
+      });
+      const hasUnreachableFollowUp = p.followUps.some((followUp) => followUp.sourceType === "UNREACHABLE");
+      if (!hasUnreachableFollowUp && targetUserId) {
+        await prisma.followUp.create({
+          data: {
+            prospectId: p.id,
+            userId: targetUserId,
+            stepNumber: 1,
+            sourceType: "UNREACHABLE",
+            delayLabel: "1 jour",
+            scheduledAt: unreachableFollowUpDate(p.prospectionDate),
+            status: FollowUpStatus.SCHEDULED,
+            notes: "Relance injoignable (+1j) : rappeler le prospect",
+          },
+        });
+      }
     } else {
       const notInterested = isProspectNotInterested(p);
       const rawState = normalizeFollowUpLabel(p.rawState);
@@ -1059,7 +1109,6 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
         notInterested ||
         rawState.includes("PAS DE CONTACT") ||
         callStatus.includes("PAS") ||
-        callStatus.includes("INJOIGNABLE") ||
         callStatus.includes("OCCUPE") ||
         callStatus === "PAS DE CONTACT";
 
@@ -1110,6 +1159,8 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
           { rawState: { contains: "A RAPPELER" } },
           { rawState: { contains: "RDV" } },
           { rawState: { contains: "EFFECTUE" } },
+          { callStatus: "INJOIGNABLE" },
+          { rawState: { contains: "INJOIGNABLE" } },
         ],
       },
       select: {
@@ -1118,6 +1169,7 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
         rawState: true,
         callStatus: true,
         status: true,
+        prospectionDate: true,
       },
       take: 200,
     });
@@ -1126,7 +1178,24 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
     let synced = 0;
 
     for (const p of candidates) {
-      if (isProspectContactedForRelance(p.rawState, p.callStatus, p.status)) {
+      if (isProspectUnreachable(p)) {
+        const targetUserId = p.assignedToId || fallbackUserId;
+        if (targetUserId) {
+          await prisma.followUp.create({
+            data: {
+              prospectId: p.id,
+              userId: targetUserId,
+              stepNumber: 1,
+              sourceType: "UNREACHABLE",
+              delayLabel: "1 jour",
+              scheduledAt: unreachableFollowUpDate(p.prospectionDate),
+              status: FollowUpStatus.SCHEDULED,
+              notes: "Relance injoignable (+1j) : rappeler le prospect",
+            },
+          });
+          synced++;
+        }
+      } else if (isProspectContactedForRelance(p.rawState, p.callStatus, p.status)) {
         const targetUserId = p.assignedToId || fallbackUserId;
         if (targetUserId) {
           await prisma.followUp.create({
@@ -1142,6 +1211,22 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
           });
           synced++;
         }
+      }
+    }
+
+    const unreachableWithFollowUps = await prisma.prospect.findMany({
+      where: {
+        followUps: {
+          some: { status: FollowUpStatus.SCHEDULED },
+        },
+        OR: [{ callStatus: "INJOIGNABLE" }, { rawState: { contains: "INJOIGNABLE" } }],
+      },
+      select: { id: true, rawState: true, callStatus: true, status: true },
+      take: 200,
+    });
+    for (const prospect of unreachableWithFollowUps) {
+      if (isProspectUnreachable(prospect)) {
+        await syncSingleProspectFollowUp(prospect.id, fallbackUserId);
       }
     }
 
@@ -1162,15 +1247,16 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
           { status: ProspectStatus.CONVERTED },
           { rawState: { contains: "PAS INTERESSE" } },
           { rawState: { contains: "PAS DE CONTACT" } },
-          { callStatus: { in: ["PAS DE REPONSE", "INJOIGNABLE", "OCCUPE", "PAS DE CONTACT", "NE REPEND PAS", "NON EFFECTUE"] } },
+          { callStatus: { in: ["PAS DE REPONSE", "OCCUPE", "PAS DE CONTACT", "NE REPEND PAS", "NON EFFECTUE"] } },
         ],
       },
-      select: { id: true },
+      select: { id: true, rawState: true, callStatus: true, status: true },
       take: 200,
     });
 
-    if (ineligibles.length > 0) {
-      const ids = ineligibles.map((p) => p.id);
+    const closable = ineligibles.filter((prospect) => !isProspectUnreachable(prospect));
+    if (closable.length > 0) {
+      const ids = closable.map((p) => p.id);
       await prisma.followUp.updateMany({
         where: {
           prospectId: { in: ids },
@@ -1188,7 +1274,7 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
 
     const closedNotInterested = await closeNotInterestedFollowUps();
 
-    return { synced, cancelled: ineligibles.length + closedNotInterested };
+    return { synced, cancelled: closable.length + closedNotInterested };
   } catch (err) {
     console.error("Error in autoSyncFollowUpsInternal:", err);
     return { synced: 0, cancelled: 0 };
@@ -1506,14 +1592,31 @@ export async function bulkImportProspects(
           }
         }
 
-        // Relance automatique : uniquement la prochaine étape (+3j)
+        // Relance automatique : injoignable +1j, sinon uniquement la prochaine étape (+3j)
+        const isUnreachableEligible = !item.isVirginProspect && isProspectUnreachable({
+          rawState: item.rawState,
+          callStatus: item.callStatus,
+          status: item.status,
+        });
         const isContactedEligible = !item.isVirginProspect && isProspectContactedForRelance(
           item.rawState || undefined,
           item.callStatus || undefined,
           item.status
         );
 
-        if (isContactedEligible) {
+        if (isUnreachableEligible) {
+          followUpsToCreate.push({
+            prospectId: created.id,
+            userId: item.assignedToId,
+            stepNumber: 1,
+            sourceType: "UNREACHABLE",
+            delayLabel: "1 jour",
+            scheduledAt: unreachableFollowUpDate(item.prospectionDate),
+            status: FollowUpStatus.SCHEDULED,
+            notes: "Relance injoignable (+1j) : rappeler le prospect",
+          });
+          autoRelancesCreated++;
+        } else if (isContactedEligible) {
           followUpsToCreate.push({
             prospectId: created.id,
             userId: item.assignedToId,
