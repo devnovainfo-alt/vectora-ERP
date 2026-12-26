@@ -22,7 +22,7 @@ function apply(value: number) {
     root.style.removeProperty("--erp-scale");
   } else {
     root.style.setProperty("--erp-scale", String(value / 100));
-    root.setAttribute("data-erp-scale", "custom");
+    root.setAttribute("data-erp-scale", value > 100 ? "enlarged" : "custom");
   }
 }
 
