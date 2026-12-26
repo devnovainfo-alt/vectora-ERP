@@ -49,7 +49,8 @@ try {
         "/reference:$(Join-Path $vendor 'Microsoft.Web.WebView2.Core.dll')",
         "/reference:$(Join-Path $vendor 'Microsoft.Web.WebView2.Wpf.dll')",
         (Join-Path $PSScriptRoot "Program.cs"),
-        (Join-Path $PSScriptRoot "MainWindow.cs")
+        (Join-Path $PSScriptRoot "MainWindow.cs"),
+        (Join-Path $PSScriptRoot "Notifications.cs")
     )
 
     $index = 0

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { PushCategory } from "@/lib/pushCategories";
+import { desktopNotificationDevice } from "@/components/layout/DesktopPushNotificationControls";
 
 type Reminder = {
   id: string;
@@ -147,6 +148,9 @@ export function CalendarReminders() {
         }
       }
     };
+
+    // The Windows application receives and displays its own notifications.
+    if (desktopNotificationDevice()) return;
 
     void check();
     const interval = window.setInterval(() => void check(), 60000);
