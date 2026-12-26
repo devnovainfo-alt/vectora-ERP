@@ -24,6 +24,9 @@ export default async function ParametresSectionPage({
   if (section === "notifications") {
     redirect("/parametres/pointages");
   }
+  if (section === "roles-permissions") {
+    redirect("/collaborateurs");
+  }
   const meta = SETTINGS_BY_SLUG[section];
   if (!meta) {
     notFound();

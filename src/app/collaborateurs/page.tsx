@@ -7,7 +7,7 @@ import {
   getCollaboratorsListAction,
 } from "@/actions/users-management";
 import { CollaborateursClient } from "@/components/collaborateurs/CollaborateursClient";
-import { enforceDirectionPage } from "@/lib/directionAccess";
+import { userCanOpenDirectionPage } from "@/lib/directionAccess";
 
 export default async function CollaborateursPage({
   searchParams,
@@ -16,7 +16,11 @@ export default async function CollaborateursPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  await enforceDirectionPage("COLLABORATEURS");
+  const canOpenCollaborators = await userCanOpenDirectionPage(user, "COLLABORATEURS");
+  const canOpenRoles = await userCanOpenDirectionPage(user, "ROLES_PERMISSIONS");
+  if (!canOpenCollaborators && !canOpenRoles) {
+    redirect("/dashboard");
+  }
 
   if (user.role !== "ADMIN" && user.role !== "SALES_DIRECTOR") {
     redirect("/dashboard");

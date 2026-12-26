@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireAuth, hashPassword } from "@/lib/auth";
+import { requireAuth, hashPassword, verifyPassword } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import {
   sendAccountApprovedEmail,
@@ -212,6 +212,8 @@ export async function getCollaboratorsListAction(filters: CollaboratorFilterPara
 
   if (filters.status && filters.status !== "ALL") {
     whereClause.status = filters.status as UserStatus;
+  } else {
+    whereClause.status = { not: "ARCHIVED" };
   }
 
   if (filters.department && filters.department !== "ALL") {
@@ -700,5 +702,88 @@ export async function updateUserRoleAction(userId: string, role: Role) {
     details: { targetUserId: userId, newRole: role },
   });
 
+  return { success: true };
+}
+
+export async function deleteCollaboratorAction(userId: string, adminPassword: string) {
+  const admin = await requireAdminUser();
+  const password = adminPassword.trim();
+  if (!password) {
+    throw new Error("Saisissez votre mot de passe pour confirmer la suppression.");
+  }
+
+  const adminRecord = await prisma.user.findUnique({
+    where: { id: admin.id },
+    select: { passwordHash: true },
+  });
+  if (!adminRecord || !(await verifyPassword(password, adminRecord.passwordHash))) {
+    throw new Error("Mot de passe incorrect.");
+  }
+
+  if (userId === admin.id) {
+    throw new Error("Vous ne pouvez pas supprimer votre propre compte.");
+  }
+
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, email: true, role: true, status: true },
+  });
+  if (!target || target.status === "ARCHIVED") {
+    throw new Error("Collaborateur introuvable.");
+  }
+
+  if (target.role === "ADMIN") {
+    const activeAdmins = await prisma.user.count({
+      where: { role: "ADMIN", isActive: true, status: { not: "ARCHIVED" } },
+    });
+    if (activeAdmins <= 1) {
+      throw new Error("Impossible de supprimer le dernier administrateur.");
+    }
+  }
+
+  await prisma.prospect.updateMany({
+    where: { assignedToId: userId },
+    data: { assignedToId: null },
+  });
+  await prisma.client.updateMany({
+    where: { assignedToId: userId },
+    data: { assignedToId: null },
+  });
+  await prisma.projectTask.updateMany({
+    where: { assigneeId: userId },
+    data: { assigneeId: null },
+  });
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      status: "ARCHIVED",
+      isActive: false,
+      email: `deleted-${userId}@deleted.local`,
+      passwordHash: await hashPassword(crypto.randomBytes(24).toString("hex")),
+      pendingEmail: null,
+      resetPasswordToken: null,
+      resetPasswordTokenExpiresAt: null,
+    },
+  });
+
+  await createAuditLog({
+    userId: admin.id,
+    action: "DELETE_COLLABORATOR",
+    module: "AUTH",
+    entityId: userId,
+    details: {
+      targetUserId: userId,
+      previousEmail: target.email,
+      previousName: target.name,
+      clientsKept: true,
+      prospectsKept: true,
+      historyKept: true,
+    },
+  });
+
+  revalidatePath("/collaborateurs");
+  revalidatePath("/clients");
+  revalidatePath("/prospection");
   return { success: true };
 }

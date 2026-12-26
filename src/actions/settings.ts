@@ -95,6 +95,7 @@ export async function getSettingsDataAction(section: SettingsTabKey = "ATTENDANC
 
   if (section === "USERS" || section === "DIRECTION") {
     data.users = await prisma.user.findMany({
+      where: { status: { not: "ARCHIVED" } },
       select: USER_SELECT,
       orderBy: { createdAt: "desc" },
     });
@@ -401,6 +402,7 @@ export async function createUserAction(data: {
   });
 
   revalidatePath("/parametres");
+  revalidatePath("/collaborateurs");
   return { success: true, userId: newUser.id };
 }
 
