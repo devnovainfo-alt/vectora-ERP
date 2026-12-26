@@ -4,13 +4,16 @@ import { getProductionKanban, getProductionTaskTemplates } from "@/actions/produ
 import { ProductionKanbanView } from "@/components/production/ProductionKanbanView";
 import { prisma } from "@/lib/prisma";
 import { enforceDirectionPage } from "@/lib/directionAccess";
+import { getCommercialDeskData } from "@/actions/commercialDesk";
+import { CommercialSalesDesk } from "@/components/production/CommercialSalesDesk";
 
 export default async function ProductionCommercialePage() {
   const user = await enforceDirectionPage("PRODUCTION_COMMERCIALE");
 
-  const [data, templates] = await Promise.all([
+  const [data, templates, desk] = await Promise.all([
     getProductionKanban({ domain: "COMMERCIAL" }),
     getProductionTaskTemplates(),
+    getCommercialDeskData(),
   ]);
 
   const clients = await prisma.client.findMany({
@@ -34,17 +37,25 @@ export default async function ProductionCommercialePage() {
 
   return (
     <AppShell>
-      <ProductionKanbanView
-        initialData={data as any}
-        initialTemplates={templates}
-        projects={[]}
-        clients={clients}
-        users={users}
-        currentUserId={user?.id}
-        currentUserRole={user?.role}
-        currentUserName={user?.name}
-        domain="COMMERCIAL"
-      />
+      <div className="space-y-6">
+        <CommercialSalesDesk
+          prospects={desk.prospects}
+          clients={desk.clients}
+          followUps={desk.followUps}
+          tasks={desk.tasks}
+        />
+        <ProductionKanbanView
+          initialData={data as any}
+          initialTemplates={templates}
+          projects={[]}
+          clients={clients}
+          users={users}
+          currentUserId={user?.id}
+          currentUserRole={user?.role}
+          currentUserName={user?.name}
+          domain="COMMERCIAL"
+        />
+      </div>
     </AppShell>
   );
 }

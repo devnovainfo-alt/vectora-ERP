@@ -528,7 +528,7 @@ export function ProductionKanbanView({
           </div>
           <p className="text-xs text-neutral-400 mt-1">
             {isCommercial
-              ? "Tableau Kanban commercial : relances prospects, contacts clients, meetings et suivi des offres."
+              ? "Suivi commercial : appels et relances au calendrier, remarques sur les fiches, et tâches du Kanban."
               : "Tableau Kanban des monteurs vidéo, graphistes, rédacteurs et développeurs."}
           </p>
         </div>
