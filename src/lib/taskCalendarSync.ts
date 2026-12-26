@@ -152,7 +152,11 @@ async function deliver(
     : `[Tâche CRM] ${task.title}`;
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://erp.boostera.dz").replace(/\/$/, "");
   const description = [
-    task.clientName ? `Client : ${task.clientName}` : "",
+    task.clientName
+      ? task.clientName.endsWith(" (Prospect)")
+        ? `Prospect : ${task.clientName.slice(0, -" (Prospect)".length)}`
+        : `Client : ${task.clientName}`
+      : "",
     assigneeNames.length ? `Collaborateurs assignés : ${assigneeNames.join(", ")}` : "",
     `Priorité : ${task.priority}`,
     task.description ? `Description : ${task.description}` : "",

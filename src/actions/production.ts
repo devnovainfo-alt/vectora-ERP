@@ -8,7 +8,7 @@ import {
 } from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
-import { TaskStatus, TaskPriority } from "@prisma/client";
+import { Prisma, TaskStatus, TaskPriority } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import {
   dispatchTaskNotifications,
@@ -58,6 +58,7 @@ export async function getProductionKanban(params: {
       { description: { contains: params.search, mode: "insensitive" } },
       { project: { name: { contains: params.search, mode: "insensitive" } } },
       { project: { client: { companyName: { contains: params.search, mode: "insensitive" } } } },
+      { project: { code: { startsWith: "PROSPECT-" }, name: { contains: params.search, mode: "insensitive" } } },
     ];
   }
 
@@ -151,6 +152,7 @@ export async function getProductionKanban(params: {
 export async function createTaskAction(data: {
   projectId?: string;
   clientId?: string;
+  prospectId?: string;
   assigneeId?: string;
   assigneeIds?: string[];
   title: string;
@@ -168,6 +170,43 @@ export async function createTaskAction(data: {
 
   let finalProjectId = data.projectId;
 
+  if (data.prospectId) {
+    if (data.clientId || data.projectId) {
+      throw new Error("Choisissez un seul client ou prospect.");
+    }
+    const privileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
+    const prospect = await prisma.prospect.findFirst({
+      where: {
+        id: data.prospectId,
+        ...(privileged ? {} : { assignedToId: user.id }),
+      },
+      select: { id: true, companyName: true },
+    });
+    if (!prospect) throw new Error("Ce prospect est introuvable ou inaccessible.");
+
+    const code = `PROSPECT-${prospect.id}`;
+    let project = await prisma.project.findUnique({ where: { code } });
+    if (!project) {
+      try {
+        project = await prisma.project.create({
+          data: {
+            prospectId: prospect.id,
+            name: `Régie & Tâches — ${prospect.companyName}`,
+            code,
+            description: "Projet créé automatiquement pour le suivi des tâches du prospect.",
+            status: "IN_PRODUCTION",
+          },
+        });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          project = await prisma.project.findUnique({ where: { code } });
+        }
+        if (!project) throw error;
+      }
+    }
+    finalProjectId = project.id;
+  }
+
   // Si la tâche est créée "Par Client" sans projet explicite
   if (!finalProjectId && data.clientId) {
     let proj = await prisma.project.findFirst({
@@ -176,7 +215,7 @@ export async function createTaskAction(data: {
     });
 
     if (!proj) {
-      const count = await prisma.project.count();
+      const count = await prisma.project.count({ where: { code: { not: { startsWith: "PROSPECT-" } } } });
       const code = `PRJ-${new Date().getFullYear()}-${String(count + 1).padStart(3, "0")}`;
       const client = await prisma.client.findUnique({ where: { id: data.clientId } });
       proj = await prisma.project.create({
@@ -462,7 +501,7 @@ export async function createOneClickDeliverablesAction(data: {
 
   if (!project) {
     const client = await prisma.client.findUnique({ where: { id: data.clientId } });
-    const count = await prisma.project.count();
+    const count = await prisma.project.count({ where: { code: { not: { startsWith: "PROSPECT-" } } } });
     project = await prisma.project.create({
       data: {
         clientId: data.clientId,
@@ -919,6 +958,7 @@ export async function getAppointmentCalendarTasks() {
       project: {
         OR: [
           { client: { status: { in: ["ACTIVE", "IN_PREPARATION"] } } },
+          { code: { startsWith: "PROSPECT-" } },
           {
             status: {
               in: ["IN_PRODUCTION", "PLANNING", "NEW_REQUEST", "CLIENT_VALIDATION", "REVISION"],

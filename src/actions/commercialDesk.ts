@@ -209,7 +209,7 @@ export async function getCommercialDeskData() {
       title: task.title,
       dueDate: task.dueDate ? task.dueDate.toISOString() : null,
       status: task.status,
-      clientName: task.project.client.companyName,
+      clientName: task.project.client?.companyName || "",
     })),
   };
 }

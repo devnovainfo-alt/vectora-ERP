@@ -142,6 +142,7 @@ export interface DashboardMetricsResult {
       projectName: string;
       clientName: string;
       clientId: string;
+      prospectProjectId?: string | null;
     }>;
     activeProjectsList: Array<{
       id: string;
@@ -500,6 +501,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
               project: {
                 select: {
                   name: true,
+                  prospectId: true,
                   client: { select: { id: true, companyName: true } },
                 },
               },
@@ -659,7 +661,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
         title: t.title,
         priority: t.priority,
         projectName: t.project.name,
-        clientName: t.project.client.companyName,
+        clientName: t.project.client?.companyName || "",
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
       })),
       attendanceTodayStats: {
@@ -755,8 +757,9 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
         priority: t.priority,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         projectName: t.project.name,
-        clientName: t.project.client.companyName,
-        clientId: t.project.client.id,
+        clientName: t.project.client?.companyName || "",
+        clientId: t.project.client?.id || "",
+        prospectProjectId: t.project.prospectId ? t.projectId : null,
       })),
       activeProjectsList: rawActiveProjects.map((p) => {
         const total = p.tasks.length;
@@ -767,7 +770,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
           id: p.id,
           name: p.name,
           code: p.code,
-          clientName: p.client.companyName,
+          clientName: p.client?.companyName || "",
           status: p.status,
           totalTasks: total,
           completedTasks: done,

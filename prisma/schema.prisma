@@ -536,7 +536,8 @@ model FollowUp {
 
 model Project {
   id          String        @id @default(uuid()) @map("_id")
-  clientId    String
+  clientId    String?
+  prospectId  String?
   name        String
   code        String        @unique // e.g. "PRJ-2026-001"
   description String?
@@ -550,7 +551,7 @@ model Project {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client         Client?         @relation(fields: [clientId], references: [id], onDelete: Cascade)
   manager        User?           @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
   tasks          ProjectTask[]
   invoices       Invoice[]
