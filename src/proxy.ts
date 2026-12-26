@@ -36,7 +36,7 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/api/desktop/login" || pathname === "/api/desktop/status") {
     return NextResponse.next();
   }
-  if (pathname === "/api/desktop/calendar" || pathname === "/api/desktop/tasks" || pathname === "/api/desktop/download" || pathname === "/api/desktop/update") {
+  if (pathname === "/api/desktop/calendar" || pathname === "/api/desktop/tasks" || pathname === "/api/desktop/download" || pathname === "/api/desktop/update" || pathname === "/api/desktop/notifications") {
     const token = request.cookies.get(COOKIE_NAME)?.value;
     if (token) {
       try {

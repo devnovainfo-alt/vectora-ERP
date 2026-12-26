@@ -21,7 +21,7 @@ namespace VectoraERP
 {
     using Data = Dictionary<string, object>;
 
-    class MainWindow : Window
+    partial class MainWindow : Window
     {
         readonly string server;
         readonly Uri origin;
@@ -217,6 +217,7 @@ namespace VectoraERP
             {
                 closed = true;
                 timer.Stop();
+                StopDesktopNotifications();
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
                 try { web.Dispose(); } catch { }
                 showEvent.Dispose();
@@ -294,10 +295,18 @@ namespace VectoraERP
         {
             RememberWidgetState();
             SaveSettings();
-            if (!quitting && Json.B(settings, "background"))
+            if (!quitting && KeepInBackground())
             {
                 e.Cancel = true;
                 Hide();
+                if (!Json.B(settings, "backgroundNoticeShown") && currentToken != "" && DesktopNotificationsEnabled())
+                {
+                    settings["backgroundNoticeShown"] = true;
+                    SaveSettings();
+                    tray.ShowBalloonTip(5000, "Vectora ERP",
+                        "Vectora ERP reste actif dans la zone de notification pour recevoir vos notifications. Pour quitter, utilisez le menu de cette icône.",
+                        System.Windows.Forms.ToolTipIcon.Info);
+                }
                 if (core != null)
                 {
                     try { core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; } catch { }
@@ -334,9 +343,17 @@ namespace VectoraERP
             var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             menu.Items.Add(Toggle("Ouvrir le widget au démarrage de l'application", Json.B(settings, "openWidget"),
                 delegate(bool value) { settings["openWidget"] = value; }));
-            menu.Items.Add(Toggle("Garder l'application en arrière-plan à la fermeture", Json.B(settings, "background"),
+            menu.Items.Add(Toggle("Garder l'application en arrière-plan à la fermeture", KeepInBackground(),
                 delegate(bool value) { settings["background"] = value; }));
             menu.Items.Add(Toggle("Lancer au démarrage de Windows", Files.Startup(), Files.SetStartup));
+            menu.Items.Add(new Separator());
+            var notifications = Toggle("Notifications Windows", currentToken != "" && DesktopNotificationsEnabled(),
+                delegate(bool value) { SetDesktopNotifications(value); });
+            notifications.IsEnabled = currentToken != "";
+            menu.Items.Add(notifications);
+            var testNotification = Item("Envoyer une notification de test", TestDesktopNotifications);
+            testNotification.IsEnabled = currentToken != "" && DesktopNotificationsEnabled();
+            menu.Items.Add(testNotification);
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Synchroniser maintenant", delegate { Synchronize(); }));
             menu.Items.Add(Item("Vider le cache des fichiers statiques", delegate
@@ -411,6 +428,7 @@ namespace VectoraERP
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.IsPasswordAutosaveEnabled = false;
                 core.Settings.UserAgent = core.Settings.UserAgent + " VectoraDesktop/" + Program.Version;
+                await InitializeDesktopNotifications();
 
                 core.NavigationStarting += OnNavigationStarting;
                 core.NavigationCompleted += OnNavigationCompleted;
@@ -694,6 +712,7 @@ namespace VectoraERP
                     await SyncSession(false);
                 }
                 else if (type == "widget") OpenWidget(true);
+                else if (type == "notifications") WakeDesktopNotifications();
                 else if (type == "offline-page") offlinePage = true;
                 else if (type == "page") offlinePage = false;
                 else if (type == "pending")
@@ -760,6 +779,7 @@ namespace VectoraERP
                     bool loggedOut = token == "" && (owner != "" || lastSharedToken != "");
                     currentToken = token;
                     sessionKnown = true;
+                    ResetDesktopNotifications(token);
 
                     if (differentUser || loggedOut)
                     {
@@ -1376,6 +1396,7 @@ namespace VectoraERP
 
             await SyncSession(false);
             if (closed) return;
+            PollDesktopNotifications();
             ticks++;
 
             if (changePending && (DateTime.UtcNow - lastChange).TotalMilliseconds >= 800)
