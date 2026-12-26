@@ -1075,3 +1075,18 @@ model DirectionAccessConfig {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
+
+// Messages standards WhatsApp / e-mail et fichier de présentation commerciale
+model AgencyOutreachSettings {
+  id                   String   @id @default(uuid()) @map("_id")
+  key                  String   @unique
+  whatsappMessage      String
+  emailSubject         String
+  emailBody            String
+  presentationFileName String?
+  presentationMimeType String?
+  presentationData     Bytes?
+  hasCustomPresentation Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}

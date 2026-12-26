@@ -15,6 +15,10 @@ import { OfferType } from "@prisma/client";
 import { logActivityAction } from "@/actions/activities";
 import { updateProspectField } from "@/actions/prospects";
 import { sendProspectPresentationEmailAction } from "@/actions/prospectEmail";
+import {
+  applyOutreachTemplate,
+  getCachedOutreachTemplates,
+} from "@/lib/outreach-templates";
 
 interface ProspectAiEmailModalProps {
   isOpen: boolean;
@@ -85,51 +89,15 @@ function buildEmailDraft(
   pack: OfferType
 ): EmailDraft {
   const targetName = prospect.contactName?.trim() || prospect.companyName?.trim() || "";
-  const greeting = targetName ? `Bonjour ${targetName},` : "Bonjour,";
-  const subject = `Développez votre visibilité et votre activité avec Vectora Digital`;
-
-  const body = `${greeting}
-
-Nous avons le plaisir de vous contacter au nom de Vectora Digital, une agence spécialisée en stratégie digitale, communication et développement web.
-
-Nous accompagnons les entreprises dans leur transformation digitale en leur proposant des solutions adaptées pour renforcer leur présence en ligne, développer leur notoriété et attirer de nouveaux clients.
-
-Nos principaux domaines d'intervention :
-
-1. Visibilité sur Google
-- Création et optimisation de fiches Google Business Profile.
-- Référencement local pour améliorer votre visibilité sur Google Maps.
-
-2. Communication sur les réseaux sociaux
-- Élaboration de stratégies de communication.
-- Création de contenus visuels et rédactionnels.
-- Gestion et animation de vos pages professionnelles.
-
-3. Publicité digitale (Ads)
-- Création et gestion de campagnes publicitaires ciblées sur Meta (Facebook & Instagram), TikTok et Google Ads.
-- Optimisation des campagnes pour maximiser votre retour sur investissement.
-
-4. Développement web
-- Conception de sites vitrines professionnels.
-- Création de boutiques e-commerce sur mesure.
-
-5. Production photo et vidéo
-- Shooting photo et vidéo professionnel.
-- Création de contenus visuels pour valoriser votre entreprise, vos produits et vos services.
-
-Vous trouverez en pièce jointe notre présentation commerciale, comprenant nos différentes offres et solutions d'accompagnement.
-
-Nous serions ravis d'échanger avec vous afin de mieux comprendre vos objectifs et vous proposer des solutions adaptées aux besoins de votre entreprise.
-
-Seriez-vous disponible pour un bref échange téléphonique ou un rendez-vous ?
-
-Dans l'attente de votre retour, nous vous remercions pour votre attention.
-
-Bien cordialement,
-
-L'équipe Vectora Digital
-Stratégie digitale | Communication | Développement web
-https://vectora-portfolio.vercel.app/`;
+  const templates = getCachedOutreachTemplates();
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
+  const vars = {
+    nom: targetName,
+    entreprise: prospect.companyName,
+    lienPresentation: `${baseUrl}/presentation-vectora-digital.pdf`,
+  };
+  const subject = applyOutreachTemplate(templates.emailSubject, vars);
+  const body = applyOutreachTemplate(templates.emailBody, vars);
 
   return { prospectId: prospect.id, pack, email: prospect.email || "", subject, body };
 }

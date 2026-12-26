@@ -8,6 +8,8 @@ import { cookies } from "next/headers";
 import { SidebarProvider } from "./SidebarContext";
 import { BreadcrumbLabelProvider } from "./BreadcrumbLabel";
 import { getAllowedDirectionHrefs, getAllowedQuickActionKeys } from "@/lib/directionAccess";
+import { loadOutreachTemplates } from "@/lib/agency-outreach";
+import { OutreachTemplatesProvider } from "@/components/common/OutreachTemplatesProvider";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -25,10 +27,12 @@ export async function AppShell({ children }: AppShellProps) {
   const roleLabel = ROLES[user.role as keyof typeof ROLES] || user.role;
   const allowedHrefs = await getAllowedDirectionHrefs(user);
   const allowedQuickActionKeys = await getAllowedQuickActionKeys(user);
+  const outreachTemplates = await loadOutreachTemplates();
 
   return (
     <SidebarProvider>
       <BreadcrumbLabelProvider>
+      <OutreachTemplatesProvider templates={outreachTemplates}>
       <div className="app-root-canvas h-screen text-neutral-100 flex overflow-hidden w-full max-w-[100vw]">
         {/* Fixed Sidebar */}
         <Sidebar
@@ -47,6 +51,7 @@ export async function AppShell({ children }: AppShellProps) {
           </main>
         </div>
       </div>
+      </OutreachTemplatesProvider>
       </BreadcrumbLabelProvider>
     </SidebarProvider>
   );

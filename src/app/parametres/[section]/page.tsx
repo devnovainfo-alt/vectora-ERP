@@ -39,6 +39,7 @@ export default async function ParametresSectionPage({
       commissionRules={data.commissionRules as any}
       auditLogs={data.auditLogs as any}
       agencyConfig={data.agencyConfig}
+      outreachTemplates={data.outreachTemplates}
       attendances={data.attendances as any}
       employees={data.employees as any}
       attendanceStats={data.attendanceStats}

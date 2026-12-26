@@ -62,6 +62,16 @@ import { DatabaseBackupTab } from "./DatabaseBackupTab";
 import { Button } from "@/components/ui/Button";
 import { CRM_PAGE_OPTIONS, QUICK_ACCESS_OPTIONS } from "@/lib/constants";
 import { visibleDirectionPageKeys, visibleQuickActionKeys } from "@/lib/directionAccessShared";
+import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
+import {
+  saveEmailTemplateAction,
+  saveWhatsAppTemplateAction,
+  uploadWhatsAppPresentationAction,
+} from "@/actions/agency-outreach";
+import {
+  DEFAULT_OUTREACH_TEMPLATES,
+  type OutreachTemplates,
+} from "@/lib/outreach-templates";
 
 type NotificationCategoryKey =
   | "APPOINTMENT"
@@ -194,6 +204,7 @@ interface ParametresClientProps {
     defaultVatRate: number;
     baridiMobRip: string;
   };
+  outreachTemplates?: OutreachTemplates;
   attendances?: AttendanceItem[];
   employees?: EmployeeOption[];
   attendanceStats?: AttendanceStats;
@@ -250,6 +261,7 @@ export function ParametresClient({
   commissionRules,
   auditLogs,
   agencyConfig,
+  outreachTemplates = DEFAULT_OUTREACH_TEMPLATES,
   attendances = [],
   employees = [],
   attendanceStats = { totalRecorded: 0, todayCount: 0, todayCompleted: 0, todayLates: 0 },
@@ -412,6 +424,14 @@ export function ParametresClient({
   const [agencyEmail, setAgencyEmail] = useState(agencyConfig.email);
   const [agencyRip, setAgencyRip] = useState(agencyConfig.baridiMobRip);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [whatsappMessage, setWhatsappMessage] = useState(outreachTemplates.whatsappMessage);
+  const [emailSubject, setEmailSubject] = useState(outreachTemplates.emailSubject);
+  const [emailBody, setEmailBody] = useState(outreachTemplates.emailBody);
+  const [presentationFileName, setPresentationFileName] = useState(outreachTemplates.presentationFileName);
+  const [whatsappSaved, setWhatsappSaved] = useState(false);
+  const [emailSaved, setEmailSaved] = useState(false);
+  const [outreachError, setOutreachError] = useState<string | null>(null);
+  const [presentationUploading, setPresentationUploading] = useState(false);
 
   // Notification email routing
   const categoryLabels: Record<NotificationCategoryKey, string> = notificationRoutingDefaults?.categoryLabels || {
@@ -798,6 +818,53 @@ export function ParametresClient({
     e.preventDefault();
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
+  };
+
+  const handleSaveWhatsApp = () => {
+    setOutreachError(null);
+    startTransition(async () => {
+      try {
+        await saveWhatsAppTemplateAction(whatsappMessage);
+        setWhatsappSaved(true);
+        setTimeout(() => setWhatsappSaved(false), 3000);
+        router.refresh();
+      } catch (err: any) {
+        setOutreachError(err?.message || "Erreur lors de l'enregistrement du message WhatsApp.");
+      }
+    });
+  };
+
+  const handleSaveEmailTemplate = () => {
+    setOutreachError(null);
+    startTransition(async () => {
+      try {
+        await saveEmailTemplateAction(emailSubject, emailBody);
+        setEmailSaved(true);
+        setTimeout(() => setEmailSaved(false), 3000);
+        router.refresh();
+      } catch (err: any) {
+        setOutreachError(err?.message || "Erreur lors de l'enregistrement de l'e-mail standard.");
+      }
+    });
+  };
+
+  const handleUploadPresentation = (file: File | null) => {
+    if (!file) return;
+    setOutreachError(null);
+    setPresentationUploading(true);
+    startTransition(async () => {
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const result = await uploadWhatsAppPresentationAction(formData);
+        setPresentationFileName(result.filename);
+        router.refresh();
+      } catch (err: any) {
+        setOutreachError(err?.message || "Erreur lors du remplacement du fichier.");
+      } finally {
+        setPresentationUploading(false);
+      }
+    });
   };
 
   const SectionIcon = (() => {
@@ -1606,7 +1673,8 @@ export function ParametresClient({
 
       {/* TAB 3: AGENCY IDENTITY */}
       {activeTab === "AGENCY" && (
-        <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-6 max-w-2xl">
+        <div className="space-y-5 max-w-3xl">
+        <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-6">
           <h3 className="font-bold text-neutral-100 text-base mb-4 flex items-center gap-2">
             <Building2 className="w-5 h-5 text-indigo-400" />
             Paramètres de l'Agence & Mentions Légales
@@ -1690,6 +1758,129 @@ export function ParametresClient({
               </div>
             </div>
           </form>
+        </div>
+
+        {outreachError && (
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+            {outreachError}
+          </div>
+        )}
+
+        <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-6 space-y-4">
+          <h3 className="font-bold text-neutral-100 text-base flex items-center gap-2">
+            <WhatsAppIcon className="w-5 h-5 text-emerald-400" />
+            WhatsApp standard
+          </h3>
+          <p className="text-xs text-neutral-400">
+            Ce fichier et ce message sont utilisés lors de l&apos;envoi WhatsApp aux prospects. Variables : {"{{salutation}}"}, {"{{nom}}"}, {"{{entreprise}}"}, {"{{lien_presentation}}"}.
+          </p>
+
+          <div className="rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Fichier de présentation</p>
+              <p className="text-sm text-neutral-100 mt-1">{presentationFileName}</p>
+              <a
+                href="/presentation-vectora-digital.pdf"
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs text-emerald-400 hover:text-emerald-300"
+              >
+                Ouvrir le fichier actuel
+              </a>
+            </div>
+            <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold cursor-pointer">
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                disabled={presentationUploading || isPending}
+                onChange={(e) => {
+                  handleUploadPresentation(e.target.files?.[0] || null);
+                  e.target.value = "";
+                }}
+              />
+              {presentationUploading ? "Envoi..." : "Modifier le fichier"}
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-1.5">
+              Message standard WhatsApp
+            </label>
+            <textarea
+              value={whatsappMessage}
+              onChange={(e) => setWhatsappMessage(e.target.value)}
+              rows={14}
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2 text-sm text-neutral-200 leading-relaxed"
+            />
+          </div>
+
+          <div className="flex items-center justify-between">
+            {whatsappSaved && (
+              <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1">
+                <CheckCircle2 className="w-4 h-4" /> Message WhatsApp enregistré
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleSaveWhatsApp}
+              disabled={isPending}
+              className="ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition disabled:opacity-60"
+            >
+              <Save className="w-4 h-4" /> Enregistrer le message WhatsApp
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-6 space-y-4">
+          <h3 className="font-bold text-neutral-100 text-base flex items-center gap-2">
+            <Mail className="w-5 h-5 text-blue-400" />
+            E-mail standard
+          </h3>
+          <p className="text-xs text-neutral-400">
+            Cet objet et ce message sont utilisés pour l&apos;e-mail de présentation envoyé aux prospects. Les mêmes variables peuvent être utilisées.
+          </p>
+
+          <div>
+            <label className="block text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-1.5">
+              Objet de l&apos;e-mail
+            </label>
+            <input
+              type="text"
+              value={emailSubject}
+              onChange={(e) => setEmailSubject(e.target.value)}
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2 text-sm text-neutral-200"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-1.5">
+              Message standard e-mail
+            </label>
+            <textarea
+              value={emailBody}
+              onChange={(e) => setEmailBody(e.target.value)}
+              rows={14}
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2 text-sm text-neutral-200 leading-relaxed"
+            />
+          </div>
+
+          <div className="flex items-center justify-between">
+            {emailSaved && (
+              <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1">
+                <CheckCircle2 className="w-4 h-4" /> E-mail standard enregistré
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleSaveEmailTemplate}
+              disabled={isPending}
+              className="ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition disabled:opacity-60"
+            >
+              <Save className="w-4 h-4" /> Enregistrer l&apos;e-mail standard
+            </button>
+          </div>
+        </div>
         </div>
       )}
 

@@ -4,8 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
 import { logActivityAction } from "@/actions/activities";
 import { updateProspectField } from "@/actions/prospects";
-import path from "path";
-import fs from "fs";
+import { loadPresentationFile } from "@/lib/agency-outreach";
 
 function escapeHtml(value: string): string {
   return value
@@ -37,14 +36,13 @@ export async function sendProspectPresentationEmailAction(params: {
     return { success: false as const, error: "Le message est vide." };
   }
 
-  // Resolve PDF attachment
-  const pdfPath = path.join(process.cwd(), "public", "presentation-vectora-digital.pdf");
-  const attachments: { filename: string; path: string; contentType: string }[] = [];
-  if (fs.existsSync(pdfPath)) {
+  const presentation = await loadPresentationFile();
+  const attachments: { filename: string; content: Buffer; contentType: string }[] = [];
+  if (presentation) {
     attachments.push({
-      filename: "Presentation-Vectora-Digital.pdf",
-      path: pdfPath,
-      contentType: "application/pdf",
+      filename: presentation.filename,
+      content: presentation.content,
+      contentType: presentation.contentType,
     });
   }
 
