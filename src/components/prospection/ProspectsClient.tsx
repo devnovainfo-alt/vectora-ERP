@@ -17,7 +17,6 @@ import {
   createProspect,
   updateProspect,
   updateProspectField,
-  assignProspect,
   deleteProspect,
   bulkImportProspects,
   importLocalProspectionFile,
@@ -676,37 +675,6 @@ export function ProspectsClient({
     }
   };
 
-  // Quick Commercial Reassignment from Table
-  const handleQuickAssign = async (prospectId: string, newUserId: string) => {
-    const targetUser = salesUsers.find((u) => u.id === newUserId);
-    // Optimistic UI update
-    setProspects((prev) =>
-      prev.map((p) =>
-        p.id === prospectId
-          ? {
-              ...p,
-              assignedTo: targetUser ? { id: targetUser.id, name: targetUser.name } : null,
-            }
-          : p
-      )
-    );
-
-    try {
-      await assignProspect(prospectId, newUserId || null);
-      setFeedbackMessage({
-        type: "success",
-        text: targetUser
-          ? `Prospect synchronisé avec ${targetUser.name} !`
-          : "Prospect désassigné.",
-      });
-    } catch (err: any) {
-      setFeedbackMessage({
-        type: "error",
-        text: err?.message || "Erreur lors de l'assignation du commercial.",
-      });
-    }
-  };
-
   // Handle direct inline cell modification from the table
   const handleInlineFieldChange = async (
     prospectId: string,
@@ -1174,22 +1142,19 @@ export function ProspectsClient({
                   <th className="py-3 px-3">CLIENT</th>
                   <th className="py-3 px-3">NUMERO</th>
                   <th className="py-3 px-2 text-center text-emerald-400 w-20" title="WhatsApp (message commercial + présentation PDF) & Email IA de recommandation">CONTACT</th>
-                  <th className="py-3 px-3">DATE</th>
                   <th className="py-3 px-3">TYPE</th>
                   <th className="py-3 px-3">ADRESS</th>
                   <th className="py-3 px-3">APPEL</th>
                   <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
                   <th className="py-3 px-3">PERSONNE CONTACTÉE</th>
-                  <th className="py-3 px-3">MAIL</th>
                   <th className="py-3 px-3">REMARQUE</th>
-                  <th className="py-3 px-3 text-blue-400 bg-blue-950/20">COMMERCIAL</th>
                   <th className="py-3 px-3 text-right">ACTIONS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={14} className="py-12 text-center text-neutral-500 font-normal">
+                    <td colSpan={10} className="py-12 text-center text-neutral-500 font-normal">
                       Aucun prospect trouvé. Cliquez sur "Importer Excel" pour charger vos fichiers.
                     </td>
                   </tr>
@@ -1268,17 +1233,6 @@ export function ProspectsClient({
                             <Mail className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      </td>
-
-                      {/* 3. DATE (Vide au début, se marque automatiquement à la date du jour lors du contact) */}
-                      <td className="py-2.5 px-3 text-[11px]">
-                        {prospect.prospectionDate ? (
-                          <span className="text-neutral-300 font-mono">
-                            {formatDate(prospect.prospectionDate)}
-                          </span>
-                        ) : (
-                          <span className="text-neutral-600 font-mono">—</span>
-                        )}
                       </td>
 
                       {/* 4. TYPE */}
@@ -1385,11 +1339,6 @@ export function ProspectsClient({
                         />
                       </td>
 
-                      {/* 8. MAIL */}
-                      <td className="py-2.5 px-3 text-neutral-400 text-[11px] max-w-[140px] truncate">
-                        {prospect.email || "—"}
-                      </td>
-
                       {/* 9. REMARQUE (Historique: ajouter + date/heure) */}
                       <td className="py-2 px-2 align-top">
                         <RemarkCell
@@ -1398,32 +1347,6 @@ export function ProspectsClient({
                           placeholder="Nouvelle remarque..."
                           onAdd={(nextValue) => handleInlineFieldChange(prospect.id, "notes", nextValue)}
                         />
-                      </td>
-
-{/* 11. COLONNE COMMERCIALE (Seul l'admin peut réassigner ; le commercial voit uniquement son nom) */}
-                      <td className="py-2.5 px-3 bg-blue-950/10">
-                        <div className="flex items-center gap-1.5">
-                          <User className="w-3 h-3 text-blue-400 shrink-0" />
-                          {canDelete ? (
-                            <select
-                              value={prospect.assignedTo?.id || ""}
-                              onChange={(e) => handleQuickAssign(prospect.id, e.target.value)}
-                              className="h-7 px-2 text-[11px] font-medium bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 focus:border-blue-500 focus:outline-none cursor-pointer hover:border-neutral-700 max-w-[130px]"
-                              title="Changer le commercial assigné"
-                            >
-                              <option value="" className="text-neutral-500">Non assigné</option>
-                              {salesUsers.map((u) => (
-                                <option key={u.id} value={u.id} className="text-neutral-200">
-                                  {u.name}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <span className="px-2 py-0.5 text-[11px] font-semibold text-blue-300 bg-blue-500/10 border border-blue-500/20 rounded-md whitespace-nowrap">
-                              {prospect.assignedTo?.name || "Moi"}
-                            </span>
-                          )}
-                        </div>
                       </td>
 
                       {/* 12. ACTIONS */}
