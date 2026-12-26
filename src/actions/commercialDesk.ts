@@ -6,6 +6,7 @@ import { CallResult, FollowUpStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { appendRemarkToNotes, parseRemarks } from "@/lib/remarks";
 import { logFollowUpCallAction } from "@/actions/followups";
+import { keepNextScheduledFollowUp } from "@/lib/next-followup";
 
 function isSalesManager(role: string) {
   return role === "ADMIN" || role === "SALES_DIRECTOR";
@@ -122,6 +123,9 @@ export async function getCommercialDeskData() {
         notes: true,
         sourceType: true,
         delayLabel: true,
+        stepNumber: true,
+        prospectId: true,
+        clientId: true,
         prospect: { select: { id: true, companyName: true, phone: true, contactName: true } },
         client: { select: { id: true, companyName: true, phone: true, contactName: true } },
       },
@@ -140,6 +144,9 @@ export async function getCommercialDeskData() {
         notes: true,
         sourceType: true,
         delayLabel: true,
+        stepNumber: true,
+        prospectId: true,
+        clientId: true,
         prospect: { select: { id: true, companyName: true, phone: true, contactName: true } },
         client: { select: { id: true, companyName: true, phone: true, contactName: true } },
       },
@@ -182,7 +189,7 @@ export async function getCommercialDeskData() {
       status: item.status,
       remarks: contactRemarks(item.notes),
     })),
-    followUps: [...olderFollowUps, ...followUps].map((item) => ({
+    followUps: keepNextScheduledFollowUp([...olderFollowUps, ...followUps]).map((item) => ({
       ...item,
       scheduledAt: item.scheduledAt.toISOString(),
     })),

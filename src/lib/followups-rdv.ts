@@ -43,6 +43,7 @@ export function addMonthsAtTenAm(baseDate: Date, months: number): Date {
  * Generates the automated follow-up schedule for a completed or cancelled appointment:
  * - COMPLETED (Passage / RDV effectué) : +1 semaine, +1 mois, +3 mois
  * - CANCELLED (RDV annulé) : +1 jour, +2 jours, +3 jours
+ * Only the next step is scheduled. The following step is created when the current one is done.
  */
 export function buildRdvFollowUpSchedule(
   status: "COMPLETED" | "CANCELLED",
@@ -169,4 +170,17 @@ export function getRdvFollowUpDelayBadge(item: {
   }
 
   return `Étape ${item.stepNumber}`;
+}
+
+export function nextRdvFollowUpStep(
+  status: "COMPLETED" | "CANCELLED",
+  currentStep: number,
+  refDate: Date,
+  remark: string
+): RdvFollowUpScheduleItem | null {
+  return (
+    buildRdvFollowUpSchedule(status, refDate, remark).find(
+      (item) => item.stepNumber === currentStep + 1
+    ) || null
+  );
 }

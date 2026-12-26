@@ -7,7 +7,8 @@ import { FollowUpStatus, ProspectStatus, CallResult, AppointmentType, Appointmen
 import { revalidatePath } from "next/cache";
 import { autoSyncFollowUpsInternal } from "@/actions/prospects";
 import { syncPostAppointmentFollowUpsInternal } from "@/actions/appointments";
-import { isRdvFollowUp } from "@/lib/followups-rdv";
+import { isRdvFollowUp, nextRdvFollowUpStep } from "@/lib/followups-rdv";
+import { keepNextScheduledFollowUp } from "@/lib/next-followup";
 import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata } from "@/lib/remarks";
 
 async function notesWithRemark(currentNotes: string | null | undefined, currentResponse: string | null | undefined, texts: Array<string | null | undefined>, by?: string | null) {
@@ -107,7 +108,120 @@ export async function getFollowUps(params: { status?: FollowUpStatus; userId?: s
     orderBy: { scheduledAt: "asc" },
   });
 
-  return followUps;
+  return keepNextScheduledFollowUp(followUps);
+}
+
+async function findOtherScheduledFollowUp(followUp: {
+  id: string;
+  prospectId: string | null;
+  clientId: string | null;
+}) {
+  return prisma.followUp.findFirst({
+    where: {
+      status: FollowUpStatus.SCHEDULED,
+      id: { not: followUp.id },
+      ...(followUp.prospectId
+        ? { prospectId: followUp.prospectId }
+        : { clientId: followUp.clientId }),
+    },
+    orderBy: [{ scheduledAt: "asc" }, { stepNumber: "asc" }],
+  });
+}
+
+async function closeOtherScheduledFollowUps(
+  followUp: { id: string; prospectId: string | null; clientId: string | null },
+  notes: string
+) {
+  await prisma.followUp.updateMany({
+    where: {
+      status: FollowUpStatus.SCHEDULED,
+      id: { not: followUp.id },
+      ...(followUp.prospectId
+        ? { prospectId: followUp.prospectId }
+        : { clientId: followUp.clientId }),
+    },
+    data: {
+      status: FollowUpStatus.LOST,
+      notes,
+    },
+  });
+}
+
+async function scheduleNextRdvFollowUp(
+  followUp: {
+    id: string;
+    prospectId: string | null;
+    clientId: string | null;
+    appointmentId: string | null;
+    userId: string | null;
+    stepNumber: number;
+    sourceType: string | null;
+    notes: string | null;
+  },
+  userId: string
+) {
+  if (!isRdvFollowUp(followUp) || followUp.stepNumber >= 3 || !followUp.appointmentId) {
+    return null;
+  }
+
+  const existing = await findOtherScheduledFollowUp(followUp);
+  if (existing) return existing;
+
+  const appointment = await prisma.appointment.findUnique({
+    where: { id: followUp.appointmentId },
+    select: { startTime: true, status: true },
+  });
+  if (!appointment) return null;
+
+  const cancelled =
+    followUp.sourceType === "RDV_CANCELLED" ||
+    appointment.status === AppointmentStatus.CANCELLED;
+  const remark = (followUp.notes || "").replace(/^\[[^\]]+\]\s*/, "");
+  const nextStep = nextRdvFollowUpStep(
+    cancelled ? "CANCELLED" : "COMPLETED",
+    followUp.stepNumber,
+    appointment.startTime,
+    remark
+  );
+  if (!nextStep) return null;
+
+  return prisma.followUp.create({
+    data: {
+      prospectId: followUp.prospectId,
+      clientId: followUp.clientId,
+      appointmentId: followUp.appointmentId,
+      userId: followUp.userId || userId,
+      stepNumber: nextStep.stepNumber,
+      sourceType: nextStep.sourceType,
+      delayLabel: nextStep.delayLabel,
+      scheduledAt: nextStep.scheduledAt,
+      status: FollowUpStatus.SCHEDULED,
+      notes: nextStep.notes,
+    },
+  });
+}
+
+async function resolveNextFollowUp(
+  followUp: {
+    id: string;
+    prospectId: string | null;
+    clientId: string | null;
+    appointmentId: string | null;
+    userId: string | null;
+    stepNumber: number;
+    sourceType: string | null;
+    notes: string | null;
+  },
+  userId: string,
+  createFallback: () => Promise<any>
+) {
+  const existing = await findOtherScheduledFollowUp(followUp);
+  if (existing) return existing;
+
+  const rdvNext = await scheduleNextRdvFollowUp(followUp, userId);
+  if (rdvNext) return rdvNext;
+
+  return createFallback();
 }
 
 export async function updateFollowUpStatus(
@@ -450,6 +564,11 @@ export async function processFollowUpAction(data: {
       await appendClientRemark(currentFollowUp.clientId, ["Pas intéressé (Relance)", data.notes]);
     }
 
+    await closeOtherScheduledFollowUps(
+      currentFollowUp,
+      "Relance clôturée : contact marqué comme non intéressé"
+    );
+
     await createAuditLog({
       userId: user.id,
       action: "PROCESS_FOLLOWUP_NOT_INTERESTED",
@@ -504,23 +623,25 @@ export async function processFollowUpAction(data: {
         console.warn("Call log creation skipped:", e);
       }
 
-      // Programmer la prochaine relance dans 3 jours à 10:00
+      // Programmer uniquement la prochaine relance
       const scheduledIn3Days = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
       scheduledIn3Days.setHours(10, 0, 0, 0);
 
-      nextFollowUp = await prisma.followUp.create({
-        data: {
-          prospectId: currentFollowUp.prospectId,
-          clientId: currentFollowUp.clientId,
-          appointmentId: currentFollowUp.appointmentId,
-          sourceType: currentFollowUp.sourceType,
-          userId: currentFollowUp.userId || user.id,
-          stepNumber: currentFollowUp.stepNumber + 1,
-          scheduledAt: scheduledIn3Days,
-          status: FollowUpStatus.SCHEDULED,
-          notes: "Relance automatique programmée suite à intérêt (J+3)",
-        },
-      });
+      nextFollowUp = await resolveNextFollowUp(currentFollowUp, user.id, () =>
+        prisma.followUp.create({
+          data: {
+            prospectId: currentFollowUp.prospectId,
+            clientId: currentFollowUp.clientId,
+            appointmentId: currentFollowUp.appointmentId,
+            sourceType: currentFollowUp.sourceType,
+            userId: currentFollowUp.userId || user.id,
+            stepNumber: currentFollowUp.stepNumber + 1,
+            scheduledAt: scheduledIn3Days,
+            status: FollowUpStatus.SCHEDULED,
+            notes: "Relance automatique programmée suite à intérêt (J+3)",
+          },
+        })
+      );
     } else if (currentFollowUp.clientId) {
       await appendClientRemark(currentFollowUp.clientId, ["Intéressé (Relance J+3)", data.notes]);
     }
@@ -596,23 +717,25 @@ export async function processFollowUpAction(data: {
         console.warn("Call log creation skipped:", e);
       }
 
-      // Programmer la prochaine relance dans 7 ou 15 jours à 10:00
+      // Programmer uniquement la prochaine relance
       const scheduledDate = new Date(Date.now() + delayDays * 24 * 60 * 60 * 1000);
       scheduledDate.setHours(10, 0, 0, 0);
 
-      nextFollowUp = await prisma.followUp.create({
-        data: {
-          prospectId: currentFollowUp.prospectId,
-          clientId: currentFollowUp.clientId,
-          appointmentId: currentFollowUp.appointmentId,
-          sourceType: currentFollowUp.sourceType,
-          userId: currentFollowUp.userId || user.id,
-          stepNumber: currentFollowUp.stepNumber + 1,
-          scheduledAt: scheduledDate,
-          status: FollowUpStatus.SCHEDULED,
-          notes: `Relance automatique reportée à ${delayLabel}`,
-        },
-      });
+      nextFollowUp = await resolveNextFollowUp(currentFollowUp, user.id, () =>
+        prisma.followUp.create({
+          data: {
+            prospectId: currentFollowUp.prospectId,
+            clientId: currentFollowUp.clientId,
+            appointmentId: currentFollowUp.appointmentId,
+            sourceType: currentFollowUp.sourceType,
+            userId: currentFollowUp.userId || user.id,
+            stepNumber: currentFollowUp.stepNumber + 1,
+            scheduledAt: scheduledDate,
+            status: FollowUpStatus.SCHEDULED,
+            notes: `Relance automatique reportée à ${delayLabel}`,
+          },
+        })
+      );
     } else if (currentFollowUp.clientId) {
       await appendClientRemark(currentFollowUp.clientId, [`À relancer (${delayLabel})`, data.notes]);
     }
@@ -761,6 +884,10 @@ export async function logFollowUpCallAction(data: {
         notes: data.comment?.trim() || "Prospect non intéressé lors de l'appel",
       },
     });
+    await closeOtherScheduledFollowUps(
+      followUp,
+      "Relance clôturée : contact marqué comme non intéressé"
+    );
   } else if (data.result === CallResult.INTERESTED) {
     await prisma.followUp.update({
       where: { id: followUp.id },
@@ -770,21 +897,22 @@ export async function logFollowUpCallAction(data: {
         notes: data.comment?.trim() || "Intéressé suite à appel (+3j)",
       },
     });
-    // Schedule +3j
     const day3 = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 3);
-    nextFollowUp = await prisma.followUp.create({
-      data: {
-        prospectId: prospectId || null,
-        clientId: clientId || null,
-        appointmentId: followUp.appointmentId,
-        sourceType: followUp.sourceType,
-        userId: followUp.userId || user.id,
-        stepNumber: followUp.stepNumber + 1,
-        scheduledAt: day3,
-        status: FollowUpStatus.SCHEDULED,
-        notes: `[Relance suite appel] Intéressé : ${data.comment?.trim() || "À relancer à +3j"}`,
-      },
-    });
+    nextFollowUp = await resolveNextFollowUp(followUp, user.id, () =>
+      prisma.followUp.create({
+        data: {
+          prospectId: prospectId || null,
+          clientId: clientId || null,
+          appointmentId: followUp.appointmentId,
+          sourceType: followUp.sourceType,
+          userId: followUp.userId || user.id,
+          stepNumber: followUp.stepNumber + 1,
+          scheduledAt: day3,
+          status: FollowUpStatus.SCHEDULED,
+          notes: `[Relance suite appel] Intéressé : ${data.comment?.trim() || "À relancer à +3j"}`,
+        },
+      })
+    );
   } else if (
     data.result === CallResult.CALLBACK_REQUESTED ||
     data.result === CallResult.NO_ANSWER ||
@@ -798,23 +926,24 @@ export async function logFollowUpCallAction(data: {
         notes: data.comment?.trim() || `Appel : ${data.result} (À relancer +7j)`,
       },
     });
-    // Schedule +7j
     const day7 = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 7);
-    nextFollowUp = await prisma.followUp.create({
-      data: {
-        prospectId: prospectId || null,
-        clientId: clientId || null,
-        appointmentId: followUp.appointmentId,
-        sourceType: followUp.sourceType,
-        userId: followUp.userId || user.id,
-        stepNumber: followUp.stepNumber + 1,
-        scheduledAt: day7,
-        status: FollowUpStatus.SCHEDULED,
-        notes: `[Relance suite appel] ${
-          data.result === CallResult.NO_ANSWER ? "Pas de réponse" : "À rappeler"
-        } : ${data.comment?.trim() || "À relancer à +7j"}`,
-      },
-    });
+    nextFollowUp = await resolveNextFollowUp(followUp, user.id, () =>
+      prisma.followUp.create({
+        data: {
+          prospectId: prospectId || null,
+          clientId: clientId || null,
+          appointmentId: followUp.appointmentId,
+          sourceType: followUp.sourceType,
+          userId: followUp.userId || user.id,
+          stepNumber: followUp.stepNumber + 1,
+          scheduledAt: day7,
+          status: FollowUpStatus.SCHEDULED,
+          notes: `[Relance suite appel] ${
+            data.result === CallResult.NO_ANSWER ? "Pas de réponse" : "À rappeler"
+          } : ${data.comment?.trim() || "À relancer à +7j"}`,
+        },
+      })
+    );
   } else if (data.result === CallResult.APPOINTMENT_BOOKED) {
     await prisma.followUp.update({
       where: { id: followUp.id },
@@ -824,6 +953,10 @@ export async function logFollowUpCallAction(data: {
         notes: data.comment?.trim() || "RDV fixé lors de l'appel",
       },
     });
+    await closeOtherScheduledFollowUps(
+      followUp,
+      "Relance clôturée : rendez-vous fixé"
+    );
   }
 
   try {
@@ -911,6 +1044,10 @@ export async function directCompleteFollowUpCallAction(followUpId: string) {
         : "Appel direct effectué — Relance terminée",
     },
   });
+
+  if (rdvMode) {
+    await scheduleNextRdvFollowUp(followUp, user.id);
+  }
 
   try {
     await createAuditLog({
