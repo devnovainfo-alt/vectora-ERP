@@ -81,7 +81,10 @@ export default async function DesktopWidgetPage() {
               Ouvrez le fichier téléchargé. Si Android le demande, autorisez votre navigateur à installer des applications
               provenant de cette source, puis appuyez sur <strong>Installer</strong>.
             </li>
-            <li>Connectez-vous avec votre compte Vectora ERP et autorisez les notifications.</li>
+            <li>
+              Connectez-vous avec votre compte Vectora ERP. Ouvrez la cloche des notifications, appuyez sur <strong>Activer</strong>
+              et autorisez les notifications.
+            </li>
             <li>
               Appuyez sur <strong>Mon agenda</strong>, puis sur l&apos;icône du téléphone et sur
               <strong> Ajouter à l&apos;écran d&apos;accueil</strong>. Vous pouvez aussi ajouter <strong>Vectora Agenda</strong> depuis les widgets de votre téléphone.
