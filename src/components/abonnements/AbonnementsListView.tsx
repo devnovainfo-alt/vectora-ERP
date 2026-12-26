@@ -12,7 +12,6 @@ import {
   Layers,
   Sparkles,
   ChevronRight,
-  ChevronDown,
   Eye,
   CheckCircle2,
   AlertTriangle,
@@ -25,11 +24,9 @@ import {
 import { formatCurrency } from "@/lib/utils";
 import { OfferType, ClientStatus } from "@prisma/client";
 import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
-import { OFFER_DETAILS } from "@/lib/constants";
 import {
   marketingStrategy,
   monthProduction,
-  technicianDeliverableCount,
   technicianDeliverableValue,
 } from "@/lib/packInsights";
 import { updateClientStatusAction } from "@/actions/clients";
@@ -87,7 +84,6 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedPack, setSelectedPack] = useState<"ALL" | OfferType>("ALL");
   const [selectedSpecialFilter, setSelectedSpecialFilter] = useState<"ALL" | "SUSPENDED" | "CONTENTIOUS">("ALL");
-  const [showPackGrid, setShowPackGrid] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "IN_PREPARATION">("ALL");
 
   const [updatingClientId, setUpdatingClientId] = useState<string | null>(null);
@@ -435,184 +431,6 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                 <TrendingUp className="w-5 h-5" />
               </div>
             </div>
-          </div>
-
-          {/* GRILLE OFFICIELLE DES PACKS DE L'AGENCE (REPLIABLE) */}
-          <div className="rounded-2xl bg-neutral-900/60 border border-neutral-800/80 p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setShowPackGrid(!showPackGrid)}
-                className="flex items-center gap-2 text-xs font-bold text-neutral-300 hover:text-white transition-colors cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-purple-400" />
-                <span>Grille Officielle des Packs de l'Agence (Starter, Silver, Gold)</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-neutral-400 transition-transform duration-200 ${
-                    showPackGrid ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPackGrid(!showPackGrid)}
-                className="text-[11px] text-purple-400 hover:text-purple-300 font-medium cursor-pointer"
-              >
-                {showPackGrid ? "Masquer les détails" : "Consulter les quotas & détails"}
-              </button>
-            </div>
-
-            {showPackGrid && (
-              <div className="space-y-3 pt-2 border-t border-neutral-800/80 animate-fadeIn">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {(["STARTER", "SILVER", "GOLD"] as OfferType[]).map((offer) => {
-                  const strategy = marketingStrategy(offer);
-                  return (
-                    <div key={offer} className="rounded-xl border border-neutral-800 bg-neutral-950/50 p-3 space-y-1.5">
-                      <p className="text-xs font-bold text-neutral-100">Stratégie {OFFER_DETAILS[offer].badgeName}</p>
-                      <p className="text-[11px] text-purple-300">{strategy.title}</p>
-                      {strategy.actions.map((action) => (
-                        <p key={action} className="text-[11px] text-neutral-400">{action}</p>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* STARTER */}
-              <div className="p-4 rounded-xl bg-neutral-950/70 border border-blue-500/30 space-y-2.5 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-black text-blue-400">Starter</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 font-semibold border border-blue-500/30">
-                      Idéal pour débuter
-                    </span>
-                  </div>
-                  <ul className="text-xs text-neutral-300 space-y-1.5 mt-3">
-                    <li className="flex items-center gap-1.5 font-bold text-blue-200">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" /> 2 carrousels + 2 Maquettes (SANS REELS)
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" /> 1 publication / semaine (4 / mois)
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" /> SEO de base & Certification Google
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" /> Site web professionnel
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" /> 1 Shooting / an • 1 Vidéo Pro / an + Sponsor
-                    </li>
-                  </ul>
-                </div>
-                <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Tarif client</span>
-                    <span className="text-xs font-black text-emerald-300">{formatCurrency(OFFER_DETAILS.STARTER.monthlyPrice)} / mois</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Valeur techniciens</span>
-                    <span className="text-xs font-black text-cyan-300">{formatCurrency(technicianDeliverableValue("STARTER"))}</span>
-                  </div>
-                  <p className="text-[11px] text-neutral-400">{technicianDeliverableCount("STARTER")} livrables · {marketingStrategy("STARTER").title}</p>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Portée cible</span>
-                    <span className="text-xs font-black text-blue-300">50K vues</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* SILVER */}
-              <div className="p-4 rounded-xl bg-neutral-950/70 border border-amber-500/40 space-y-2.5 flex flex-col justify-between ring-1 ring-amber-500/20">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-black text-amber-400">Silver</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-semibold border border-amber-500/30">
-                      Bonne visibilité
-                    </span>
-                  </div>
-                  <ul className="text-xs text-neutral-300 space-y-1.5 mt-3">
-                    <li className="flex items-center gap-1.5 font-bold text-amber-200">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" /> 3 carrousels + 3 Maquettes + 2 Reels
-                    </li>
-                    <li className="flex items-center gap-1.5 font-bold text-purple-300">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-purple-400" /> 1 voix off incluse
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" /> 2 publications / semaine (8 / mois)
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" /> SEO de base & Certification Google
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" /> 3 Shootings / an • 3 Vidéos Pro / an + Sponsor
-                    </li>
-                  </ul>
-                </div>
-                <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Tarif client</span>
-                    <span className="text-xs font-black text-emerald-300">{formatCurrency(OFFER_DETAILS.SILVER.monthlyPrice)} / mois</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Valeur techniciens</span>
-                    <span className="text-xs font-black text-cyan-300">{formatCurrency(technicianDeliverableValue("SILVER"))}</span>
-                  </div>
-                  <p className="text-[11px] text-neutral-400">{technicianDeliverableCount("SILVER")} livrables · {marketingStrategy("SILVER").title}</p>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Portée cible</span>
-                    <span className="text-xs font-black text-amber-300">600K vues</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* GOLD */}
-              <div className="p-4 rounded-xl bg-neutral-950/70 border border-yellow-500/40 space-y-2.5 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-black text-yellow-400">Gold</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 font-semibold border border-yellow-500/30">
-                      Forte présence
-                    </span>
-                  </div>
-                  <ul className="text-xs text-neutral-300 space-y-1.5 mt-3">
-                    <li className="flex items-center gap-1.5 font-bold text-yellow-200">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-yellow-400" /> 4 carrousels + 4 Maquettes + 4 Reels
-                    </li>
-                    <li className="flex items-center gap-1.5 font-bold text-purple-300">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-purple-400" /> 2 voix off incluses
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-yellow-400" /> 3 publications / semaine (12 / mois)
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-yellow-400" /> SEO de base & Certification Google
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-yellow-400" /> 5 Shootings / an • 5 Vidéos Pro / an + Sponsor
-                    </li>
-                  </ul>
-                </div>
-                <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Tarif client</span>
-                    <span className="text-xs font-black text-emerald-300">{formatCurrency(OFFER_DETAILS.GOLD.monthlyPrice)} / mois</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Valeur techniciens</span>
-                    <span className="text-xs font-black text-cyan-300">{formatCurrency(technicianDeliverableValue("GOLD"))}</span>
-                  </div>
-                  <p className="text-[11px] text-neutral-400">{technicianDeliverableCount("GOLD")} livrables · {marketingStrategy("GOLD").title}</p>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400">Portée cible</span>
-                    <span className="text-xs font-black text-yellow-300">1M vues</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-              </div>
-            )}
           </div>
 
           {/* FILTRES PAR PACK & RECHERCHE */}
