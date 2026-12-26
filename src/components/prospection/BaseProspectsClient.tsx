@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
 import { SECTORS, WILAYAS, PROSPECT_STATUSES, CALL_RESULTS, APPOINTMENT_TYPES } from "@/lib/constants";
 import { ProspectStatus, CallResult, AppointmentType } from "@prisma/client";
@@ -10,8 +10,8 @@ import { Modal } from "@/components/ui/Modal";
 import { formatDate, toLocalDateString, buildWhatsAppUrl, isVirginProspect } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { trackCommunicationClick } from "@/lib/tracking";
-import { RemarkHistory } from "@/components/common/RemarkHistory";
-import { getLatestRemarkText, getRemarksSearchText } from "@/lib/remarks";
+import { RemarksSidebar, RemarksSidebarHandle } from "@/components/common/RemarksSidebar";
+import { getLatestRemarkText, getRemarksSearchText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 import {
   createProspect,
   updateProspect,
@@ -151,6 +151,8 @@ export function BaseProspectsClient({
   localFileInfo,
 }: Props) {
   const [prospects, setProspects] = useState<ProspectItem[]>(initialProspects);
+  const [remarksOpen, setRemarksOpen] = useState(false);
+  const remarksSidebarRef = useRef<RemarksSidebarHandle>(null);
   const [search, setSearch] = useState("");
   const [selectedSector, setSelectedSector] = useState("");
   const [selectedWilaya, setSelectedWilaya] = useState("");
@@ -504,8 +506,7 @@ export function BaseProspectsClient({
       "Statut CRM": p.status,
       "Statut Appel": p.callStatus || "",
       "Résultat / État": p.rawState || "",
-      "Réponse Client": p.response || "",
-      "Remarque / Notes": getLatestRemarkText(p.notes),
+      "Remarque": getLatestRemarkText(mergeLegacyFieldsIntoRemarks(p.notes, p.response)),
       "Commercial Assigné": p.assignedTo?.name || "Non assigné",
       "Date d'ajout": formatDate(p.createdAt),
     }));
@@ -530,14 +531,26 @@ export function BaseProspectsClient({
       callStatus: prospect.callStatus || "",
       rawState: prospect.rawState || "",
       callResult: prospect.calls?.[0]?.result || "",
-      response: prospect.response || "",
-      notes: prospect.notes || "",
+      response: "",
+      notes: mergeLegacyFieldsIntoRemarks(prospect.notes, prospect.response),
       assignedToId: prospect.assignedTo?.id || "",
       prospectionDate: prospect.prospectionDate
         ? toLocalDateString(new Date(prospect.prospectionDate))
         : "",
     });
     setEditModalOpen(true);
+    setRemarksOpen(true);
+  };
+
+  const closeProspectFiche = () => {
+    setEditModalOpen(false);
+    setRemarksOpen(false);
+  };
+
+  const saveProspectRemarks = async (prospectId: string, next: string) => {
+    setEditForm((prev) => (prev.id === prospectId ? { ...prev, notes: next } : prev));
+    setProspects((prev) => prev.map((p) => (p.id === prospectId ? { ...p, notes: next, response: null } : p)));
+    await updateProspectField(prospectId, "notes", next);
   };
 
   // Open Call Modal
@@ -568,8 +581,8 @@ export function BaseProspectsClient({
         address: editForm.address || undefined,
         callStatus: editForm.callStatus || undefined,
         rawState: editForm.rawState || undefined,
-        response: editForm.response || undefined,
-        notes: editForm.notes || undefined,
+        response: null,
+        notes: remarksSidebarRef.current?.commitDraft() || editForm.notes || undefined,
         assignedToId: editForm.assignedToId || undefined,
         prospectionDate: editForm.prospectionDate || undefined,
       });
@@ -586,7 +599,7 @@ export function BaseProspectsClient({
               : p
           )
         );
-        setEditModalOpen(false);
+        closeProspectFiche();
         setFeedbackMessage({ type: "success", text: "Prospect mis à jour avec succès." });
       }
     } catch (err: any) {
@@ -726,7 +739,7 @@ export function BaseProspectsClient({
         (p.contactName && p.contactName.toLowerCase().includes(search.toLowerCase())) ||
         p.phone.includes(search) ||
         (p.email && p.email.toLowerCase().includes(search.toLowerCase())) ||
-        (p.response && p.response.toLowerCase().includes(search.toLowerCase())) ||
+        getRemarksSearchText(mergeLegacyFieldsIntoRemarks(p.notes, p.response)).includes(search.toLowerCase()) ||
         getRemarksSearchText(p.notes).includes(search.toLowerCase()) ||
         (p.assignedTo?.name && p.assignedTo.name.toLowerCase().includes(search.toLowerCase()));
 
@@ -1357,7 +1370,14 @@ export function BaseProspectsClient({
                         <div className="flex items-center gap-2">
                           <div>
                             <div className="font-bold text-neutral-200 flex items-center gap-1.5">
-                              <span>{prospect.companyName}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditModal(prospect)}
+                                className="truncate text-left hover:text-blue-400 hover:underline cursor-pointer"
+                                title="Ouvrir la fiche et les remarques"
+                              >
+                                {prospect.companyName}
+                              </button>
                               {isVirgin && (
                                 <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold uppercase tracking-wider">
                                   Vierge
@@ -1904,7 +1924,7 @@ export function BaseProspectsClient({
       </Modal>
 
       {/* MODAL ÉDITION PROSPECT */}
-      <Modal isOpen={editModalOpen} onClose={() => setEditModalOpen(false)} title="Modifier la Fiche Prospect">
+      <Modal isOpen={editModalOpen} onClose={closeProspectFiche} title="Modifier la Fiche Prospect">
         <form onSubmit={handleSaveEdit} className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-neutral-300 mb-1">Nom Entreprise *</label>
@@ -1976,19 +1996,8 @@ export function BaseProspectsClient({
               ))}
             </select>
           </div>
-          <div>
-            <label className="block text-xs font-medium text-neutral-300 mb-1">Remarques / Notes (historique)</label>
-            <RemarkHistory
-              value={editForm.notes}
-              prospectId={editForm.id}
-              onChange={(next) => setEditForm({ ...editForm, notes: next })}
-              placeholder="Écrire une nouvelle remarque..."
-              addLabel="Ajouter la remarque"
-              maxHeightClass="max-h-44"
-            />
-          </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setEditModalOpen(false)}>
+            <Button type="button" variant="outline" onClick={closeProspectFiche}>
               Annuler
             </Button>
             <Button type="submit" isLoading={isLoading}>
@@ -2057,6 +2066,16 @@ export function BaseProspectsClient({
         isOpen={Boolean(aiEmailProspect)}
         onClose={() => setAiEmailProspect(null)}
         prospect={aiEmailProspect}
+      />
+
+      <RemarksSidebar
+        ref={remarksSidebarRef}
+        open={remarksOpen && Boolean(editForm.id)}
+        recordName={editForm.companyName || "Prospect"}
+        value={editForm.notes}
+        prospectId={editForm.id}
+        onClose={() => setRemarksOpen(false)}
+        onSave={(next) => saveProspectRemarks(editForm.id, next)}
       />
     </div>
   );

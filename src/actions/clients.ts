@@ -29,6 +29,7 @@ import path from "path";
 import { syncSubscriptionTasksForClients } from "@/actions/production";
 import { awardClientSigningCommissionAction } from "@/actions/rh";
 import { dispatchClientCreatedNotifications } from "@/actions/notifications";
+import { preserveNoteMetadata } from "@/lib/remarks";
 
 export async function getClients(params: {
   search?: string;
@@ -349,6 +350,34 @@ export async function updateClientAction(
   revalidatePath("/finance");
   revalidatePath("/dashboard");
   return { success: true, client: updated };
+}
+
+export async function updateClientRemarksAction(id: string, notes: string) {
+  const user = await requireAuth();
+  const current = await prisma.client.findUnique({
+    where: { id },
+    select: { id: true, notes: true },
+  });
+  if (!current) throw new Error("Client introuvable.");
+
+  const nextNotes = preserveNoteMetadata(current.notes, notes);
+  const updated = await prisma.client.update({
+    where: { id },
+    data: { notes: nextNotes },
+    select: { id: true, notes: true },
+  });
+
+  await createAuditLog({
+    userId: user.id,
+    action: "UPDATE_CLIENT_REMARKS",
+    module: "CLIENTS",
+    entityId: id,
+    details: "Mise à jour des remarques client",
+  });
+
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${id}`);
+  return { success: true, notes: updated.notes };
 }
 
 export async function updateClientStatusAction(id: string, status: ClientStatus) {

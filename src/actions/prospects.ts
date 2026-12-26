@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { mapCallStatusToCallData } from "@/lib/utils";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
+import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata } from "@/lib/remarks";
 import { awardClientSigningCommissionAction } from "@/actions/rh";
 import * as XLSX from "xlsx";
 import fs from "fs";
@@ -435,6 +436,20 @@ export async function updateProspect(
   const updatePayload: any = { ...data };
   delete updatePayload.callResult;
 
+  if (data.notes !== undefined || data.response !== undefined) {
+    const current = await prisma.prospect.findUnique({
+      where: { id },
+      select: { notes: true, response: true },
+    });
+    let nextNotes = data.notes !== undefined
+      ? preserveNoteMetadata(current?.notes, data.notes)
+      : current?.notes || null;
+    const responseToMerge = data.response !== undefined ? data.response : current?.response;
+    nextNotes = mergeLegacyFieldsIntoRemarks(nextNotes, responseToMerge) || null;
+    updatePayload.notes = nextNotes;
+    updatePayload.response = null;
+  }
+
   if (data.prospectionDate !== undefined) {
     updatePayload.prospectionDate = data.prospectionDate ? parseExcelDate(data.prospectionDate) : null;
   } else if (
@@ -604,6 +619,23 @@ export async function updateProspectField(
   const updateData: any = {};
   if (field !== "callResult") {
     updateData[field] = value;
+  }
+
+  if (field === "notes" || field === "response") {
+    const current = await prisma.prospect.findUnique({
+      where: { id },
+      select: { notes: true, response: true },
+    });
+    let nextNotes = field === "notes"
+      ? preserveNoteMetadata(current?.notes, value)
+      : current?.notes || null;
+    const responseToMerge = field === "response" ? value : current?.response;
+    nextNotes = mergeLegacyFieldsIntoRemarks(nextNotes, responseToMerge) || null;
+    if (field === "response" && value?.trim()) {
+      nextNotes = appendRemarkToNotes(nextNotes, value.trim()) || null;
+    }
+    updateData.notes = nextNotes;
+    updateData.response = null;
   }
 
   // If callResult is modified (e.g. directly from the table or modal)
@@ -1480,8 +1512,10 @@ export async function bulkImportProspects(
       status: mappedStatus,
       rawState: isVirginProspect ? null : (row.rawState?.trim() || null),
       email: row.email?.trim() || null,
-      response: isVirginProspect ? null : (row.response?.trim() || null),
-      notes: isVirginProspect ? null : (row.notes?.trim() || null),
+      response: null,
+      notes: isVirginProspect
+        ? null
+        : mergeLegacyFieldsIntoRemarks(row.notes?.trim() || null, row.response?.trim() || null) || null,
       assignedToId: resolvedAssignedToId,
       isVirginProspect,
       rowCallStatus: isVirginProspect ? undefined : row.callStatus?.trim(),

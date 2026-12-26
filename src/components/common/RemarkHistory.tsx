@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from "react";
 import { Plus, Clock, MessageSquare, PhoneCall } from "lucide-react";
-import { addRemarkEntry, formatRemarkDateTime, parseRemarks, RemarkEntry } from "@/lib/remarks";
+import { addRemarkEntry, commitRemarkDraft, formatRemarkDateTime, parseRemarks, RemarkEntry } from "@/lib/remarks";
 import { CALL_RESULTS } from "@/lib/constants";
 import { getProspectCallHistoryAction } from "@/actions/calls";
 
@@ -159,7 +159,11 @@ interface RemarkHistoryProps {
   prospectId?: string | null;
 }
 
-export function RemarkHistory({
+export interface RemarkHistoryHandle {
+  commitDraft: () => string;
+}
+
+export const RemarkHistory = forwardRef<RemarkHistoryHandle, RemarkHistoryProps>(function RemarkHistory({
   value,
   onChange,
   placeholder = "Ajouter une remarque...",
@@ -168,7 +172,7 @@ export function RemarkHistory({
   maxHeightClass = "max-h-56",
   showAdd = true,
   prospectId,
-}: RemarkHistoryProps) {
+}: RemarkHistoryProps, ref) {
   const [draft, setDraft] = useState("");
   const remarks = useMemo(() => parseRemarks(value), [value]);
   const calls = useProspectCalls(prospectId);
@@ -180,6 +184,17 @@ export function RemarkHistory({
     onChange(addRemarkEntry(value, text));
     setDraft("");
   };
+
+  useImperativeHandle(ref, () => ({
+    commitDraft: () => {
+      const next = commitRemarkDraft(value, draft);
+      if (draft.trim()) {
+        onChange(next);
+        setDraft("");
+      }
+      return next;
+    },
+  }), [draft, onChange, value]);
 
   return (
     <div className="space-y-2">
@@ -209,7 +224,7 @@ export function RemarkHistory({
       <HistoryList items={items} maxHeightClass={maxHeightClass} compact={compact} />
     </div>
   );
-}
+});
 
 export function LatestRemark({ value, fallback = "—" }: { value: string | null | undefined; fallback?: string }) {
   const entries = useMemo(() => parseRemarks(value), [value]);
