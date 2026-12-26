@@ -92,6 +92,27 @@ export async function userCanOpenDirectionPage(
   return roleDefaultAllowsPage(user.role, pageKey);
 }
 
+export async function getWeeklyPublicationCollaborators() {
+  const [users, configs] = await Promise.all([
+    prisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, role: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
+    prisma.directionAccessConfig.findMany({ select: { profileId: true, pageKeys: true } }),
+  ]);
+  const byUser = new Map(configs.map((c) => [c.profileId, c.pageKeys || []]));
+  const eligible = users.filter((user) => {
+    if (user.role === "ADMIN") return true;
+    const keys = byUser.get(user.id);
+    return (["PRODUCTION", "CALENDRIER_TACHES"] as const).every((key) =>
+      keys ? directionPageAllowed(key, keys) : roleDefaultAllowsPage(user.role, key)
+    );
+  });
+  const collaborators = eligible.filter((u) => u.role !== "ADMIN");
+  return collaborators.length > 0 ? collaborators : eligible;
+}
+
 export async function userCanLoadRhData(user: { id: string; role: string }): Promise<boolean> {
   if (user.role === "ADMIN" || user.role === "SALES_DIRECTOR" || user.role === "HR") return true;
   const access = await getDirectionAccess(user.id);

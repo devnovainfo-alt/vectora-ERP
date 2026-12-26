@@ -61,7 +61,7 @@ import {
   updateClientRemarksAction,
 } from "@/actions/clients";
 import { RemarksSidebar } from "@/components/common/RemarksSidebar";
-import { dispatchWeeklyClientAutomationAction } from "@/actions/clientAutomation";
+import { scheduleClientPublicationsAction } from "@/actions/clientAutomation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -459,7 +459,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
   // Programmation automatique (publications / contact en début de semaine)
   const initialAutomation = parseClientWeeklyAutomation(clientData.notes);
   const [automationForm, setAutomationForm] = useState<ClientWeeklyAutomation>({
-    publicationsEnabled: !!initialAutomation.publicationsEnabled,
+    sundayPublicationsDisabled: !!initialAutomation.sundayPublicationsDisabled,
     contactEnabled: !!initialAutomation.contactEnabled,
     day: initialAutomation.day || "LUNDI",
     time: initialAutomation.time || "08:00",
@@ -487,9 +487,13 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
     setIsSavingAutomation(true);
     setAutomationFeedback(null);
     try {
-      const res = await dispatchWeeklyClientAutomationAction();
+      const res = await scheduleClientPublicationsAction(clientData.id);
       setAutomationFeedback(
-        `Programmation exécutée : ${res.publicationsCreated} publication(s), ${res.contactsCreated} contact(s).`
+        res.busy
+          ? "Une programmation est déjà en cours. Réessayez dans un instant."
+          : res.errors
+            ? "Certaines publications n'ont pas pu être programmées. Réessayez."
+            : `Programmation exécutée : ${res.publicationsCreated} nouvelle(s) publication(s).`
       );
       router.refresh();
     } catch (err: any) {
@@ -2017,7 +2021,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                 <div>
                   <h4 className="text-sm font-bold text-neutral-100">Programmation automatique</h4>
                   <p className="text-[11px] text-neutral-400">
-                    Publications et contact client en début de semaine (cron hebdomadaire).
+                    Chaque dimanche, les publications des clients actifs sont programmées pour la semaine selon leur abonnement.
                   </p>
                 </div>
               </div>
@@ -2036,11 +2040,11 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
               <label className="flex items-center gap-2 text-xs text-neutral-200 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={!!automationForm.publicationsEnabled}
-                  onChange={(e) => setAutomationForm({ ...automationForm, publicationsEnabled: e.target.checked })}
+                  checked={!automationForm.sundayPublicationsDisabled}
+                  onChange={(e) => setAutomationForm({ ...automationForm, sundayPublicationsDisabled: !e.target.checked })}
                   className="accent-blue-500"
                 />
-                Générer les publications automatiquement
+                Programmer les publications chaque dimanche
               </label>
               <label className="flex items-center gap-2 text-xs text-neutral-200 cursor-pointer">
                 <input
@@ -2055,7 +2059,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-neutral-300">Jour</label>
+                <label className="text-[11px] font-semibold text-neutral-300">Jour du contact client</label>
                 <select
                   value={automationForm.day || "LUNDI"}
                   onChange={(e) => setAutomationForm({ ...automationForm, day: e.target.value })}
@@ -2081,7 +2085,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
 
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <span className="text-[11px] text-neutral-500">
-                Le cron hebdomadaire du lundi 08:00 exécute les programmations actives. L'heure est indicative.
+                Publications : dimanche à partir de 07:00 (heure d'Algérie). Le contact client conserve sa programmation du lundi.
               </span>
               <Button
                 type="button"
