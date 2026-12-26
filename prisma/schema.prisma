@@ -1091,3 +1091,24 @@ model AgencyOutreachSettings {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 }
+
+// Contacts commerciaux programmés dans le calendrier Rendez-vous
+model CalendarCommercialContact {
+  id           String   @id @default(uuid()) @map("_id")
+  clientId     String?
+  prospectId   String?
+  name         String
+  phone        String?
+  channel      String
+  scheduledAt  DateTime
+  assignedToId String
+  createdById  String
+  notes        String?
+  completed    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([scheduledAt])
+  @@index([assignedToId])
+  @@index([createdById])
+}

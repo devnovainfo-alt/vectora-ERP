@@ -8,6 +8,7 @@ import { getMeetingRules } from "@/lib/directionAccess";
 import { getUnifiedCalendarAccess } from "@/lib/unifiedCalendarAccess";
 import { getCurrentUser } from "@/lib/auth";
 import { getAppointmentCalendarTasks } from "@/actions/production";
+import { getCalendarCommercialContacts } from "@/actions/calendarCommercialContacts";
 import { searchProspectPickerAction } from "@/actions/prospects";
 
 export default async function RendezVousPage() {
@@ -25,6 +26,7 @@ export default async function RendezVousPage() {
     salesUsers,
     meetingRules,
     calendarTasks,
+    commercialContacts,
   ] = await Promise.all([
     access.appointments ? getAppointments() : getAppointments({ userId: user.id }),
     getPostAppointmentFollowUpsCount(),
@@ -40,6 +42,7 @@ export default async function RendezVousPage() {
     }),
     getMeetingRules(user.id),
     getAppointmentCalendarTasks(),
+    getCalendarCommercialContacts(),
   ]);
 
   return (
@@ -61,6 +64,8 @@ export default async function RendezVousPage() {
         isAdmin={user.role === "ADMIN"}
         isCommercial={user.role === "SALES_REP"}
         calendarTasks={calendarTasks}
+        canManageCommercialContacts={access.commercial}
+        initialCommercialContacts={commercialContacts}
       />
     </AppShell>
   );

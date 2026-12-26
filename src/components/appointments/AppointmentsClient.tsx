@@ -39,6 +39,10 @@ import {
 import { createTaskAction } from "@/actions/production";
 import { CalendarTaskDetails } from "@/components/appointments/CalendarTaskDetails";
 import { CreateCalendarTask } from "@/components/appointments/CreateCalendarTask";
+import { CalendarCreateChoices, type CalendarCreateKind } from "@/components/appointments/CalendarCreateChoices";
+import { CalendarCommercialContactDialog } from "@/components/appointments/CalendarCommercialContactDialog";
+import type { CalendarCommercialContactItem } from "@/lib/commercialContactShared";
+import { getCalendarCommercialContacts } from "@/actions/calendarCommercialContacts";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
 import { convertProspectToClient, searchProspectPickerAction } from "@/actions/prospects";
 import {
@@ -161,6 +165,8 @@ interface Props {
   isCommercial?: boolean;
   calendarTasks?: CalendarTaskItem[];
   calendarTaskDomains?: ("TECH" | "COMMERCIAL")[];
+  canManageCommercialContacts?: boolean;
+  initialCommercialContacts?: CalendarCommercialContactItem[];
 }
 
 const MONTH_NAMES = [
@@ -215,7 +221,17 @@ export function AppointmentsClient({
   isCommercial = false,
   calendarTasks = [],
   calendarTaskDomains = [],
+  canManageCommercialContacts = false,
+  initialCommercialContacts = [],
 }: Props) {
+  const [commercialDialog, setCommercialDialog] = useState<{
+    date: string;
+    contact?: CalendarCommercialContactItem;
+  } | null>(null);
+  const [storedCommercialContacts, setStoredCommercialContacts] = useState(initialCommercialContacts);
+  useEffect(() => {
+    setStoredCommercialContacts(initialCommercialContacts);
+  }, [initialCommercialContacts]);
   const showCalendarTasks = calendarTaskDomains.length > 0 || canManageCalendarTasks || isAdmin;
   const [newCalendarTaskDate, setNewCalendarTaskDate] = useState<string | null>(null);
   const appointmentTaskDomain = calendarTaskDomains.includes(isCommercial ? "COMMERCIAL" : "TECH")
@@ -1037,6 +1053,59 @@ export function AppointmentsClient({
     }
   };
 
+  const commercialContacts = canManageCommercialContacts
+    ? storedCommercialContacts.filter(
+        (contact) => selectedCommercialId === "ALL" || contact.assignedToId === selectedCommercialId
+      )
+    : [];
+  const contactsForDay = (dateStr: string) =>
+    commercialContacts.filter((contact) => toLocalDateString(contact.scheduledAt) === dateStr);
+  const contactTime = (iso: string) =>
+    new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Algiers" });
+
+  const renderCreateChoices = (dateStr: string, active?: CalendarCreateKind) => (
+    <CalendarCreateChoices
+      active={active}
+      canTask={calendarTaskDomains.length > 0}
+      canAppointment={canCreateMeeting}
+      canContact={canManageCommercialContacts}
+      onSelect={(kind) => {
+        if (kind === active) return;
+        setDayDetailsModalOpen(false);
+        setNewCalendarTaskDate(null);
+        setNewModalOpen(false);
+        setCommercialDialog(null);
+        if (kind === "task") {
+          setNewCalendarTaskDate(dateStr);
+        } else if (kind === "appointment") {
+          openNewForDate(dateStr);
+        } else {
+          setCommercialDialog({ date: dateStr });
+        }
+      }}
+    />
+  );
+
+  const renderContactCard = (contact: CalendarCommercialContactItem, showDate = false) => (
+    <button
+      key={contact.id}
+      type="button"
+      onClick={() => setCommercialDialog({ date: toLocalDateString(contact.scheduledAt), contact })}
+      className="w-full text-left px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-100 cursor-pointer"
+    >
+      <span className="block font-semibold">
+        {contact.name} · {contact.channel}
+      </span>
+      <span className="block mt-0.5 opacity-80">
+        {showDate ? `${formatDate(toLocalDateString(contact.scheduledAt))} · ` : ""}
+        {contactTime(contact.scheduledAt)} · {contact.assignedToName}
+        {contact.phone ? ` · ${contact.phone}` : ""}
+        {" · "}{contact.completed ? "Effectué" : "À faire"}
+      </span>
+      {contact.notes && <span className="block mt-1 whitespace-pre-wrap break-words opacity-80">{contact.notes}</span>}
+    </button>
+  );
+
   return (
     <div className="space-y-6">
       {/* Top Controls Bar */}
@@ -1050,7 +1119,7 @@ export function AppointmentsClient({
               </span>
             </h1>
             <p className="text-xs text-neutral-400 mt-1">
-              {"Rendez-vous et tâches de production et commerciales réunis dans un seul calendrier."}
+              {"Rendez-vous, tâches et contacts commerciaux réunis dans un seul calendrier."}
             </p>
           </div>
 
@@ -1089,38 +1158,13 @@ export function AppointmentsClient({
               </Link>
             </div>
 
-            {calendarTaskDomains.length > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setNewCalendarTaskDate(toLocalDateString(new Date()))}
-                className="gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nouvelle tâche</span>
-              </Button>
-            )}
-            {canCreateMeeting ? (
-            <Button
-              size="sm"
-              onClick={() => {
-                setForm((prev) => ({
-                  ...prev,
-                  date: toLocalDateString(new Date()),
-                  title: "",
-                }));
-                setNewModalOpen(true);
-              }}
-              className="gap-1.5 shadow-md shadow-blue-500/20"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Nouveau RDV</span>
-            </Button>
-            ) : (
+            {!canCreateMeeting && (
               <p className="text-xs text-amber-700">Ce profil ne peut pas créer de réunion.</p>
             )}
           </div>
         </div>
+
+        {renderCreateChoices(toLocalDateString(new Date()))}
 
         {/* Commercial Filter Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 p-2.5 bg-neutral-900/60 border border-neutral-800 rounded-2xl">
@@ -1511,15 +1555,15 @@ export function AppointmentsClient({
                     </div>
 
                     {/* Quick Add Button on Hover */}
-                    {canCreateMeeting && (
+                    {(canCreateMeeting || canManageCommercialContacts || calendarTaskDomains.length > 0) && (
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        openNewForDate(dayItem.dateStr);
+                        handleOpenDayDetails(dayItem.dateStr);
                       }}
                       className="opacity-0 group-hover:opacity-100 p-1 bg-neutral-800 hover:bg-blue-600 hover:text-white rounded-md text-neutral-400 transition-all cursor-pointer"
-                      title="Planifier un RDV ce jour"
+                      title="Ajouter une tâche, un rendez-vous ou un contact commercial ce jour"
                     >
                       <Plus className="w-3 h-3" />
                     </button>
@@ -1625,6 +1669,33 @@ export function AppointmentsClient({
                       </button>
                     )}
 
+                    {contactsForDay(dayItem.dateStr).slice(0, 2).map((contact) => (
+                      <button
+                        key={contact.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCommercialDialog({ date: dayItem.dateStr, contact });
+                        }}
+                        className={`w-full text-left px-1.5 py-1 rounded-md text-[10px] font-medium border bg-emerald-500/15 text-emerald-200 border-emerald-500/30 truncate cursor-pointer ${contact.completed ? "line-through" : ""}`}
+                        title={`Contact commercial · ${contactTime(contact.scheduledAt)} · ${contact.name} · ${contact.channel}`}
+                      >
+                        Contact · {contactTime(contact.scheduledAt)} {contact.name}
+                      </button>
+                    ))}
+                    {contactsForDay(dayItem.dateStr).length > 2 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenDayDetails(dayItem.dateStr);
+                        }}
+                        className="w-full text-[9px] font-bold text-emerald-300 text-center cursor-pointer"
+                      >
+                        +{contactsForDay(dayItem.dateStr).length - 2} contacts
+                      </button>
+                    )}
+
                     {dayItem.appointments.length > 4 && (
                       <button
                         type="button"
@@ -1678,6 +1749,17 @@ export function AppointmentsClient({
                 </span>
               </button>
             ))}
+          </div>
+        </details>
+      )}
+
+      {viewMode === "list" && canManageCommercialContacts && commercialContacts.length > 0 && (
+        <details open className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-neutral-100">
+            Contacts commerciaux ({commercialContacts.length})
+          </summary>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 mt-3">
+            {commercialContacts.map((contact) => renderContactCard(contact, true))}
           </div>
         </details>
       )}
@@ -1855,7 +1937,7 @@ export function AppointmentsClient({
         isOpen={dayDetailsModalOpen}
         onClose={() => setDayDetailsModalOpen(false)}
         title={selectedDayFormatted ? `Journée du ${selectedDayFormatted}` : "Journée sélectionnée"}
-        description={`${selectedDayTasks.length} tâche(s) et ${selectedDayAppointments.length} rendez-vous pour cette journée`}
+        description={`${selectedDayTasks.length} tâche(s), ${selectedDayAppointments.length} rendez-vous${canManageCommercialContacts && selectedDayDateStr ? ` et ${contactsForDay(selectedDayDateStr).length} contact(s) commercial${contactsForDay(selectedDayDateStr).length > 1 ? "aux" : ""}` : ""} pour cette journée`}
         maxWidth="2xl"
       >
         <div className="space-y-4">
@@ -1886,38 +1968,9 @@ export function AppointmentsClient({
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
-            {calendarTaskDomains.length > 0 && selectedDayDateStr && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setNewCalendarTaskDate(selectedDayDateStr);
-                  setDayDetailsModalOpen(false);
-                }}
-                className="gap-1.5 shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nouvelle tâche ce jour</span>
-              </Button>
-            )}
-            {canCreateMeeting && (
-            <Button
-              size="sm"
-              onClick={() => {
-                if (selectedDayDateStr) {
-                  openNewForDate(selectedDayDateStr);
-                  setDayDetailsModalOpen(false);
-                }
-              }}
-              className="gap-1.5 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Nouveau RDV ce jour</span>
-            </Button>
-            )}
-            </div>
           </div>
+
+          {selectedDayDateStr && renderCreateChoices(selectedDayDateStr)}
 
           <div className="space-y-2">
             <p className="text-xs font-semibold text-cyan-300">Tâches du jour ({selectedDayTasks.length})</p>
@@ -1940,6 +1993,19 @@ export function AppointmentsClient({
               ))
             )}
           </div>
+
+          {canManageCommercialContacts && selectedDayDateStr && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-emerald-300">
+                Contacts commerciaux du jour ({contactsForDay(selectedDayDateStr).length})
+              </p>
+              {contactsForDay(selectedDayDateStr).length === 0 ? (
+                <p className="text-xs text-neutral-500 px-1">Aucun contact commercial pour cette journée.</p>
+              ) : (
+                contactsForDay(selectedDayDateStr).map((contact) => renderContactCard(contact))
+              )}
+            </div>
+          )}
 
           {/* Liste des rendez-vous */}
           {selectedDayAppointments.length === 0 ? (
@@ -2773,6 +2839,7 @@ export function AppointmentsClient({
       {newCalendarTaskDate && calendarTaskDomains.length > 0 && (
         <CreateCalendarTask
           initialDate={newCalendarTaskDate}
+          switcher={renderCreateChoices(newCalendarTaskDate, "task")}
           domains={calendarTaskDomains}
           clients={clientsList}
           users={salesUsers}
@@ -2785,6 +2852,25 @@ export function AppointmentsClient({
         />
       )}
 
+      {commercialDialog && canManageCommercialContacts && (
+        <CalendarCommercialContactDialog
+          initialDate={commercialDialog.date}
+          contact={commercialDialog.contact}
+          users={salesUsers}
+          currentUserId={currentUserId}
+          onClose={() => setCommercialDialog(null)}
+          onSaved={(date) => {
+            setCommercialDialog(null);
+            setCurrentDate(new Date(`${date}T12:00:00`));
+            getCalendarCommercialContacts()
+              .then(setStoredCommercialContacts)
+              .catch(() => {});
+            router.refresh();
+          }}
+          switcher={commercialDialog.contact ? undefined : renderCreateChoices(commercialDialog.date, "contact")}
+        />
+      )}
+
       {/* MODAL 2: NOUVEAU RENDEZ-VOUS */}
       <Modal
         isOpen={newModalOpen}
@@ -2793,6 +2879,7 @@ export function AppointmentsClient({
         description="Fixez une rencontre commerciale ou une séance de travail"
         maxWidth="lg"
       >
+        {renderCreateChoices(form.date, "appointment")}
         <form onSubmit={handleCreateSubmit} className="space-y-4">
           <Input
             label="Objet du rendez-vous *"

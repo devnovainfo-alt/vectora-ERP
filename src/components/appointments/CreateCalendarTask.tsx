@@ -19,6 +19,7 @@ export function CreateCalendarTask({
   users,
   onClose,
   onCreated,
+  switcher,
 }: {
   initialDate: string;
   domains: Domain[];
@@ -26,6 +27,7 @@ export function CreateCalendarTask({
   users: { id: string; name: string; role?: string }[];
   onClose: () => void;
   onCreated: (date: string) => void;
+  switcher?: React.ReactNode;
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -70,6 +72,7 @@ export function CreateCalendarTask({
 
   return (
     <Modal isOpen onClose={() => { if (!saving) onClose(); }} title="Nouvelle tâche">
+      {!saving && switcher}
       <form onSubmit={submit} className="space-y-3">
         <label className="block space-y-1 text-xs font-medium text-neutral-300">
           <span>Titre *</span>
