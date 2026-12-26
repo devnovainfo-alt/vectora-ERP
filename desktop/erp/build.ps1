@@ -10,6 +10,7 @@ if (-not (Test-Path $compiler)) {
 }
 
 & (Join-Path $root "desktop\windows\build.ps1")
+& (Join-Path $root "desktop\tasks\build.ps1")
 
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("vectora-erp-build-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $temp | Out-Null
@@ -22,6 +23,7 @@ try {
         "win-x86/WebView2Loader.dll" = Join-Path $vendor "win-x86\WebView2Loader.dll"
         "win-arm64/WebView2Loader.dll" = Join-Path $vendor "win-arm64\WebView2Loader.dll"
         "VectoraAgenda.exe" = Join-Path $root "desktop\windows\VectoraAgenda.exe"
+        "VectoraTasks.exe" = Join-Path $root "desktop\tasks\VectoraTasks.exe"
         "LICENSE.txt" = Join-Path $vendor "LICENSE.txt"
         "NOTICE.txt" = Join-Path $vendor "NOTICE.txt"
     }
