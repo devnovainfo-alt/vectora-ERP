@@ -7,7 +7,6 @@ import {
   UserPlus,
   UserCheck,
   UserX,
-  Mail,
   Shield,
   Search,
   Filter,
@@ -36,7 +35,6 @@ import {
   approveRegistrationRequestAction,
   rejectRegistrationRequestAction,
   setPendingRegistrationRequestAction,
-  initiateEmailChangeAction,
   toggleUserSuspensionAction,
   adminTriggerPasswordResetAction,
   updateUserRoleAction,
@@ -211,16 +209,6 @@ export function CollaborateursClient({
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPhone, setNewUserPhone] = useState("");
   const [newUserRole, setNewUserRole] = useState<Role>("SALES_REP");
-
-  // Email change modal state
-  const [emailChangeData, setEmailChangeData] = useState<{
-    userId: string;
-    name: string;
-    currentEmail: string;
-  } | null>(null);
-  const [newEmail, setNewEmail] = useState("");
-  const [confirmNewEmail, setConfirmNewEmail] = useState("");
-  const [emailChangeError, setEmailChangeError] = useState<string | null>(null);
 
   // Count of pending requests
   const pendingRequestsCount = requests.filter(
@@ -454,54 +442,6 @@ export function CollaborateursClient({
         router.refresh();
       } catch (err: any) {
         showFeedback(err?.message || "Erreur", "error");
-      }
-    });
-  };
-
-  // Email change process
-  const handleOpenEmailChangeModal = (c: CollaboratorItem) => {
-    setEmailChangeData({
-      userId: c.id,
-      name: c.name,
-      currentEmail: c.email,
-    });
-    setNewEmail("");
-    setConfirmNewEmail("");
-    setEmailChangeError(null);
-  };
-
-  const handleConfirmEmailChange = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!emailChangeData) return;
-    setEmailChangeError(null);
-
-    if (newEmail.trim().toLowerCase() !== confirmNewEmail.trim().toLowerCase()) {
-      setEmailChangeError("Les deux adresses e-mail saisies ne correspondent pas.");
-      return;
-    }
-
-    startTransition(async () => {
-      try {
-        await initiateEmailChangeAction(emailChangeData.userId, newEmail.trim());
-        setCollaborators((prev) =>
-          prev.map((c) =>
-            c.id === emailChangeData.userId
-              ? {
-                  ...c,
-                  email: newEmail.trim().toLowerCase(),
-                  pendingEmail: null,
-                  emailVerified: true,
-                }
-              : c
-          )
-        );
-        showFeedback(
-          `L'adresse e-mail a été modifiée et validée immédiatement avec succès (${newEmail.trim()}).`
-        );
-        setEmailChangeData(null);
-        router.refresh();
-      } catch (err: any) {
-        setEmailChangeError(err?.message || "Erreur lors de la modification d'e-mail.");
       }
     });
   };
@@ -923,24 +863,6 @@ export function CollaborateursClient({
 
                         <td className="py-3 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {isExactAdmin && c.isActive && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setGoalModalState({
-                                    isOpen: true,
-                                    mode: "USER",
-                                    userId: c.id,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 text-indigo-300 border border-indigo-500/30 text-[11px] font-medium transition-colors cursor-pointer"
-                                title="Fixer les objectifs mensuels de ce collaborateur"
-                              >
-                                <Target className="w-3 h-3" />
-                                <span>Objectifs</span>
-                              </button>
-                            )}
-
                             <button
                               type="button"
                               onClick={() => handleOpenDetail(c.id)}
@@ -948,15 +870,6 @@ export function CollaborateursClient({
                               title="Ouvrir la fiche complète"
                             >
                               Fiche
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEmailChangeModal(c)}
-                              className="px-2 py-1 rounded-lg bg-blue-600/15 hover:bg-blue-600/25 text-blue-300 border border-blue-500/30 text-[11px] font-medium transition-colors cursor-pointer"
-                              title="Modifier l'adresse e-mail"
-                            >
-                              E-mail
                             </button>
 
                             <button
@@ -970,19 +883,6 @@ export function CollaborateursClient({
                               title={c.status === "SUSPENDED" ? "Réactiver le compte" : "Suspendre le compte"}
                             >
                               {c.status === "SUSPENDED" ? "Activer" : "Suspendre"}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDeleteTarget({ id: c.id, name: c.name });
-                                setDeletePassword("");
-                              }}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-[11px] font-medium transition-colors cursor-pointer"
-                              title="Supprimer ce collaborateur"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              <span>Supprimer</span>
                             </button>
                           </div>
                         </td>
@@ -1166,89 +1066,6 @@ export function CollaborateursClient({
                 Confirmer le refus
               </Button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          MODAL: MODIFICATION SÉCURISÉE D'E-MAIL
-         ======================================================== */}
-      {emailChangeData && (
-        <div
-          onClick={() => setEmailChangeData(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="cursor-default bg-neutral-900 border border-neutral-800 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-              <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
-                <Mail className="w-4 h-4 text-blue-400" />
-                <span>Changer l'adresse e-mail de {emailChangeData.name}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEmailChangeData(null)}
-                className="p-1 rounded-lg text-neutral-400 hover:text-neutral-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmEmailChange} className="space-y-4 text-xs">
-              <div className="p-3 rounded-xl bg-neutral-950/80 border border-neutral-800 text-neutral-400">
-                <span className="text-[10px] uppercase font-bold text-neutral-500">Adresse actuelle :</span>
-                <p className="font-mono text-neutral-200 font-semibold mt-0.5">{emailChangeData.currentEmail}</p>
-              </div>
-
-              {emailChangeError && (
-                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 font-medium">
-                  {emailChangeError}
-                </div>
-              )}
-
-              <Input
-                label="Nouvelle adresse e-mail"
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="nouvelle-adresse@boostera.dz"
-                required
-              />
-
-              <Input
-                label="Confirmer la nouvelle adresse"
-                type="email"
-                value={confirmNewEmail}
-                onChange={(e) => setConfirmNewEmail(e.target.value)}
-                placeholder="Répétez la nouvelle adresse"
-                required
-              />
-
-              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-300 leading-relaxed">
-                <strong>Validation directe :</strong> En tant qu'administrateur, cette nouvelle adresse sera immédiatement activée et enregistrée pour l'utilisateur sans envoi d'e-mail de confirmation.
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setEmailChangeData(null)}
-                >
-                  Annuler
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  isLoading={isPending}
-                  className="bg-blue-600 hover:bg-blue-500 text-white"
-                >
-                  Valider immédiatement
-                </Button>
-              </div>
-            </form>
           </div>
         </div>
       )}
@@ -1557,6 +1374,21 @@ export function CollaborateursClient({
                     )}
                   </div>
                 </div>
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteTarget({ id: collaboratorDetail.id, name: collaboratorDetail.name });
+                      setDeletePassword("");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-xs font-medium transition-colors cursor-pointer"
+                    title="Supprimer ce collaborateur"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Supprimer</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1629,6 +1461,9 @@ export function CollaborateursClient({
                   setCollaborators((prev) => prev.filter((item) => item.id !== deleteTarget.id));
                   setDeleteTarget(null);
                   setDeletePassword("");
+                  setDetailCollaboratorId(null);
+                  setCollaboratorDetail(null);
+                  setDetailEditing(false);
                   showFeedback("Collaborateur supprimé. Ses clients, prospects et son historique sont conservés.");
                   router.refresh();
                 } catch (err: any) {
