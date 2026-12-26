@@ -87,13 +87,6 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    groupTitle: "PROJETS WEB & MOBILE",
-    gradient: "from-violet-500/20 to-purple-500/20",
-    items: [
-      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech", accentColor: "text-violet-400" },
-    ],
-  },
-  {
     groupTitle: "PRODUCTION & CLIENTS",
     gradient: "from-emerald-500/20 to-cyan-500/20",
     items: [
@@ -104,6 +97,13 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
       { label: "Clients", href: "/clients", icon: Users, accentColor: "text-cyan-400" },
       { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
       { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
+    ],
+  },
+  {
+    groupTitle: "PROJETS WEB & MOBILE",
+    gradient: "from-violet-500/20 to-purple-500/20",
+    items: [
+      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech", accentColor: "text-violet-400" },
     ],
   },
   {
@@ -169,18 +169,18 @@ const COMMERCIAL_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    groupTitle: "PROJETS WEB & MOBILE",
-    gradient: "from-violet-500/20 to-purple-500/20",
-    items: [
-      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, accentColor: "text-violet-400" },
-    ],
-  },
-  {
     groupTitle: "PRODUCTION COMMERCIALE",
     gradient: "from-emerald-500/20 to-blue-500/20",
     items: [
       { label: "Production Commerciale", href: "/production-commerciale", icon: Kanban, accentColor: "text-emerald-400" },
       { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
+    ],
+  },
+  {
+    groupTitle: "PROJETS WEB & MOBILE",
+    gradient: "from-violet-500/20 to-purple-500/20",
+    items: [
+      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, accentColor: "text-violet-400" },
     ],
   },
 ];
@@ -194,13 +194,6 @@ const TECHNICIAN_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    groupTitle: "PROJETS WEB & MOBILE",
-    gradient: "from-violet-500/20 to-purple-500/20",
-    items: [
-      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech", accentColor: "text-violet-400" },
-    ],
-  },
-  {
     groupTitle: "PRODUCTION",
     gradient: "from-emerald-500/20 to-blue-500/20",
     items: [
@@ -209,6 +202,13 @@ const TECHNICIAN_NAV_GROUPS: NavGroup[] = [
       { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
       { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
       { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ", accentColor: "text-emerald-400" },
+    ],
+  },
+  {
+    groupTitle: "PROJETS WEB & MOBILE",
+    gradient: "from-violet-500/20 to-purple-500/20",
+    items: [
+      { label: "Projets Web & Mobile", href: "/projets", icon: Briefcase, badge: "Tech", accentColor: "text-violet-400" },
     ],
   },
 ];
