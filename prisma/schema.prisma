@@ -567,6 +567,7 @@ model ProjectTask {
   id             String       @id @default(uuid()) @map("_id")
   projectId      String
   assigneeId     String?
+  additionalAssigneeIds String[] @default([])
   title          String
   description    String?
   status         TaskStatus   @default(TODO)

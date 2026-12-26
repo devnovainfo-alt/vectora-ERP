@@ -34,6 +34,8 @@ import {
   Zap,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
+import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
+import { getTaskAssigneeIds, getTaskAssigneeNames, sameTaskAssignees } from "@/lib/taskAssignees";
 import {
   TASK_STATUSES,
   TASK_PRIORITIES,
@@ -87,6 +89,7 @@ interface TaskItem {
   id: string;
   projectId: string;
   assigneeId: string | null;
+  additionalAssigneeIds?: string[];
   title: string;
   description: string | null;
   status: TaskStatus;
@@ -219,7 +222,7 @@ export function ProductionKanbanView({
         clientId: selectedClientId || clients[0]?.id,
         templateIds: selectedTemplateIds,
         dueDate: taskForm.dueDate || undefined,
-        customAssigneeId: taskForm.assigneeId || undefined,
+        assigneeIds: getTaskAssigneeIds(taskForm),
       });
       setSelectedTemplateIds([]);
       setIsCreateModalOpen(false);
@@ -286,6 +289,7 @@ export function ProductionKanbanView({
     title: "",
     description: "",
     assigneeId: "",
+    additionalAssigneeIds: [] as string[],
     priority: "MEDIUM" as TaskPriority,
     dueDate: "",
   });
@@ -294,6 +298,7 @@ export function ProductionKanbanView({
   const [targetColumn, setTargetColumn] = useState<TaskStatus>("TODO");
   const [taskForm, setTaskForm] = useState({
     assigneeId: users[0]?.id || "",
+    additionalAssigneeIds: [] as string[],
     title: "",
     description: "",
     priority: "MEDIUM" as TaskPriority,
@@ -307,7 +312,7 @@ export function ProductionKanbanView({
   const isMyTask = (t: TaskItem) => {
     if (!currentUserId) return false;
     // 1. Directement assignée à l'utilisateur
-    if (t.assigneeId === currentUserId) return true;
+    if (getTaskAssigneeIds(t).includes(currentUserId)) return true;
     // 2. Utilisateur est chef du projet auquel appartient la tâche
     if (t.project?.managerId === currentUserId) return true;
     // 3. Rôle Direction (ADMIN ou SALES_DIRECTOR) : tâches Direction
@@ -318,7 +323,7 @@ export function ProductionKanbanView({
   };
 
   const myTasksCount = initialData.allTasks.filter(isMyTask).length;
-  const unassignedCount = initialData.allTasks.filter((t) => !t.assigneeId).length;
+  const unassignedCount = initialData.allTasks.filter((t) => getTaskAssigneeIds(t).length === 0).length;
 
   // Filter tasks
   const filterTask = (t: TaskItem) => {
@@ -327,8 +332,8 @@ export function ProductionKanbanView({
 
     // Filtre Membre assigné
     if (selectedAssigneeId === "UNASSIGNED") {
-      if (t.assigneeId !== null && t.assigneeId !== undefined) return false;
-    } else if (selectedAssigneeId !== "ALL" && t.assigneeId !== selectedAssigneeId) {
+      if (getTaskAssigneeIds(t).length > 0) return false;
+    } else if (selectedAssigneeId !== "ALL" && !getTaskAssigneeIds(t).includes(selectedAssigneeId)) {
       return false;
     }
 
@@ -429,6 +434,7 @@ export function ProductionKanbanView({
       title: task.title,
       description: task.description || "",
       assigneeId: task.assigneeId || "",
+      additionalAssigneeIds: task.additionalAssigneeIds || [],
       priority: task.priority as TaskPriority,
       dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "",
     });
@@ -442,7 +448,13 @@ export function ProductionKanbanView({
       await updateTaskAction(editForm.id, {
         title: editForm.title,
         description: editForm.description,
-        assigneeId: editForm.assigneeId || undefined,
+        ...(() => {
+          const original = initialData.allTasks.find((t) => t.id === editForm.id);
+          const ids = getTaskAssigneeIds(editForm);
+          return !original || !sameTaskAssignees(getTaskAssigneeIds(original), ids)
+            ? { assigneeIds: ids }
+            : {};
+        })(),
         priority: editForm.priority,
         dueDate: editForm.dueDate || undefined,
       });
@@ -457,7 +469,7 @@ export function ProductionKanbanView({
       await createOneClickDeliverablesAction({
         clientId: selectedClientId,
         dueDate: taskForm.dueDate || defaultTaskDueDate(),
-        assigneeId: taskForm.assigneeId || undefined,
+        assigneeIds: getTaskAssigneeIds(taskForm),
         keys,
       });
       router.refresh();
@@ -474,7 +486,7 @@ export function ProductionKanbanView({
         clientId: selectedClientId || clients[0]?.id,
         title: taskForm.title,
         description: taskForm.description,
-        assigneeId: taskForm.assigneeId || undefined,
+        assigneeIds: getTaskAssigneeIds(taskForm),
         status: targetColumn,
         priority: taskForm.priority,
         dueDate: taskForm.dueDate || undefined,
@@ -483,6 +495,7 @@ export function ProductionKanbanView({
       setIsCreateModalOpen(false);
       setTaskForm({
         assigneeId: users[0]?.id || "",
+        additionalAssigneeIds: [] as string[],
         title: "",
         description: "",
         priority: "MEDIUM",
@@ -903,10 +916,13 @@ export function ProductionKanbanView({
 
                         {/* Assignee & Dates & Hours */}
                         <div className="pt-2 border-t border-neutral-850 flex items-center justify-between text-[10px] text-neutral-400">
-                          <span className="flex items-center gap-1 truncate max-w-[110px]">
+                          <span
+                            className="flex items-center gap-1 truncate max-w-[110px]"
+                            title={getTaskAssigneeNames(task, users).join(", ") || "Libre"}
+                          >
                             <User className="w-3 h-3 text-neutral-500 shrink-0" />
                             <span className="truncate">
-                              {task.assignee ? task.assignee.name.split(" ")[0] : "Libre"}
+                              {getTaskAssigneeNames(task, users).map((name) => name.split(" ")[0]).join(", ") || "Libre"}
                             </span>
                           </span>
 
@@ -1231,7 +1247,7 @@ export function ProductionKanbanView({
                           <td className="px-4 py-3.5 text-neutral-300 whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <User className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
-                              <span>{task.assignee ? task.assignee.name : "Non assigné"}</span>
+                              <span>{getTaskAssigneeNames(task, users).join(", ") || "Non assigné"}</span>
                             </div>
                           </td>
 
@@ -1383,24 +1399,18 @@ export function ProductionKanbanView({
               </select>
             </div>
 
-            {/* Assigné à */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-neutral-300 flex items-center gap-1">
-                <User className="w-3 h-3 text-neutral-400" />
-                Assigné à
-              </label>
-              <select
-                value={taskForm.assigneeId}
-                onChange={(e) => setTaskForm({ ...taskForm, assigneeId: e.target.value })}
-                className="w-full h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-              >
-                <option value="" className="bg-neutral-900 text-neutral-400">-- Non assigné --</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id} className="bg-neutral-900 text-neutral-200">
-                    {u.name} ({u.role})
-                  </option>
-                ))}
-              </select>
+            <div className="sm:col-span-2">
+              <TaskAssigneePicker
+                users={users}
+                value={getTaskAssigneeIds(taskForm)}
+                onChange={(ids) =>
+                  setTaskForm((prev) => ({
+                    ...prev,
+                    assigneeId: ids[0] || "",
+                    additionalAssigneeIds: ids.slice(1),
+                  }))
+                }
+              />
             </div>
 
             {/* Priorité */}
@@ -1550,20 +1560,23 @@ export function ProductionKanbanView({
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-neutral-300">Assigné à</label>
-              <select
-                value={editForm.assigneeId}
-                onChange={(e) => setEditForm({ ...editForm, assigneeId: e.target.value })}
-                className="w-full h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 cursor-pointer"
-              >
-                <option value="">-- Non assigné --</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id} className="bg-neutral-900">
-                    {u.name}
-                  </option>
-                ))}
-              </select>
+            <div className="sm:col-span-3">
+              <TaskAssigneePicker
+                users={[
+                  ...users,
+                  ...initialData.allTasks
+                    .filter((t) => t.id === editForm.id && t.assignee && !users.some((u) => u.id === t.assignee!.id))
+                    .map((t) => t.assignee!),
+                ]}
+                value={getTaskAssigneeIds(editForm)}
+                onChange={(ids) =>
+                  setEditForm((prev) => ({
+                    ...prev,
+                    assigneeId: ids[0] || "",
+                    additionalAssigneeIds: ids.slice(1),
+                  }))
+                }
+              />
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-neutral-300">Priorité</label>

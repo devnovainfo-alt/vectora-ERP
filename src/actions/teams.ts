@@ -93,9 +93,27 @@ export async function getTeamsDataAction(monthParam?: number, yearParam?: number
     },
   };
 
+  const sharedTasks = await prisma.projectTask.findMany({
+    where: {
+      status: { not: "COMPLETED" },
+      additionalAssigneeIds: {
+        hasSome: employees.flatMap((emp) => (emp.user ? [emp.user.id] : [])),
+      },
+    },
+    select: { id: true, additionalAssigneeIds: true },
+  });
+
   for (const emp of employees) {
     const deptKey = emp.department in departmentGroups ? emp.department : "ADMINISTRATION";
-    const tasksCount = emp.user?.assignedTasks.length || 0;
+    const employeeUser = emp.user;
+    const tasksCount = employeeUser
+      ? employeeUser.assignedTasks.length +
+        sharedTasks.filter(
+          (t) =>
+            t.additionalAssigneeIds.includes(employeeUser.id) &&
+            !employeeUser.assignedTasks.some((assigned) => assigned.id === t.id)
+        ).length
+      : 0;
     departmentGroups[deptKey].activeTasksCount += tasksCount;
     departmentGroups[deptKey].members.push({
       id: emp.id,

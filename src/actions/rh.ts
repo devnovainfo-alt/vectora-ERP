@@ -314,7 +314,11 @@ export async function deleteEmployeeAction(id: string) {
 
   const userId = emp.userId;
   const userCounts = emp.user?._count;
+  const sharedTaskCount = userId
+    ? await prisma.projectTask.count({ where: { additionalAssigneeIds: { has: userId } } })
+    : 0;
   const hasUserActivity = Boolean(
+    sharedTaskCount > 0 ||
     userCounts &&
       (userCounts.assignedProspects > 0 ||
         userCounts.managedClients > 0 ||

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { taskAssignedTo } from "@/lib/taskAssignees";
 import { Prisma, TaskStatus, DepartmentType } from "@prisma/client";
 import { DEFAULT_GOALS_BY_ROLE } from "@/lib/goals-constants";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
@@ -143,7 +144,7 @@ export async function calculateLiveMetricAchieved(
     case "VIDEOS": {
       const videoTasksCount = await prisma.projectTask.count({
         where: {
-          assigneeId: userId,
+          AND: [taskAssignedTo(userId)],
           status: { in: [TaskStatus.COMPLETED, TaskStatus.VALIDATED] },
           updatedAt: { gte: startOfMonth, lte: endOfMonth },
           OR: [
@@ -160,7 +161,7 @@ export async function calculateLiveMetricAchieved(
       if (videoTasksCount === 0 && employeeDepartment === "VIDEO") {
         return await prisma.projectTask.count({
           where: {
-            assigneeId: userId,
+            ...taskAssignedTo(userId),
             status: { in: [TaskStatus.COMPLETED, TaskStatus.VALIDATED] },
             updatedAt: { gte: startOfMonth, lte: endOfMonth },
           },
@@ -173,7 +174,7 @@ export async function calculateLiveMetricAchieved(
     case "CREATIONS": {
       return await prisma.projectTask.count({
         where: {
-          assigneeId: userId,
+          ...taskAssignedTo(userId),
           status: { in: [TaskStatus.COMPLETED, TaskStatus.VALIDATED] },
           updatedAt: { gte: startOfMonth, lte: endOfMonth },
         },

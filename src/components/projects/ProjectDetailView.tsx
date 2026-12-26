@@ -1,5 +1,8 @@
 "use client";
 
+import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
+import { getTaskAssigneeIds, getTaskAssigneeNames } from "@/lib/taskAssignees";
+
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -90,6 +93,7 @@ export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
     title: "",
     description: "",
     assigneeId: users[0]?.id || "",
+    additionalAssigneeIds: [] as string[],
     priority: "MEDIUM" as TaskPriority,
     dueDate: project.deadline ? new Date(project.deadline).toISOString().split("T")[0] : "",
     timeSpentHours: 0,
@@ -147,7 +151,7 @@ export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
         projectId: project.id,
         title: taskForm.title,
         description: taskForm.description,
-        assigneeId: taskForm.assigneeId || undefined,
+        assigneeIds: getTaskAssigneeIds(taskForm),
         priority: taskForm.priority,
         dueDate: taskForm.dueDate || undefined,
         timeSpentHours: Number(taskForm.timeSpentHours) || 0,
@@ -157,6 +161,7 @@ export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
         title: "",
         description: "",
         assigneeId: users[0]?.id || "",
+        additionalAssigneeIds: [] as string[],
         priority: "MEDIUM",
         dueDate: project.deadline ? new Date(project.deadline).toISOString().split("T")[0] : "",
         timeSpentHours: 0,
@@ -562,6 +567,7 @@ export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
             title: "",
             description: "",
             assigneeId: users[0]?.id || "",
+            additionalAssigneeIds: [] as string[],
             priority: "MEDIUM",
             dueDate: project.deadline ? new Date(project.deadline).toISOString().split("T")[0] : "",
             timeSpentHours: 0,
@@ -624,7 +630,7 @@ export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
                 <div className="flex items-center gap-3 text-[11px] text-neutral-500 pt-0.5 flex-wrap">
                   <span className="flex items-center gap-1">
                     <User className="w-3 h-3 text-neutral-500" />
-                    {t.assignee?.name || "Non assigné"}
+                    {getTaskAssigneeNames(t, users).join(", ") || "Non assigné"}
                   </span>
                   {t.dueDate && (
                     <span className="flex items-center gap-1">
@@ -1131,31 +1137,23 @@ export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-neutral-300">Membre assigné</label>
-                <span className="text-[10px] text-blue-400 font-semibold flex items-center gap-1">
-                  <Bell className="w-3 h-3" />
-                  Sera notifié(e)
-                </span>
-              </div>
-              <select
-                value={taskForm.assigneeId}
-                onChange={(e) => setTaskForm({ ...taskForm, assigneeId: e.target.value })}
-                className="w-full h-9 px-3 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-              >
-                <option value="">-- Non assigné (aucune notification) --</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} ({u.role})
-                  </option>
-                ))}
-              </select>
-              {taskForm.assigneeId ? (
+            <div className="space-y-1.5 sm:col-span-2">
+              <TaskAssigneePicker
+                users={users}
+                value={getTaskAssigneeIds(taskForm)}
+                onChange={(ids) =>
+                  setTaskForm((prev) => ({
+                    ...prev,
+                    assigneeId: ids[0] || "",
+                    additionalAssigneeIds: ids.slice(1),
+                  }))
+                }
+              />
+              {getTaskAssigneeIds(taskForm).length > 0 ? (
                 <p className="text-[11px] text-blue-300 bg-blue-950/40 border border-blue-800/60 rounded-lg px-2.5 py-1 flex items-center gap-1.5">
                   <Bell className="w-3 h-3 text-blue-400 shrink-0" />
                   <span>
-                    <strong>{users.find((u) => u.id === taskForm.assigneeId)?.name}</strong> recevra une notification automatique lors de la création de la tâche.
+                    <strong>{getTaskAssigneeIds(taskForm).map((id) => users.find((u) => u.id === id)?.name).filter(Boolean).join(", ")}</strong> recevra une notification automatique lors de la création de la tâche.
                   </span>
                 </p>
               ) : (

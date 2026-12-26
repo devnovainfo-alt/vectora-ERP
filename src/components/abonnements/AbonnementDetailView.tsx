@@ -1,5 +1,8 @@
 "use client";
 
+import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
+import { getTaskAssigneeIds, getTaskAssigneeNames } from "@/lib/taskAssignees";
+
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -88,6 +91,7 @@ export function AbonnementDetailView({ client, users }: AbonnementDetailViewProp
     title: "",
     description: "",
     assigneeId: users[0]?.id || "",
+    additionalAssigneeIds: [] as string[],
     priority: "MEDIUM" as TaskPriority,
     dueDate: "",
   });
@@ -105,7 +109,7 @@ export function AbonnementDetailView({ client, users }: AbonnementDetailViewProp
         projectId: targetProject.id,
         title: taskForm.title,
         description: taskForm.description,
-        assigneeId: taskForm.assigneeId || undefined,
+        assigneeIds: getTaskAssigneeIds(taskForm),
         priority: taskForm.priority,
         dueDate: taskForm.dueDate || undefined,
         timeSpentHours: 0,
@@ -116,6 +120,7 @@ export function AbonnementDetailView({ client, users }: AbonnementDetailViewProp
         title: "",
         description: "",
         assigneeId: users[0]?.id || "",
+        additionalAssigneeIds: [] as string[],
         priority: "MEDIUM" as TaskPriority,
         dueDate: "",
       });
@@ -507,10 +512,10 @@ export function AbonnementDetailView({ client, users }: AbonnementDetailViewProp
                         {task.description?.split("\n")[0] || "Sans description"}
                       </p>
                       <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[10px] text-neutral-500">
-                        {task.assignee && (
+                        {getTaskAssigneeNames(task, users).length > 0 && (
                           <span className="text-neutral-300 flex items-center gap-1">
                             <User className="w-3 h-3 text-purple-400" />
-                            {task.assignee.name}
+                            {getTaskAssigneeNames(task, users).join(", ")}
                           </span>
                         )}
                         {task.dueDate && (
@@ -576,21 +581,18 @@ export function AbonnementDetailView({ client, users }: AbonnementDetailViewProp
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-neutral-300 mb-1">
-                Assigner à
-              </label>
-              <select
-                value={taskForm.assigneeId}
-                onChange={(e) => setTaskForm({ ...taskForm, assigneeId: e.target.value })}
-                className="w-full text-xs bg-neutral-950 border border-neutral-800 rounded-xl p-2 text-neutral-300 focus:outline-none focus:border-purple-500"
-              >
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} ({u.role.replace("_", " ")})
-                  </option>
-                ))}
-              </select>
+            <div className="col-span-2">
+              <TaskAssigneePicker
+                users={users}
+                value={getTaskAssigneeIds(taskForm)}
+                onChange={(ids) =>
+                  setTaskForm((prev) => ({
+                    ...prev,
+                    assigneeId: ids[0] || "",
+                    additionalAssigneeIds: ids.slice(1),
+                  }))
+                }
+              />
             </div>
 
             <div>
