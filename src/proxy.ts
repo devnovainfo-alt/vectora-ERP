@@ -24,6 +24,8 @@ const PUBLIC_PREFIXES = [
   "/manifest.webmanifest",
   "/apple-icon",
   "/icon",
+  "/offline",
+  "/sw.js",
 ];
 
 export async function proxy(request: NextRequest) {
