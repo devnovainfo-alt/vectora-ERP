@@ -1,37 +1,14 @@
-import React from "react";
-import { AppShell } from "@/components/layout/AppShell";
-import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { getTeamsDataAction } from "@/actions/teams";
-import { TeamsClient } from "@/components/teams/TeamsClient";
-import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function EquipesPage({
   searchParams,
 }: {
   searchParams?: Promise<{ tab?: string; month?: string; year?: string }>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  await enforceDirectionPage("EQUIPES");
-
   const resolvedSearchParams = searchParams ? await searchParams : {};
-  const monthParam = resolvedSearchParams?.month ? parseInt(resolvedSearchParams.month, 10) : undefined;
-  const yearParam = resolvedSearchParams?.year ? parseInt(resolvedSearchParams.year, 10) : undefined;
-  const data = await getTeamsDataAction(monthParam, yearParam);
-
-  return (
-    <AppShell>
-      <TeamsClient
-        month={data.month}
-        year={data.year}
-        departments={data.departments}
-        goals={data.goals as any}
-        recentReviews={data.recentReviews as any}
-        employeesList={data.employeesList}
-        initialTab={resolvedSearchParams?.tab}
-        userRole={user.role}
-      />
-    </AppShell>
-  );
+  const params = new URLSearchParams();
+  params.set("tab", resolvedSearchParams.tab || "DEPARTMENTS");
+  if (resolvedSearchParams.month) params.set("month", resolvedSearchParams.month);
+  if (resolvedSearchParams.year) params.set("year", resolvedSearchParams.year);
+  redirect(`/rh?${params.toString()}`);
 }

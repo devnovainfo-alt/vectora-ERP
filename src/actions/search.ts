@@ -81,7 +81,7 @@ const ERP_PAGES = [
   { title: "Finance & Encaissements", description: "Suivi des paiements, BaridiMob et caisse", link: "/finance", category: "Finance", keywords: ["finance", "paiements", "encaissements", "baridimob", "caisse"] },
   { title: "Facturation", description: "Devis, factures proforma et règlements", link: "/facturation", category: "Finance", keywords: ["facturation", "factures", "devis", "proforma", "reglements"] },
   { title: "Rentabilité", description: "Analyse des coûts, marges et rentabilité", link: "/rentabilite", category: "Finance", keywords: ["rentabilite", "marges", "couts", "benefices"] },
-  { title: "RH & Paie", description: "Employés, pointage, présences et salaires", link: "/rh", category: "Ressources Humaines", keywords: ["rh", "ressources humaines", "pointage", "paie", "salaires", "conges"] },
+  { title: "RH, Équipes & Paie", description: "Employés, pôles, objectifs, pointage, présences et salaires", link: "/rh", category: "Ressources Humaines", keywords: ["rh", "ressources humaines", "equipes", "poles", "objectifs", "pointage", "paie", "salaires", "conges"] },
   { title: "Fournisseurs & Achats", description: "Fournisseurs, commandes et matériel", link: "/fournisseurs", category: "Achats", keywords: ["fournisseurs", "achats", "materiel", "commandes"] },
   { title: "Paramètres Système", description: "Configuration, sauvegardes et mises à jour", link: "/parametres", category: "Système", keywords: ["parametres", "configuration", "mises a jour", "sauvegardes", "systeme"] },
 ];

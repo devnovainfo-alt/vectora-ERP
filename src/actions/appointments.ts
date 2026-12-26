@@ -287,6 +287,7 @@ export async function createAppointmentAction(data: {
   revalidatePath("/appels");
   revalidatePath("/dashboard");
   revalidatePath("/equipes");
+  revalidatePath("/rh");
 
   const googleCalendarUrl = buildGoogleCalendarUrl({
     title: appt.title,

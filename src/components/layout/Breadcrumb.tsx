@@ -41,8 +41,8 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
 
   // RH & Collaborateurs
   "/collaborateurs": { label: "Collaborateurs, rôles et permissions", parent: { label: "Gestion", href: "/dashboard" } },
-  "/rh": { label: "Ressources Humaines & Paie", parent: { label: "Gestion", href: "/dashboard" } },
-  "/equipes": { label: "Équipes & Départements", parent: { label: "RH", href: "/rh" } },
+  "/rh": { label: "Ressources Humaines, Équipes & Paie", parent: { label: "Gestion", href: "/dashboard" } },
+  "/equipes": { label: "Ressources Humaines, Équipes & Paie", parent: { label: "Gestion", href: "/dashboard" } },
   "/activites": { label: "Activités Collaborateurs", parent: { label: "RH", href: "/rh" } },
 
   // Achats
