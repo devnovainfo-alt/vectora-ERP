@@ -102,7 +102,7 @@ interface AttendanceState {
   }[];
 }
 
-export function DailyAttendanceWidget() {
+export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) {
   const router = useRouter();
   const [data, setData] = useState<AttendanceState | null>(null);
   const [currentTime, setCurrentTime] = useState<string>("");
@@ -460,7 +460,7 @@ export function DailyAttendanceWidget() {
     : (data?.todayBreaks || []);
 
   return (
-    <div className="bg-neutral-900/90 border border-neutral-800/90 rounded-2xl p-5 shadow-sm space-y-4">
+    <div className={`bg-neutral-900/90 border border-neutral-800/90 rounded-2xl p-5 shadow-sm space-y-4 ${beside ? "h-full" : ""}`}>
       {/* Top Banner: Title, Sound Toggle & Digital Clock */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-neutral-800/60 pb-3">
         <div className="flex items-center gap-3">
@@ -546,7 +546,7 @@ export function DailyAttendanceWidget() {
       </div>
 
       {/* Main Interaction: Arrival & Exit Buttons / Information */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className={beside ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 md:grid-cols-3 gap-4"}>
         {/* Step 1: Arrival (Arrivée) */}
         <div className="bg-neutral-950/60 border border-neutral-800/80 rounded-xl p-4 flex flex-col justify-between space-y-3">
           <div className="flex items-center justify-between">

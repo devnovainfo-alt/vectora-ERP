@@ -155,39 +155,41 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
 
   return (
     <div className="space-y-6 select-none">
-      {/* 1. Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-neutral-900/90 via-neutral-900/80 to-neutral-900/90 border border-neutral-800/60 p-5 sm:p-7 shadow-xl">
-        {/* Background pattern */}
-        <div className="absolute inset-0 opacity-[0.03] pointer-events-none hero-grid-bg" />
+      {/* 1. Hero Header + pointage */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-neutral-900/90 via-neutral-900/80 to-neutral-900/90 border border-neutral-800/60 p-5 sm:p-7 shadow-xl h-full">
+          {/* Background pattern */}
+          <div className="absolute inset-0 opacity-[0.03] pointer-events-none hero-grid-bg" />
 
-        {/* Gradient orbs */}
-        <div className="absolute top-0 right-0 w-72 h-72 rounded-full pointer-events-none"
-          style={{ background: 'radial-gradient(circle, rgba(0,117,255,0.1) 0%, transparent 65%)' }} />
-        <div className="absolute bottom-0 left-0 w-48 h-48 rounded-full pointer-events-none"
-          style={{ background: 'radial-gradient(circle, rgba(124,29,251,0.08) 0%, transparent 65%)' }} />
+          {/* Gradient orbs */}
+          <div className="absolute top-0 right-0 w-72 h-72 rounded-full pointer-events-none"
+            style={{ background: 'radial-gradient(circle, rgba(0,117,255,0.1) 0%, transparent 65%)' }} />
+          <div className="absolute bottom-0 left-0 w-48 h-48 rounded-full pointer-events-none"
+            style={{ background: 'radial-gradient(circle, rgba(124,29,251,0.08) 0%, transparent 65%)' }} />
 
-        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-500/15 to-blue-500/15 text-cyan-300 text-[10px] font-bold uppercase tracking-wider border border-cyan-500/25 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
-                Direction Generale • ERP
-              </span>
-              <span className="text-[11px] text-neutral-500 capitalize">{currentDate}</span>
+          <div className="relative flex flex-col justify-center h-full gap-5">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-500/15 to-blue-500/15 text-cyan-300 text-[10px] font-bold uppercase tracking-wider border border-cyan-500/25 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+                  Direction Generale • ERP
+                </span>
+                <span className="text-[11px] text-neutral-500 capitalize">{currentDate}</span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-neutral-100 mt-2.5 flex items-center gap-2.5">
+                <span>Tour de Controle</span>
+                <Sparkles className="w-5 h-5 text-cyan-400 hidden sm:block" />
+              </h1>
+              <p className="text-xs sm:text-sm text-neutral-400 mt-1.5 max-w-2xl leading-relaxed">
+                Vue d&apos;ensemble strategique : pilotage de la tresorerie, suivi du pipeline de conversion, supervision des equipes et gestion des alertes critiques.
+              </p>
             </div>
-
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-neutral-100 mt-2.5 flex items-center gap-2.5">
-              <span>Tour de Controle</span>
-              <Sparkles className="w-5 h-5 text-cyan-400 hidden sm:block" />
-            </h1>
-            <p className="text-xs sm:text-sm text-neutral-400 mt-1.5 max-w-2xl leading-relaxed">
-              Vue d&apos;ensemble strategique : pilotage de la tresorerie, suivi du pipeline de conversion, supervision des equipes et gestion des alertes critiques.
-            </p>
           </div>
         </div>
-      </div>
 
-      <DailyAttendanceWidget />
+        <DailyAttendanceWidget beside />
+      </div>
 
       {adminData?.criticalAlerts && adminData.criticalAlerts.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
