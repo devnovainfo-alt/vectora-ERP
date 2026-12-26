@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { prisma } from "./prisma";
 import { Role } from "@prisma/client";
 
@@ -54,14 +55,14 @@ export async function verifyToken(token: string): Promise<SessionPayload | null>
   }
 }
 
-export async function getSession(): Promise<SessionPayload | null> {
+export const getSession = cache(async (): Promise<SessionPayload | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) return null;
   return verifyToken(token);
-}
+});
 
-export async function getCurrentUser() {
+export const getCurrentUser = cache(async () => {
   const session = await getSession();
   if (!session?.userId) return null;
 
@@ -81,7 +82,7 @@ export async function getCurrentUser() {
 
   if (!user || !user.isActive) return null;
   return user;
-}
+});
 
 export async function setSessionCookie(token: string, rememberMe: boolean = true) {
   const cookieStore = await cookies();

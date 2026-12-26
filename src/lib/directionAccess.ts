@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { CRM_PAGE_OPTIONS } from "@/lib/constants";
@@ -13,7 +14,7 @@ export interface DirectionAccessSnapshot {
   attendeeIds: string[];
 }
 
-export async function getDirectionAccess(userId: string): Promise<DirectionAccessSnapshot> {
+export const getDirectionAccess = cache(async (userId: string): Promise<DirectionAccessSnapshot> => {
   try {
     const config = await prisma.directionAccessConfig.findUnique({
       where: { profileId: userId },
@@ -31,7 +32,7 @@ export async function getDirectionAccess(userId: string): Promise<DirectionAcces
     console.warn("Direction access config unavailable:", error);
     return { configured: false, pageKeys: [], canAttend: true, attendeeIds: [] };
   }
-}
+});
 
 export async function getAllowedDirectionHrefs(user: { id: string; role: string }): Promise<string[] | null> {
   if (user.role === "ADMIN") return null;

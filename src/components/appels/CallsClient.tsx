@@ -30,6 +30,7 @@ import {
   updateProspectField,
   assignProspect,
   deleteProspect,
+  searchProspectPickerAction,
 } from "@/actions/prospects";
 import { logCallAction } from "@/actions/calls";
 import { createAppointmentAction } from "@/actions/appointments";
@@ -134,6 +135,7 @@ interface Props {
   stats: CallStats;
   calledProspects: ProspectItem[];
   prospectsList: { id: string; companyName: string; phone: string }[];
+  prospectsTotal?: number;
   salesUsers: UserOption[];
   currentUserId: string;
   canDelete: boolean;
@@ -144,6 +146,7 @@ export function CallsClient({
   stats: initialStats,
   calledProspects,
   prospectsList,
+  prospectsTotal,
   salesUsers,
   currentUserId,
   canDelete,
@@ -154,6 +157,30 @@ export function CallsClient({
   const [stats, setStats] = useState<CallStats>(initialStats);
   const [activeTab, setActiveTab] = useState<"prospects10" | "history">("prospects10");
   const [prospects, setProspects] = useState<ProspectItem[]>(calledProspects);
+  const [prospectOptions, setProspectOptions] = useState(prospectsList);
+  const [prospectPickerQuery, setProspectPickerQuery] = useState("");
+  const [availableProspectCount, setAvailableProspectCount] = useState(prospectsTotal ?? prospectsList.length);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      void searchProspectPickerAction(prospectPickerQuery, 60).then((result) => {
+        setProspectOptions(
+          result.items.map((item) => ({
+            id: item.id,
+            companyName: item.companyName,
+            phone: item.phone || "",
+          }))
+        );
+        setAvailableProspectCount(result.total);
+        setCallForm((prev) =>
+          result.items.some((item) => item.id === prev.prospectId)
+            ? prev
+            : { ...prev, prospectId: result.items[0]?.id || "" }
+        );
+      });
+    }, 200);
+    return () => window.clearTimeout(handle);
+  }, [prospectPickerQuery]);
 
   useEffect(() => {
     setStats(initialStats);
@@ -1740,13 +1767,21 @@ export function CallsClient({
           {!activeProspect && (
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-neutral-300">Sélectionner le prospect *</label>
+              <input
+                type="text"
+                value={prospectPickerQuery}
+                onChange={(e) => setProspectPickerQuery(e.target.value)}
+                placeholder="Chercher par nom, téléphone ou secteur"
+                className="w-full h-10 px-3 text-sm bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100"
+              />
+              <p className="text-[11px] text-neutral-500">{availableProspectCount} prospects, 60 résultats affichés</p>
               <select
                 value={callForm.prospectId}
                 onChange={(e) => setCallForm({ ...callForm, prospectId: e.target.value })}
                 className="w-full h-10 px-3 text-sm bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100"
                 required
               >
-                {prospectsList.map((p) => (
+                {prospectOptions.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.companyName} ({p.phone})
                   </option>

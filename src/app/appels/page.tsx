@@ -1,7 +1,7 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getRecentCalls, getCallStats } from "@/actions/calls";
-import { getCalledProspects } from "@/actions/prospects";
+import { getCalledProspects, searchProspectPickerAction } from "@/actions/prospects";
 import { prisma } from "@/lib/prisma";
 import { CallsClient } from "@/components/appels/CallsClient";
 import { enforceDirectionPage } from "@/lib/directionAccess";
@@ -9,23 +9,17 @@ import { enforceDirectionPage } from "@/lib/directionAccess";
 export default async function AppelsPage() {
   const user = await enforceDirectionPage("APPELS");
 
-  const calls = await getRecentCalls(100);
-  const stats = await getCallStats();
-  const calledProspects = await getCalledProspects();
-
-  // Fetch sales users for assignment dropdown
-  const salesUsers = await prisma.user.findMany({
-    where: { isActive: true, role: { in: ["ADMIN", "SALES_DIRECTOR", "SALES_REP"] } },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  });
-
-  // Fetch prospects for selector
-  const prospectsList = await prisma.prospect.findMany({
-    where: ["ADMIN", "SALES_DIRECTOR"].includes(user.role) ? {} : { assignedToId: user.id },
-    select: { id: true, companyName: true, phone: true },
-    orderBy: { companyName: "asc" },
-  });
+  const [calls, stats, calledProspects, salesUsers, picker] = await Promise.all([
+    getRecentCalls(100),
+    getCallStats(),
+    getCalledProspects(),
+    prisma.user.findMany({
+      where: { isActive: true, role: { in: ["ADMIN", "SALES_DIRECTOR", "SALES_REP"] } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    searchProspectPickerAction("", 60),
+  ]);
 
   const canDelete = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
 
@@ -35,7 +29,12 @@ export default async function AppelsPage() {
         calls={calls}
         stats={stats}
         calledProspects={calledProspects}
-        prospectsList={prospectsList}
+        prospectsList={picker.items.map((item) => ({
+          id: item.id,
+          companyName: item.companyName,
+          phone: item.phone || "",
+        }))}
+        prospectsTotal={picker.total}
         salesUsers={salesUsers}
         currentUserId={user.id}
         canDelete={canDelete}

@@ -143,6 +143,36 @@ export async function getProspects(params: ProspectFilterParams = {}) {
   });
 }
 
+export async function searchProspectPickerAction(query = "", limit = 60) {
+  const user = await requireAuth();
+  const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
+  const scope = isPrivileged ? {} : { assignedToId: user.id };
+  const where: {
+    assignedToId?: string;
+    OR?: Array<Record<string, unknown>>;
+  } = { ...scope };
+  if (query.trim()) {
+    const search = query.trim();
+    where.OR = [
+      { companyName: { contains: search, mode: "insensitive" } },
+      { phone: { contains: search, mode: "insensitive" } },
+      { sector: { contains: search, mode: "insensitive" } },
+    ];
+  }
+
+  const [items, total] = await Promise.all([
+    prisma.prospect.findMany({
+      where,
+      select: { id: true, companyName: true, phone: true, sector: true, status: true },
+      orderBy: { companyName: "asc" },
+      take: Math.min(Math.max(limit, 1), 60),
+    }),
+    prisma.prospect.count({ where: scope }),
+  ]);
+
+  return { items, total };
+}
+
 export async function getProspectsOverviewStats() {
   const user = await requireAuth();
   const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
