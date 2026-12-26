@@ -209,7 +209,7 @@ export function DashboardOffersButton() {
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 border border-neutral-700 rounded-lg text-xs font-semibold transition-colors shadow-xs cursor-pointer hover:border-amber-500/40"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-neutral-100 border border-amber-500/40 rounded-lg text-xs font-semibold transition-colors shadow-xs cursor-pointer hover:border-amber-500/70"
       >
         <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
         <span>Grille des Offres &amp; Tarifs</span>
