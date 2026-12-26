@@ -1021,6 +1021,7 @@ export async function convertProspectToClient(data: {
   revalidatePath("/clients");
   revalidatePath("/dashboard");
   revalidatePath("/equipes");
+  revalidatePath("/rh");
   return { success: true, client: result };
 }
 

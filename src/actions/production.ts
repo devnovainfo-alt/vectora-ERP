@@ -263,6 +263,7 @@ export async function updateTaskStatusAction(id: string, status: TaskStatus) {
   revalidatePath(`/projets/${task.projectId}`);
   revalidatePath("/dashboard");
   revalidatePath("/equipes");
+  revalidatePath("/rh");
   revalidatePath("/calendrier-technicien");
   revalidatePath("/rendez-vous");
 

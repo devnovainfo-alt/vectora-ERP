@@ -11,7 +11,6 @@ import {
   Calendar,
   Clock,
   Briefcase,
-  Layers,
   Kanban,
   CreditCard,
   Receipt,
@@ -112,8 +111,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-indigo-500/20 to-violet-500/20",
     items: [
       { label: "Collaborateurs & rôles", href: "/collaborateurs", icon: UserCheck, accentColor: "text-indigo-400" },
-      { label: "Ressources Humaines", href: "/rh", icon: Briefcase, accentColor: "text-purple-400" },
-      { label: "Équipes", href: "/equipes", icon: Layers, accentColor: "text-violet-400" },
+      { label: "RH & Équipes", href: "/rh", icon: Briefcase, accentColor: "text-purple-400" },
     ],
   },
   {

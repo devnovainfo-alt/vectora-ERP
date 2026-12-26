@@ -558,5 +558,6 @@ export async function createPerformanceReviewAction(data: {
   });
 
   revalidatePath("/equipes");
+  revalidatePath("/rh");
   return { success: true, reviewId: review.id };
 }

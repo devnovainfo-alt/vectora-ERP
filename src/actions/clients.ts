@@ -246,6 +246,7 @@ export async function createClientAction(data: {
   revalidatePath("/clients");
   revalidatePath("/dashboard");
   revalidatePath("/equipes");
+  revalidatePath("/rh");
   revalidatePath("/calendrier-technicien");
   return { success: true, client };
 }

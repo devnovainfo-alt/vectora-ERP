@@ -228,7 +228,7 @@ export function MonthlyGoalsWidget({
               )}
               {showAdminLink && (
                 <Link
-                  href="/equipes?tab=GOALS"
+                  href="/rh?tab=GOALS"
                   className="text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-600/30 transition flex items-center gap-1.5"
                 >
                   <span>Gérer</span>
@@ -295,7 +295,7 @@ export function MonthlyGoalsWidget({
             </button>
           )}
           <Link
-            href="/equipes?tab=GOALS"
+            href="/rh?tab=GOALS"
             className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 flex items-center gap-1 font-semibold transition"
           >
             <span>Détails</span>

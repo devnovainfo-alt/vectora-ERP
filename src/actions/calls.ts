@@ -136,6 +136,7 @@ export async function logCallAction(data: {
   revalidatePath("/relances");
   revalidatePath("/dashboard");
   revalidatePath("/equipes");
+  revalidatePath("/rh");
   return { success: true, call };
 }
 

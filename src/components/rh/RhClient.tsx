@@ -995,10 +995,10 @@ export function RhClient({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex items-center gap-2.5">
             <UserCheck className="w-7 h-7 text-indigo-400" />
-            Ressources Humaines, Pointage & Salaires
+            Ressources Humaines, Équipes & Salaires
           </h1>
           <p className="text-sm text-neutral-400 mt-1">
-            Gestion du personnel, feuilles d'émargement quotidiennes, congés et bulletins de paie.
+            Gestion du personnel, des pôles, des objectifs mensuels, du pointage, des congés et des bulletins de paie.
           </p>
         </div>
         <div className="flex items-center gap-2.5">
