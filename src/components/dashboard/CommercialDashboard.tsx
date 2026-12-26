@@ -45,6 +45,7 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
     myCallsTotal: metrics.totalCalls,
     myUpcomingAppointmentsCount: metrics.upcomingAppointments,
     myPendingFollowUpsCount: 0,
+    myDueFollowUpsCount: 0,
     myActiveClientsCount: metrics.activeClients,
     myConversionRate: metrics.conversionRate,
     upcomingAppointmentsList: [],
@@ -107,27 +108,6 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
         </div>
       </div>
 
-      {/* Pointage Quotidien */}
-      <DailyAttendanceWidget />
-
-      {/* Objectifs Mensuels (Personnels ou de l'Équipe pour l'Admin) */}
-      <MonthlyGoalsWidget
-        goals={
-          metrics.isAdmin && metrics.allTeamGoals && metrics.allTeamGoals.length > 0
-            ? metrics.allTeamGoals
-            : metrics.myMonthlyGoals || []
-        }
-        userName={userName}
-        showAdminLink={metrics.isAdmin}
-        title={
-          metrics.isAdmin && metrics.allTeamGoals && metrics.allTeamGoals.length > 0
-            ? "Objectifs Mensuels des Collaborateurs (Équipe)"
-            : "Mes Objectifs du Mois"
-        }
-        subtitle="Suivi en direct des objectifs de chaque collaborateur synchronisés avec leurs actions réelles."
-        showEmployeeBadge={Boolean(metrics.isAdmin && metrics.allTeamGoals && metrics.allTeamGoals.length > 0)}
-      />
-
       {/* Row 1: Key Commercial KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
         <KpiCard
@@ -156,8 +136,8 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
 
         <KpiCard
           title="Relances à traiter"
-          value={data.myPendingFollowUpsCount}
-          subtitle="Rappels programmés"
+          value={data.myDueFollowUpsCount}
+          subtitle={`${data.myPendingFollowUpsCount} programmées`}
           icon={Clock}
           color="amber"
         />
@@ -257,7 +237,7 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>Relances en attente ({data.pendingFollowUpsList.length})</span>
+                  <span>Relances à traiter ({data.myDueFollowUpsCount})</span>
                 </div>
                 {canOpen("/relances") && (
                 <Link
@@ -403,6 +383,25 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
           </div>
         </div>
       </div>
+
+      <DailyAttendanceWidget />
+
+      <MonthlyGoalsWidget
+        goals={
+          metrics.isAdmin && metrics.allTeamGoals && metrics.allTeamGoals.length > 0
+            ? metrics.allTeamGoals
+            : metrics.myMonthlyGoals || []
+        }
+        userName={userName}
+        showAdminLink={metrics.isAdmin}
+        title={
+          metrics.isAdmin && metrics.allTeamGoals && metrics.allTeamGoals.length > 0
+            ? "Objectifs Mensuels des Collaborateurs (Équipe)"
+            : "Mes Objectifs du Mois"
+        }
+        subtitle="Suivi en direct des objectifs de chaque collaborateur synchronisés avec leurs actions réelles."
+        showEmployeeBadge={Boolean(metrics.isAdmin && metrics.allTeamGoals && metrics.allTeamGoals.length > 0)}
+      />
     </div>
   );
 }

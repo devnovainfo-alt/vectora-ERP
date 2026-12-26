@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   Target,
@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { Button } from "@/components/ui/Button";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatDateTime } from "@/lib/utils";
 import type { DashboardMetricsResult } from "@/actions/dashboard";
 import { DailyAttendanceWidget } from "@/components/attendance/DailyAttendanceWidget";
 import { MonthlyGoalsWidget } from "@/components/dashboard/MonthlyGoalsWidget";
@@ -47,11 +47,6 @@ interface ExecutiveDashboardProps {
 
 export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProps) {
   const [auditModuleFilter, setAuditModuleFilter] = useState<string>("ALL");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const currentDate = new Intl.DateTimeFormat("fr-FR", {
     weekday: "long",
@@ -229,11 +224,23 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
         </div>
       </div>
 
-      {/* 2. Attendance */}
-      <DailyAttendanceWidget />
+      {adminData?.criticalAlerts && adminData.criticalAlerts.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {adminData.criticalAlerts.map((alert) => (
+            <Link
+              key={alert.id}
+              href={alert.link}
+              className="p-3 rounded-xl bg-neutral-900/80 border border-neutral-800 hover:border-amber-500/40 transition-colors"
+            >
+              <p className="text-xs font-bold text-neutral-100">{alert.title}</p>
+              <p className="text-[11px] text-neutral-500 mt-0.5">{alert.subtitle}</p>
+            </Link>
+          ))}
+        </div>
+      )}
 
-      {/* 3. KPI Cards — animated entrance */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4 ${mounted ? '' : 'opacity-0'}`}>
+      {/* 3. KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         {kpiCards.map((kpi, idx) => {
           const Icon = kpi.icon;
           return (
@@ -405,25 +412,6 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
         </div>
       </div>
 
-      {/* 5. Monthly Goals */}
-      <MonthlyGoalsWidget
-        goals={
-          metrics.allTeamGoals && metrics.allTeamGoals.length > 0
-            ? metrics.allTeamGoals
-            : metrics.myMonthlyGoals || []
-        }
-        userName={userName}
-        showAdminLink={metrics.role === "ADMIN"}
-        isExactAdmin={metrics.role === "ADMIN"}
-        title={
-          metrics.allTeamGoals && metrics.allTeamGoals.length > 0
-            ? "Objectifs Mensuels des Collaborateurs"
-            : "Mes Objectifs du Mois"
-        }
-        subtitle="Suivi en direct des objectifs synchronises avec les actions reelles."
-        showEmployeeBadge={Boolean(metrics.allTeamGoals && metrics.allTeamGoals.length > 0)}
-      />
-
       {/* 6. Alerts, Leaderboard, Audit */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Alerts */}
@@ -592,7 +580,7 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
                     </div>
                   </div>
                   <span className="text-[10px] text-neutral-600 shrink-0 ml-2 group-hover:text-neutral-400 transition-colors">
-                    {currentDate}
+                    {formatDateTime(act.createdAt)}
                   </span>
                 </div>
               ))
@@ -600,6 +588,26 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
           </div>
         </div>
       </div>
+
+      <DailyAttendanceWidget />
+
+      <MonthlyGoalsWidget
+        goals={
+          metrics.allTeamGoals && metrics.allTeamGoals.length > 0
+            ? metrics.allTeamGoals
+            : metrics.myMonthlyGoals || []
+        }
+        userName={userName}
+        showAdminLink={metrics.role === "ADMIN"}
+        isExactAdmin={metrics.role === "ADMIN"}
+        title={
+          metrics.allTeamGoals && metrics.allTeamGoals.length > 0
+            ? "Objectifs Mensuels des Collaborateurs"
+            : "Mes Objectifs du Mois"
+        }
+        subtitle="Suivi en direct des objectifs synchronises avec les actions reelles."
+        showEmployeeBadge={Boolean(metrics.allTeamGoals && metrics.allTeamGoals.length > 0)}
+      />
     </div>
   );
 }
