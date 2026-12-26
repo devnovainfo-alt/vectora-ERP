@@ -18,6 +18,12 @@ The installer creates a desktop shortcut and a Start menu shortcut. It installs 
 
 The widget does not appear in the Windows taskbar. **Réduire** and **Fermer** hide it while it continues to synchronize in the background. Click the **Vectora Agenda** icon in the Windows notification area, next to the clock, to show it again. To stop it completely, choose **Quitter** from that icon's menu or from **Options**.
 
+## Size and collapsed mode
+
+Click **Plier** in the header to reduce the widget to a small bar that remains on the desktop. Click **Déplier** to restore its previous size. The widget continues to synchronize while collapsed.
+
+Drag any edge or corner to resize the widget. The **Taille** button in the footer offers preset sizes and **Personnaliser la taille…**, with controls for width and height. At smaller sizes, scroll to see the rest of the content. The widget remembers its size and collapsed state after restarting.
+
 ## Synchronization and access
 
 - The widget uses the existing ERP login and checks the current user's permissions on every synchronization.

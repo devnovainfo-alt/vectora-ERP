@@ -30,6 +30,7 @@ $arguments = @(
     "/reference:$(Join-Path $wpf 'PresentationFramework.dll')",
     (Join-Path $PSScriptRoot "Program.cs"),
     (Join-Path $PSScriptRoot "WidgetWindow.cs"),
+    (Join-Path $PSScriptRoot "WidgetLayout.cs"),
     (Join-Path $PSScriptRoot "TodayTasksView.cs"),
     (Join-Path $PSScriptRoot "LegacyTasksMigration.cs")
 )
