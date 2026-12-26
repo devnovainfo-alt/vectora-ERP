@@ -1,11 +1,13 @@
 # Vectora Agenda for Windows
 
-Vectora Agenda is a Windows 10/11 desktop widget showing the signed-in user's tasks, appointments, and commercial reminders from Vectora ERP.
+Vectora Agenda is a single Windows 10/11 desktop widget showing the signed-in user's calendar, tasks, appointments, and commercial reminders from Vectora ERP. The **Calendrier** tab shows the calendar, and the **Tâches du jour** tab shows today's tasks and overdue tasks, which the user can complete or reopen. Both tabs share one login.
+
+Installing this version replaces the previous separate Vectora Tâches widget and removes its shortcuts. If only that previous widget was signed in, its session is transferred to the combined widget.
 
 ## Install
 
 1. Sign in to Vectora ERP.
-2. Open the account menu in the upper-right corner and choose **Widget calendrier Windows**, or open **Rendez-vous → Widget Windows**.
+2. Open the account menu in the upper-right corner and choose **Widget agenda et tâches Windows**, or open **Rendez-vous → Widget Windows**.
 3. Click **Télécharger pour Windows**.
 4. Open **Installer-Vectora-Agenda.exe** and click **Installer et ouvrir**.
 5. Sign in with your ERP account.
