@@ -1245,11 +1245,7 @@ export function TechnicianCalendarClient({
                 <div
                   key={`${dayItem.dateStr}-${index}`}
                   onClick={() => {
-                    if (isSelected) {
-                      setSelectedDayStr(null);
-                    } else {
-                      setSelectedDayStr(dayItem.dateStr);
-                    }
+                    setSelectedDayStr(dayItem.dateStr);
                   }}
                   className={`min-h-[110px] sm:min-h-[135px] p-2 rounded-xl border transition-all flex flex-col justify-between cursor-pointer group ${
                     dayItem.isCurrentMonth
@@ -1352,9 +1348,19 @@ export function TechnicianCalendarClient({
         </div>
       )}
 
-      {/* Day Inspector (shown below calendar when a day is clicked) */}
-      {viewMode === "calendar" && selectedDayStr && (
-        <div className="p-5 rounded-2xl bg-neutral-900/90 border border-emerald-500/40 shadow-xl space-y-4 animate-in fade-in duration-200">
+      {/* Day Inspector: all tasks of the clicked date */}
+      <Modal
+        isOpen={viewMode === "calendar" && !!selectedDayStr}
+        onClose={() => setSelectedDayStr(null)}
+        title={selectedDayStr ? `Tâches du ${formatDate(selectedDayStr)}` : "Tâches du jour"}
+        description={
+          selectedDayStr
+            ? `${selectedDayTasks.length} tâche(s) pour cette journée`
+            : "Tâches de la journée sélectionnée"
+        }
+        maxWidth="3xl"
+      >
+        <div className="space-y-4">
           <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm">
@@ -1449,7 +1455,7 @@ export function TechnicianCalendarClient({
             </div>
           )}
         </div>
-      )}
+      </Modal>
 
       {/* 2. VUE AGENDA CHRONOLOGIQUE */}
       {viewMode === "agenda" && (
