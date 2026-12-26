@@ -31,6 +31,7 @@ $arguments = @(
     (Join-Path $PSScriptRoot "Program.cs"),
     (Join-Path $PSScriptRoot "WidgetWindow.cs"),
     (Join-Path $PSScriptRoot "WidgetLayout.cs"),
+    (Join-Path $PSScriptRoot "WidgetScale.cs"),
     (Join-Path $PSScriptRoot "TodayTasksView.cs"),
     (Join-Path $PSScriptRoot "LegacyTasksMigration.cs")
 )

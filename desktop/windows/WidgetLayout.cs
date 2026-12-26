@@ -227,15 +227,15 @@ namespace VectoraAgenda
                 expandedWidth = Width;
                 expandedHeight = Height;
                 Rect area = CurrentWorkArea();
-                double width = Math.Min(expandedWidth, CollapsedWidth);
+                double width = Math.Min(expandedWidth, CurrentCollapsedWidth);
                 bool anchorRight = Left + expandedWidth / 2 > area.Left + area.Width / 2;
                 collapsedShift = anchorRight ? expandedWidth - width : 0;
                 collapsed = true;
                 MinWidth = Math.Min(ExpandedMinWidth, width);
-                MinHeight = CollapsedHeight;
+                MinHeight = CurrentCollapsedHeight;
                 Width = width;
-                Height = CollapsedHeight;
-                MaxHeight = CollapsedHeight;
+                Height = CurrentCollapsedHeight;
+                MaxHeight = CurrentCollapsedHeight;
                 Left += collapsedShift;
             }
             else
@@ -327,6 +327,7 @@ namespace VectoraAgenda
             var menu = new ContextMenu();
             Menu(menu, collapsed ? "Déplier le widget" : "Plier le widget", ToggleCollapsed, null);
             AddSizeMenu(menu);
+            AddScaleMenu(menu);
             menu.Items.Add(new Separator());
             Menu(menu, "Masquer en arrière-plan", HideWidget, null);
             menu.PlacementTarget = anchor;

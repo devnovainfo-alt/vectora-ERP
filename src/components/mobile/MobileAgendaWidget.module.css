@@ -597,9 +597,74 @@
   background: #f1f5f9;
 }
 
+.overlay,
+.page {
+  box-sizing: border-box;
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.footer {
+  flex-wrap: wrap;
+}
+
+.scalePanel {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-top: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.scaleHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  color: #0f172a;
+}
+
+.scaleHeading output {
+  color: #4f46e5;
+  font-weight: 600;
+}
+
+.scaleControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scaleControls input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #4f46e5;
+}
+
+.scaleControls button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #334155;
+}
+
 @media (min-width: 640px) {
   .overlay {
     padding: 20px;
+  }
+  .overlay .widget[style*="zoom"] {
+    height: calc((100dvh - 40px) / var(--widget-scale, 1)) !important;
+    max-height: calc((100dvh - 40px) / var(--widget-scale, 1)) !important;
   }
   .widget {
     border-radius: 16px;
