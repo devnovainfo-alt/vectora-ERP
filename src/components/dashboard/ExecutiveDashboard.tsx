@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   Target,
@@ -17,8 +17,6 @@ import {
   ShieldCheck,
   MapPin,
   Sparkles,
-  AlertTriangle,
-  Clock,
   CheckCircle2,
   Wallet,
   Receipt,
@@ -27,15 +25,13 @@ import {
   Filter,
   Check,
   Briefcase,
-  AlertCircle,
-  Zap,
   TrendingDown,
   Users,
   FileText,
 } from "lucide-react";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { Button } from "@/components/ui/Button";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatDateTime } from "@/lib/utils";
 import type { DashboardMetricsResult } from "@/actions/dashboard";
 import { DailyAttendanceWidget } from "@/components/attendance/DailyAttendanceWidget";
 import { MonthlyGoalsWidget } from "@/components/dashboard/MonthlyGoalsWidget";
@@ -47,11 +43,6 @@ interface ExecutiveDashboardProps {
 
 export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProps) {
   const [auditModuleFilter, setAuditModuleFilter] = useState<string>("ALL");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const currentDate = new Intl.DateTimeFormat("fr-FR", {
     weekday: "long",
@@ -229,11 +220,25 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
         </div>
       </div>
 
-      {/* 2. Attendance */}
-      <DailyAttendanceWidget />
+      {adminData?.criticalAlerts && adminData.criticalAlerts.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {adminData.criticalAlerts.map((alert) => (
+            <Link
+              key={alert.id}
+              href={alert.link}
+              className="p-3 rounded-xl bg-neutral-900/80 border border-neutral-800 hover:border-amber-500/40 transition-colors"
+            >
+              <p className="text-xs font-bold text-neutral-100">{alert.title}</p>
+              <p className="text-[11px] text-neutral-500 mt-0.5">{alert.subtitle}</p>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-emerald-300">Aucun retard ni blocage critique.</p>
+      )}
 
-      {/* 3. KPI Cards — animated entrance */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4 ${mounted ? '' : 'opacity-0'}`}>
+      {/* 3. KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         {kpiCards.map((kpi, idx) => {
           const Icon = kpi.icon;
           return (
@@ -405,81 +410,8 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
         </div>
       </div>
 
-      {/* 5. Monthly Goals */}
-      <MonthlyGoalsWidget
-        goals={
-          metrics.allTeamGoals && metrics.allTeamGoals.length > 0
-            ? metrics.allTeamGoals
-            : metrics.myMonthlyGoals || []
-        }
-        userName={userName}
-        showAdminLink={metrics.role === "ADMIN"}
-        isExactAdmin={metrics.role === "ADMIN"}
-        title={
-          metrics.allTeamGoals && metrics.allTeamGoals.length > 0
-            ? "Objectifs Mensuels des Collaborateurs"
-            : "Mes Objectifs du Mois"
-        }
-        subtitle="Suivi en direct des objectifs synchronises avec les actions reelles."
-        showEmployeeBadge={Boolean(metrics.allTeamGoals && metrics.allTeamGoals.length > 0)}
-      />
-
-      {/* 6. Alerts, Leaderboard, Audit */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Alerts */}
-        <div className="lg:col-span-1 bg-neutral-900/60 border border-neutral-800/60 rounded-2xl p-5 space-y-4 shadow-xs flex flex-col card-hover-glow">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/25 flex items-center justify-center">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-              </div>
-              <h3 className="text-sm font-bold text-neutral-100">Alertes Manageriales</h3>
-            </div>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25 font-bold">
-              {adminData?.criticalAlerts?.length || 0}
-            </span>
-          </div>
-
-          <div className="space-y-2.5">
-            {(!adminData?.criticalAlerts || adminData.criticalAlerts.length === 0) ? (
-              <div className="p-5 rounded-xl bg-emerald-950/15 border border-emerald-500/15 text-center space-y-2">
-                <div className="w-10 h-10 rounded-full bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                </div>
-                <p className="text-xs font-bold text-emerald-300">Tous les voyants sont au vert</p>
-                <p className="text-[10px] text-emerald-400/70">Aucun retard ni blocage critique.</p>
-              </div>
-            ) : (
-              adminData.criticalAlerts.map((alert) => (
-                <Link
-                  key={alert.id}
-                  href={alert.link}
-                  className="block p-3 rounded-xl bg-neutral-950/40 border border-neutral-800/60 hover:border-neutral-700 transition-all group"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <div
-                      className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ring-2 ${
-                        alert.severity === "URGENT"
-                          ? "bg-rose-500 ring-rose-900 shadow-sm shadow-rose-500/50"
-                          : alert.severity === "WARNING"
-                          ? "bg-amber-500 ring-amber-900 shadow-sm shadow-amber-500/50"
-                          : "bg-blue-500 ring-blue-900"
-                      }`}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-neutral-200 group-hover:text-white transition-colors">
-                        {alert.title}
-                      </p>
-                      <p className="text-[11px] text-neutral-500 mt-0.5">{alert.subtitle}</p>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-neutral-300 shrink-0 self-center transition-colors" />
-                  </div>
-                </Link>
-              ))
-            )}
-          </div>
-        </div>
-
+      {/* 6. Leaderboard, Audit */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Leaderboard */}
         <div className="lg:col-span-1 bg-neutral-900/60 border border-neutral-800/60 rounded-2xl p-5 space-y-4 shadow-xs card-hover-glow">
           <div className="flex items-center justify-between">
@@ -592,7 +524,7 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
                     </div>
                   </div>
                   <span className="text-[10px] text-neutral-600 shrink-0 ml-2 group-hover:text-neutral-400 transition-colors">
-                    {currentDate}
+                    {formatDateTime(act.createdAt)}
                   </span>
                 </div>
               ))
@@ -600,6 +532,26 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
           </div>
         </div>
       </div>
+
+      <DailyAttendanceWidget />
+
+      <MonthlyGoalsWidget
+        goals={
+          metrics.allTeamGoals && metrics.allTeamGoals.length > 0
+            ? metrics.allTeamGoals
+            : metrics.myMonthlyGoals || []
+        }
+        userName={userName}
+        showAdminLink={metrics.role === "ADMIN"}
+        isExactAdmin={metrics.role === "ADMIN"}
+        title={
+          metrics.allTeamGoals && metrics.allTeamGoals.length > 0
+            ? "Objectifs Mensuels des Collaborateurs"
+            : "Mes Objectifs du Mois"
+        }
+        subtitle="Suivi en direct des objectifs synchronises avec les actions reelles."
+        showEmployeeBadge={Boolean(metrics.allTeamGoals && metrics.allTeamGoals.length > 0)}
+      />
     </div>
   );
 }

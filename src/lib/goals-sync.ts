@@ -188,7 +188,12 @@ export async function calculateLiveMetricAchieved(
 /**
  * Synchronise tous les objectifs d'un mois/année spécifique et met à jour la base de données
  */
-export async function syncAllGoalsForMonth(month: number, year: number) {
+export async function syncAllGoalsForMonth(
+  month: number,
+  year: number,
+  options?: { persist?: boolean }
+) {
+  const persist = options?.persist !== false;
   const startOfMonth = new Date(year, month - 1, 1, 0, 0, 0, 0);
   const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
 
@@ -209,53 +214,50 @@ export async function syncAllGoalsForMonth(month: number, year: number) {
     },
   });
 
-  const updatedGoals: MonthlyGoalDisplay[] = [];
+  return Promise.all(
+    goals.map(async (goal) => {
+      const userId = goal.employee.userId;
+      const computedAchieved = await calculateLiveMetricAchieved(
+        goal.metric,
+        userId,
+        startOfMonth,
+        endOfMonth,
+        goal.employee.department
+      );
 
-  for (const goal of goals) {
-    const userId = goal.employee.userId;
-    const computedAchieved = await calculateLiveMetricAchieved(
-      goal.metric,
-      userId,
-      startOfMonth,
-      endOfMonth,
-      goal.employee.department
-    );
+      if (persist && Number(goal.achievedValue) !== computedAchieved) {
+        await prisma.employeeGoal.update({
+          where: { id: goal.id },
+          data: { achievedValue: computedAchieved },
+        });
+      }
 
-    // Mettre à jour en base si différent
-    if (Number(goal.achievedValue) !== computedAchieved) {
-      await prisma.employeeGoal.update({
-        where: { id: goal.id },
-        data: { achievedValue: computedAchieved },
-      });
-    }
+      const targetVal = Number(goal.targetValue);
+      const progressPct = targetVal > 0 ? Math.round((computedAchieved / targetVal) * 100) : 0;
+      const conf = METRIC_CONFIG[goal.metric.toUpperCase()] || {
+        label: goal.metric,
+        unit: "unités",
+        description: "",
+      };
 
-    const targetVal = Number(goal.targetValue);
-    const progressPct = targetVal > 0 ? Math.round((computedAchieved / targetVal) * 100) : 0;
-    const conf = METRIC_CONFIG[goal.metric.toUpperCase()] || {
-      label: goal.metric,
-      unit: "unités",
-      description: "",
-    };
-
-    updatedGoals.push({
-      id: goal.id,
-      employeeId: goal.employeeId,
-      employeeName: `${goal.employee.firstName} ${goal.employee.lastName}`,
-      employeeRole: goal.employee.user?.role,
-      position: goal.employee.position,
-      metric: goal.metric,
-      metricLabel: conf.label,
-      targetValue: targetVal,
-      achievedValue: computedAchieved,
-      progressPercentage: progressPct,
-      isAchieved: progressPct >= 100,
-      unit: conf.unit,
-      month: goal.month,
-      year: goal.year,
-    });
-  }
-
-  return updatedGoals;
+      return {
+        id: goal.id,
+        employeeId: goal.employeeId,
+        employeeName: `${goal.employee.firstName} ${goal.employee.lastName}`,
+        employeeRole: goal.employee.user?.role,
+        position: goal.employee.position,
+        metric: goal.metric,
+        metricLabel: conf.label,
+        targetValue: targetVal,
+        achievedValue: computedAchieved,
+        progressPercentage: progressPct,
+        isAchieved: progressPct >= 100,
+        unit: conf.unit,
+        month: goal.month,
+        year: goal.year,
+      } satisfies MonthlyGoalDisplay;
+    })
+  );
 }
 
 /**
@@ -348,8 +350,10 @@ export async function ensureEmployeeProfile(user: {
 export async function getUserMonthlyGoals(
   userId: string,
   monthParam?: number,
-  yearParam?: number
+  yearParam?: number,
+  options?: { persist?: boolean }
 ): Promise<MonthlyGoalDisplay[]> {
+  const persist = options?.persist !== false;
   const now = new Date();
   const month = monthParam || now.getMonth() + 1;
   const year = yearParam || now.getFullYear();
@@ -403,49 +407,47 @@ export async function getUserMonthlyGoals(
   }
   // ──────────────────────────────────────────────────────────────────────────
 
-  const results: MonthlyGoalDisplay[] = [];
+  return Promise.all(
+    employee.goals.map(async (goal) => {
+      const computedAchieved = await calculateLiveMetricAchieved(
+        goal.metric,
+        userId,
+        startOfMonth,
+        endOfMonth,
+        employee.department
+      );
 
-  for (const goal of employee.goals) {
-    const computedAchieved = await calculateLiveMetricAchieved(
-      goal.metric,
-      userId,
-      startOfMonth,
-      endOfMonth,
-      employee.department
-    );
+      if (persist && Number(goal.achievedValue) !== computedAchieved) {
+        await prisma.employeeGoal.update({
+          where: { id: goal.id },
+          data: { achievedValue: computedAchieved },
+        });
+      }
 
-    if (Number(goal.achievedValue) !== computedAchieved) {
-      await prisma.employeeGoal.update({
-        where: { id: goal.id },
-        data: { achievedValue: computedAchieved },
-      });
-    }
+      const targetVal = Number(goal.targetValue);
+      const progressPct = targetVal > 0 ? Math.round((computedAchieved / targetVal) * 100) : 0;
+      const conf = METRIC_CONFIG[goal.metric.toUpperCase()] || {
+        label: goal.metric,
+        unit: "unités",
+        description: "",
+      };
 
-    const targetVal = Number(goal.targetValue);
-    const progressPct = targetVal > 0 ? Math.round((computedAchieved / targetVal) * 100) : 0;
-    const conf = METRIC_CONFIG[goal.metric.toUpperCase()] || {
-      label: goal.metric,
-      unit: "unités",
-      description: "",
-    };
-
-    results.push({
-      id: goal.id,
-      employeeId: goal.employeeId,
-      employeeName: `${employee.firstName} ${employee.lastName}`,
-      employeeRole: employee.user?.role,
-      position: employee.position,
-      metric: goal.metric,
-      metricLabel: conf.label,
-      targetValue: targetVal,
-      achievedValue: computedAchieved,
-      progressPercentage: progressPct,
-      isAchieved: progressPct >= 100,
-      unit: conf.unit,
-      month: goal.month,
-      year: goal.year,
-    });
-  }
-
-  return results;
+      return {
+        id: goal.id,
+        employeeId: goal.employeeId,
+        employeeName: `${employee.firstName} ${employee.lastName}`,
+        employeeRole: employee.user?.role,
+        position: employee.position,
+        metric: goal.metric,
+        metricLabel: conf.label,
+        targetValue: targetVal,
+        achievedValue: computedAchieved,
+        progressPercentage: progressPct,
+        isAchieved: progressPct >= 100,
+        unit: conf.unit,
+        month: goal.month,
+        year: goal.year,
+      };
+    })
+  );
 }

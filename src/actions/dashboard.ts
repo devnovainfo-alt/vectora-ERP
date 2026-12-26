@@ -10,8 +10,6 @@ import {
   type MonthlyGoalDisplay,
 } from "@/lib/goals-sync";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
-import { isVirginProspect } from "@/lib/utils";
-import { closeNotInterestedFollowUps } from "@/lib/close-not-interested-followups";
 
 export interface DashboardMetricsResult {
   role: string;
@@ -90,6 +88,7 @@ export interface DashboardMetricsResult {
     myCallsTotal: number;
     myUpcomingAppointmentsCount: number;
     myPendingFollowUpsCount: number;
+    myDueFollowUpsCount: number;
     myActiveClientsCount: number;
     myConversionRate: number;
     upcomingAppointmentsList: Array<{
@@ -165,13 +164,80 @@ export interface DashboardMetricsResult {
   };
 }
 
+async function loadSalesRepLeaderboard() {
+  const reps = await prisma.user.findMany({
+    where: { role: { in: ["SALES_REP", "SALES_DIRECTOR"] }, isActive: true },
+    select: { id: true, name: true },
+  });
+  const ids = reps.map((rep) => rep.id);
+  if (ids.length === 0) return [];
+
+  const [prospectGroups, callGroups, appointmentGroups, clientGroups] = await Promise.all([
+    prisma.prospect.groupBy({
+      by: ["assignedToId"],
+      where: { assignedToId: { in: ids } },
+      _count: { _all: true },
+    }),
+    prisma.call.groupBy({
+      by: ["userId"],
+      where: { userId: { in: ids } },
+      _count: { _all: true },
+    }),
+    prisma.appointment.groupBy({
+      by: ["userId"],
+      where: { userId: { in: ids } },
+      _count: { _all: true },
+    }),
+    prisma.client.groupBy({
+      by: ["assignedToId"],
+      where: { assignedToId: { in: ids } },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const prospectCounts = new Map(prospectGroups.map((row) => [row.assignedToId, row._count._all]));
+  const callCounts = new Map(callGroups.map((row) => [row.userId, row._count._all]));
+  const appointmentCounts = new Map(appointmentGroups.map((row) => [row.userId, row._count._all]));
+  const clientCounts = new Map(clientGroups.map((row) => [row.assignedToId, row._count._all]));
+
+  return reps
+    .map((rep) => ({
+      id: rep.id,
+      name: rep.name,
+      _count: {
+        assignedProspects: prospectCounts.get(rep.id) || 0,
+        loggedCalls: callCounts.get(rep.id) || 0,
+        conductedAppointments: appointmentCounts.get(rep.id) || 0,
+        managedClients: clientCounts.get(rep.id) || 0,
+      },
+    }))
+    .sort((a, b) => b._count.managedClients - a._count.managedClients || b._count.loggedCalls - a._count.loggedCalls);
+}
+
+const VIRGIN_PROSPECT_WHERE = {
+  AND: [
+    { status: { not: ProspectStatus.CONVERTED } },
+    { OR: [{ rawState: null }, { rawState: { not: "TRANSFERE_APPELS" } }] },
+    { OR: [{ callStatus: null }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
+    {
+      OR: [
+        { callStatus: null },
+        { callStatus: { in: ["", "—", "-", "VIERGE", "AUCUN", "NON EFFECTUE", "NON EFFECTUÉ"] } },
+      ],
+    },
+    {
+      OR: [
+        { rawState: null },
+        { rawState: { in: ["", "NOUVEAU", "NEW", "AUCUN", "VIERGE", "—", "-"] } },
+      ],
+    },
+    { OR: [{ response: null }, { response: "" }] },
+    { OR: [{ notes: null }, { notes: "" }] },
+  ],
+};
+
 export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
   const user = await requireAuth();
-  try {
-    await closeNotInterestedFollowUps();
-  } catch (closeErr) {
-    console.error("Close not-interested follow-ups error in dashboard:", closeErr);
-  }
 
   const isCommercial =
     user.role === "SALES_REP" ||
@@ -194,74 +260,285 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const endOfToday = new Date(today);
+  endOfToday.setHours(23, 59, 59, 999);
 
-  // 1. Prospects metrics de base
-  const totalProspects = await prisma.prospect.count({ where: repFilter });
-  const prospectFlags = await prisma.prospect.findMany({
-    where: repFilter,
-    select: { status: true, callStatus: true, rawState: true, response: true, notes: true },
-  });
-  const virginProspects = prospectFlags.filter((prospect) => isVirginProspect(prospect)).length;
-  const newProspects = await prisma.prospect.count({
-    where: { ...repFilter, status: ProspectStatus.NEW },
-  });
-  const interestedProspects = await prisma.prospect.count({
-    where: { ...repFilter, status: ProspectStatus.INTERESTED },
-  });
-  const convertedProspects = await prisma.prospect.count({
-    where: { ...repFilter, status: ProspectStatus.CONVERTED },
-  });
+  const goalsPromise = (async () => {
+    await ensureEmployeeProfile(user);
+    if (isAdmin || user.role === "SALES_DIRECTOR") {
+      try {
+        const now = new Date();
+        const allTeamGoals = await syncAllGoalsForMonth(now.getMonth() + 1, now.getFullYear(), {
+          persist: false,
+        });
+        return { myMonthlyGoals: [] as MonthlyGoalDisplay[], allTeamGoals };
+      } catch (err) {
+        console.error("Erreur syncAllGoalsForMonth dans dashboard:", err);
+        return { myMonthlyGoals: [] as MonthlyGoalDisplay[], allTeamGoals: [] as MonthlyGoalDisplay[] };
+      }
+    }
+    const myMonthlyGoals = await getUserMonthlyGoals(user.id, undefined, undefined, {
+      persist: false,
+    });
+    return { myMonthlyGoals, allTeamGoals: [] as MonthlyGoalDisplay[] };
+  })();
 
-  // 2. Appels
-  const callsToday = await prisma.call.count({
-    where: { ...userFilter, calledAt: { gte: today } },
-  });
-  const totalCalls = await prisma.call.count({ where: userFilter });
+  const isTechLead = user.role === "TECH_LEAD";
+  const taskFilter = isTechLead ? {} : { assigneeId: user.id };
 
-  // 3. Rendez-vous
-  const upcomingAppointments = await prisma.appointment.count({
-    where: {
-      ...userFilter,
-      ...NON_RELANCE_APPOINTMENT_WHERE,
-      startTime: { gte: new Date() },
-      status: "SCHEDULED",
-    },
-  });
-
-  // 4. Clients & Finance
-  const [activeClients, signedClients] = await Promise.all([
-    prisma.client.count({
-      where: { ...repFilter, status: ClientStatus.ACTIVE },
+  const [
+    totalProspects,
+    virginProspects,
+    newProspects,
+    interestedProspects,
+    convertedProspects,
+    callsToday,
+    totalCalls,
+    upcomingAppointments,
+    activeClients,
+    signedClients,
+    finance,
+    recentActivitiesRaw,
+    salesRepsRaw,
+    adminBundle,
+    commercialBundle,
+    technicianBundle,
+    goals,
+  ] = await Promise.all([
+    prisma.prospect.count({ where: repFilter }),
+    prisma.prospect.count({ where: { ...repFilter, ...VIRGIN_PROSPECT_WHERE } }),
+    prisma.prospect.count({ where: { ...repFilter, status: ProspectStatus.NEW } }),
+    prisma.prospect.count({ where: { ...repFilter, status: ProspectStatus.INTERESTED } }),
+    prisma.prospect.count({ where: { ...repFilter, status: ProspectStatus.CONVERTED } }),
+    prisma.call.count({ where: { ...userFilter, calledAt: { gte: today } } }),
+    prisma.call.count({ where: userFilter }),
+    prisma.appointment.count({
+      where: {
+        ...userFilter,
+        ...NON_RELANCE_APPOINTMENT_WHERE,
+        startTime: { gte: new Date() },
+        status: "SCHEDULED",
+      },
     }),
-    prisma.client.count({
-      where: repFilter,
-    }),
+    prisma.client.count({ where: { ...repFilter, status: ClientStatus.ACTIVE } }),
+    prisma.client.count({ where: repFilter }),
+    isAdmin
+      ? Promise.all([
+          prisma.client.aggregate({ _sum: { contractValue: true } }),
+          prisma.payment.aggregate({
+            where: { status: "COMPLETED" },
+            _sum: { amount: true },
+          }),
+        ])
+      : Promise.resolve(null),
+    isAdmin
+      ? prisma.auditLog.findMany({
+          take: 8,
+          orderBy: { createdAt: "desc" },
+          include: { user: { select: { name: true, role: true } } },
+        })
+      : Promise.resolve([]),
+    isAdmin
+      ? loadSalesRepLeaderboard()
+      : Promise.resolve([]),
+    isAdmin
+      ? Promise.all([
+          prisma.user.count({ where: { isActive: true } }),
+          prisma.project.count({
+            where: { status: { notIn: ["COMPLETED", "CANCELLED"] } },
+          }),
+          prisma.projectTask.count({
+            where: {
+              status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
+              priority: { in: [TaskPriority.HIGH, TaskPriority.URGENT] },
+            },
+          }),
+          prisma.invoice.aggregate({
+            where: {
+              balanceDue: { gt: 0 },
+              dueDate: { lt: new Date() },
+              status: { notIn: ["PAID", "CANCELLED"] },
+            },
+            _count: { _all: true },
+            _sum: { balanceDue: true },
+          }),
+          prisma.prospect.count({ where: { status: ProspectStatus.CONTACTED } }),
+          prisma.prospect.count({ where: { status: ProspectStatus.MEETING_SCHEDULED } }),
+          prisma.prospect.count({ where: { status: ProspectStatus.PROPOSAL_SENT } }),
+          prisma.attendance.groupBy({
+            by: ["status"],
+            where: { date: today },
+            _count: { _all: true },
+          }),
+          prisma.projectTask.findMany({
+            where: {
+              status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
+              priority: { in: [TaskPriority.HIGH, TaskPriority.URGENT] },
+            },
+            orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
+            take: 5,
+            include: {
+              project: {
+                select: {
+                  name: true,
+                  client: { select: { companyName: true } },
+                },
+              },
+            },
+          }),
+          prisma.user.count({
+            where: { status: "PENDING" },
+          }),
+        ])
+      : Promise.resolve(null),
+    isCommercial
+      ? Promise.all([
+          prisma.appointment.findMany({
+            where: {
+              userId: user.id,
+              ...NON_RELANCE_APPOINTMENT_WHERE,
+              status: "SCHEDULED",
+              startTime: { gte: today },
+            },
+            orderBy: { startTime: "asc" },
+            take: 6,
+            include: {
+              prospect: { select: { companyName: true, contactName: true, phone: true } },
+              client: { select: { companyName: true, contactName: true, phone: true } },
+            },
+          }),
+          prisma.followUp.findMany({
+            where: {
+              userId: user.id,
+              status: "SCHEDULED",
+              scheduledAt: { lte: endOfToday },
+            },
+            orderBy: { scheduledAt: "asc" },
+            take: 6,
+            include: {
+              prospect: { select: { companyName: true, contactName: true, phone: true } },
+              client: { select: { companyName: true, contactName: true, phone: true } },
+            },
+          }),
+          prisma.followUp.count({
+            where: { userId: user.id, status: "SCHEDULED" },
+          }),
+          prisma.followUp.count({
+            where: {
+              userId: user.id,
+              status: "SCHEDULED",
+              scheduledAt: { lte: endOfToday },
+            },
+          }),
+          prisma.prospect.findMany({
+            where: {
+              assignedToId: user.id,
+              status: {
+                in: [
+                  ProspectStatus.INTERESTED,
+                  ProspectStatus.MEETING_SCHEDULED,
+                  ProspectStatus.PROPOSAL_SENT,
+                ],
+              },
+            },
+            orderBy: { updatedAt: "desc" },
+            take: 6,
+            select: {
+              id: true,
+              companyName: true,
+              contactName: true,
+              phone: true,
+              wilaya: true,
+              sector: true,
+              status: true,
+              notes: true,
+              updatedAt: true,
+            },
+          }),
+        ])
+      : Promise.resolve(null),
+    isTechnician
+      ? Promise.all([
+          prisma.projectTask.count({
+            where: { ...taskFilter, status: TaskStatus.IN_PROGRESS },
+          }),
+          prisma.projectTask.count({
+            where: { ...taskFilter, status: TaskStatus.TODO },
+          }),
+          prisma.projectTask.count({
+            where: {
+              ...taskFilter,
+              status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
+              priority: { in: [TaskPriority.HIGH, TaskPriority.URGENT] },
+            },
+          }),
+          prisma.projectTask.count({
+            where: {
+              ...taskFilter,
+              status: { in: [TaskStatus.COMPLETED, TaskStatus.VALIDATED] },
+            },
+          }),
+          prisma.project.count({
+            where: {
+              status: { notIn: ["COMPLETED", "CANCELLED"] },
+              code: { not: { startsWith: "ABN-" } },
+              name: { not: { startsWith: "Abonnement" } },
+            },
+          }),
+          prisma.client.count({
+            where: { status: ClientStatus.ACTIVE },
+          }),
+          prisma.projectTask.findMany({
+            where: {
+              ...taskFilter,
+              status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
+            },
+            orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
+            take: 7,
+            include: {
+              project: {
+                select: {
+                  name: true,
+                  client: { select: { id: true, companyName: true } },
+                },
+              },
+            },
+          }),
+          prisma.project.findMany({
+            where: {
+              status: { notIn: ["COMPLETED", "CANCELLED"] },
+              code: { not: { startsWith: "ABN-" } },
+              name: { not: { startsWith: "Abonnement" } },
+            },
+            orderBy: { updatedAt: "desc" },
+            take: 5,
+            include: {
+              client: { select: { companyName: true } },
+              tasks: { select: { status: true } },
+            },
+          }),
+          prisma.client.findMany({
+            where: { status: ClientStatus.ACTIVE },
+            orderBy: { updatedAt: "desc" },
+            take: 5,
+            select: {
+              id: true,
+              companyName: true,
+              brandName: true,
+              offerType: true,
+              wilaya: true,
+              sector: true,
+              updatedAt: true,
+            },
+          }),
+        ])
+      : Promise.resolve(null),
+    goalsPromise,
   ]);
 
-  let totalContractValue = 0;
-  let totalCollected = 0;
-  let balanceRemaining = 0;
-
-  // Calcul financier (uniquement exécuté pour Admin/Finance pour préserver la performance et la confidentialité)
-  if (isAdmin) {
-    const clients = await prisma.client.findMany({
-      select: { contractValue: true, monthlyFee: true },
-    });
-    totalContractValue = clients.reduce(
-      (sum, c) => sum + Number(c.contractValue || 0),
-      0
-    );
-
-    const payments = await prisma.payment.findMany({
-      where: { status: "COMPLETED" },
-      select: { amount: true },
-    });
-    totalCollected = payments.reduce(
-      (sum, p) => sum + Number(p.amount || 0),
-      0
-    );
-    balanceRemaining = Math.max(0, totalContractValue - totalCollected);
-  }
+  const totalContractValue = Number(finance?.[0]._sum.contractValue || 0);
+  const totalCollected = Number(finance?.[1]._sum.amount || 0);
+  const balanceRemaining = Math.max(0, totalContractValue - totalCollected);
 
   // 5. Taux de conversion
   const conversionRate =
@@ -269,125 +546,38 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
       ? Math.round((convertedProspects / totalProspects) * 100)
       : 0;
 
-  // 6. Activités récentes (AuditLog)
-  const recentActivitiesRaw = isAdmin
-    ? await prisma.auditLog.findMany({
-        take: 8,
-        orderBy: { createdAt: "desc" },
-        include: {
-          user: { select: { name: true, role: true } },
-        },
-      })
-    : [];
-
   const recentActivities = recentActivitiesRaw.map((act) => ({
     ...act,
     createdAt: act.createdAt.toISOString(),
   }));
 
-  // 7. Équipe commerciale
-  const salesReps = isAdmin
-    ? await prisma.user.findMany({
-        where: { role: { in: ["SALES_REP", "SALES_DIRECTOR"] }, isActive: true },
-        select: {
-          id: true,
-          name: true,
-          _count: {
-            select: {
-              assignedProspects: true,
-              loggedCalls: true,
-              conductedAppointments: true,
-              managedClients: true,
-            },
-          },
-        },
-      })
-    : [];
+  const salesReps = salesRepsRaw;
 
   // Données Administrateur spécifiques (Pilotage & Supervision)
   let adminData: DashboardMetricsResult["adminData"] = undefined;
-  if (isAdmin) {
+  if (isAdmin && adminBundle) {
     const [
       totalEmployees,
       activeProjectsCount,
       pendingTasksUrgentCount,
-      overdueInvoices,
-      pNew,
+      overdueInvoiceTotals,
       pContacted,
-      pInterested,
       pMeeting,
       pProposal,
-      pConverted,
-      todayAttendances,
+      attendanceGroups,
       rawUrgentTasks,
       pendingRegistrationsCount,
-    ] = await Promise.all([
-      prisma.user.count({ where: { isActive: true } }),
-      prisma.project.count({
-        where: { status: { notIn: ["COMPLETED", "CANCELLED"] } },
-      }),
-      prisma.projectTask.count({
-        where: {
-          status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
-          priority: { in: [TaskPriority.HIGH, TaskPriority.URGENT] },
-        },
-      }),
-      prisma.invoice.findMany({
-        where: {
-          balanceDue: { gt: 0 },
-          dueDate: { lt: new Date() },
-          status: { notIn: ["PAID", "CANCELLED"] },
-        },
-        select: {
-          id: true,
-          invoiceNumber: true,
-          balanceDue: true,
-          dueDate: true,
-          client: { select: { companyName: true } },
-        },
-        take: 5,
-      }),
-      prisma.prospect.count({ where: { status: ProspectStatus.NEW } }),
-      prisma.prospect.count({ where: { status: ProspectStatus.CONTACTED } }),
-      prisma.prospect.count({ where: { status: ProspectStatus.INTERESTED } }),
-      prisma.prospect.count({ where: { status: ProspectStatus.MEETING_SCHEDULED } }),
-      prisma.prospect.count({ where: { status: ProspectStatus.PROPOSAL_SENT } }),
-      prisma.prospect.count({ where: { status: ProspectStatus.CONVERTED } }),
-      prisma.attendance.findMany({
-        where: { date: today },
-        select: { status: true },
-      }),
-      prisma.projectTask.findMany({
-        where: {
-          status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
-          priority: { in: [TaskPriority.HIGH, TaskPriority.URGENT] },
-        },
-        orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
-        take: 5,
-        include: {
-          project: {
-            select: {
-              name: true,
-              client: { select: { companyName: true } },
-            },
-          },
-        },
-      }),
-      prisma.user.count({
-        where: { status: "PENDING" },
-      }),
-    ]);
+    ] = adminBundle;
 
-    const overdueInvoicesCount = overdueInvoices.length;
-    const overdueInvoicesAmount = overdueInvoices.reduce(
-      (sum, inv) => sum + Number(inv.balanceDue || 0),
-      0
-    );
+    const overdueInvoicesCount = overdueInvoiceTotals._count._all;
+    const overdueInvoicesAmount = Number(overdueInvoiceTotals._sum.balanceDue || 0);
 
+    const attendanceCount = (status: string) =>
+      attendanceGroups.find((row) => row.status === status)?._count._all || 0;
     const isTodayWeekend = [5, 6].includes(new Date().getDay());
-    const presentCount = todayAttendances.filter((a) => a.status === "PRESENT").length;
-    const lateCount = todayAttendances.filter((a) => a.status === "LATE").length;
-    const absentCount = isTodayWeekend ? 0 : todayAttendances.filter((a) => a.status === "ABSENT").length;
+    const presentCount = attendanceCount("PRESENT");
+    const lateCount = attendanceCount("LATE");
+    const absentCount = isTodayWeekend ? 0 : attendanceCount("ABSENT");
 
     const criticalAlerts: NonNullable<DashboardMetricsResult["adminData"]>["criticalAlerts"] = [];
 
@@ -455,12 +645,12 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
       overdueInvoicesCount,
       overdueInvoicesAmount,
       pipelineBreakdown: {
-        newCount: pNew,
+        newCount: newProspects,
         contactedCount: pContacted,
-        interestedCount: pInterested,
+        interestedCount: interestedProspects,
         meetingScheduledCount: pMeeting,
         proposalSentCount: pProposal,
-        convertedCount: pConverted,
+        convertedCount: convertedProspects,
       },
       criticalAlerts,
       recentUrgentTasks: rawUrgentTasks.map((t) => ({
@@ -482,51 +672,9 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
 
   // 8. Données Commerciales spécifiques
   let commercialData: DashboardMetricsResult["commercialData"] = undefined;
-  if (isCommercial) {
-    const [rawUpcomingAppts, rawPendingFollowUps, rawRecentProspects] = await Promise.all([
-      prisma.appointment.findMany({
-        where: {
-          userId: user.id,
-          ...NON_RELANCE_APPOINTMENT_WHERE,
-          status: "SCHEDULED",
-          startTime: { gte: today },
-        },
-        orderBy: { startTime: "asc" },
-        take: 6,
-        include: {
-          prospect: { select: { companyName: true, contactName: true, phone: true } },
-          client: { select: { companyName: true, contactName: true, phone: true } },
-        },
-      }),
-      prisma.followUp.findMany({
-        where: {
-          userId: user.id,
-          status: "SCHEDULED",
-        },
-        orderBy: { scheduledAt: "asc" },
-        take: 6,
-        include: {
-          prospect: { select: { companyName: true, contactName: true, phone: true } },
-          client: { select: { companyName: true, contactName: true, phone: true } },
-        },
-      }),
-      prisma.prospect.findMany({
-        where: { assignedToId: user.id },
-        orderBy: { updatedAt: "desc" },
-        take: 6,
-        select: {
-          id: true,
-          companyName: true,
-          contactName: true,
-          phone: true,
-          wilaya: true,
-          sector: true,
-          status: true,
-          notes: true,
-          updatedAt: true,
-        },
-      }),
-    ]);
+  if (isCommercial && commercialBundle) {
+    const [rawUpcomingAppts, rawPendingFollowUps, pendingFollowUpsCount, dueFollowUpsCount, rawRecentProspects] =
+      commercialBundle;
 
     commercialData = {
       myProspectsCount: totalProspects,
@@ -536,7 +684,8 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
       myCallsToday: callsToday,
       myCallsTotal: totalCalls,
       myUpcomingAppointmentsCount: upcomingAppointments,
-      myPendingFollowUpsCount: rawPendingFollowUps.length,
+      myPendingFollowUpsCount: pendingFollowUpsCount,
+      myDueFollowUpsCount: dueFollowUpsCount,
       myActiveClientsCount: activeClients,
       myConversionRate: conversionRate,
       upcomingAppointmentsList: rawUpcomingAppts.map((app) => ({
@@ -577,11 +726,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
 
   // 9. Données Technicien spécifiques
   let technicianData: DashboardMetricsResult["technicianData"] = undefined;
-  if (isTechnician) {
-    const isTechLead = user.role === "TECH_LEAD";
-    // Si tech lead, vision d'ensemble de la production technique, sinon tâches assignées
-    const taskFilter = isTechLead ? {} : { assigneeId: user.id };
-
+  if (isTechnician && technicianBundle) {
     const [
       inProgressCount,
       todoCount,
@@ -592,80 +737,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
       rawUrgentTasks,
       rawActiveProjects,
       rawActiveSubs,
-    ] = await Promise.all([
-      prisma.projectTask.count({
-        where: { ...taskFilter, status: TaskStatus.IN_PROGRESS },
-      }),
-      prisma.projectTask.count({
-        where: { ...taskFilter, status: TaskStatus.TODO },
-      }),
-      prisma.projectTask.count({
-        where: {
-          ...taskFilter,
-          status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
-          priority: { in: [TaskPriority.HIGH, TaskPriority.URGENT] },
-        },
-      }),
-      prisma.projectTask.count({
-        where: {
-          ...taskFilter,
-          status: { in: [TaskStatus.COMPLETED, TaskStatus.VALIDATED] },
-        },
-      }),
-      prisma.project.count({
-        where: {
-          status: { notIn: ["COMPLETED", "CANCELLED"] },
-          code: { not: { startsWith: "ABN-" } },
-          name: { not: { startsWith: "Abonnement" } },
-        },
-      }),
-      prisma.client.count({
-        where: { status: ClientStatus.ACTIVE },
-      }),
-      prisma.projectTask.findMany({
-        where: {
-          ...taskFilter,
-          status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
-        },
-        orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
-        take: 7,
-        include: {
-          project: {
-            select: {
-              name: true,
-              client: { select: { id: true, companyName: true } },
-            },
-          },
-        },
-      }),
-      prisma.project.findMany({
-        where: {
-          status: { notIn: ["COMPLETED", "CANCELLED"] },
-          code: { not: { startsWith: "ABN-" } },
-          name: { not: { startsWith: "Abonnement" } },
-        },
-        orderBy: { updatedAt: "desc" },
-        take: 5,
-        include: {
-          client: { select: { companyName: true } },
-          tasks: { select: { status: true } },
-        },
-      }),
-      prisma.client.findMany({
-        where: { status: ClientStatus.ACTIVE },
-        orderBy: { updatedAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          companyName: true,
-          brandName: true,
-          offerType: true,
-          wilaya: true,
-          sector: true,
-          updatedAt: true,
-        },
-      }),
-    ]);
+    ] = technicianBundle;
 
     technicianData = {
       tasksInProgressCount: inProgressCount,
@@ -713,19 +785,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
     };
   }
 
-  // Synchronisation en direct des objectifs mensuels du collaborateur
-  await ensureEmployeeProfile(user);
-  const myMonthlyGoals = await getUserMonthlyGoals(user.id);
-
-  let allTeamGoals: MonthlyGoalDisplay[] = [];
-  if (isAdmin || user.role === "SALES_DIRECTOR") {
-    try {
-      const now = new Date();
-      allTeamGoals = await syncAllGoalsForMonth(now.getMonth() + 1, now.getFullYear());
-    } catch (err) {
-      console.error("Erreur syncAllGoalsForMonth dans dashboard:", err);
-    }
-  }
+  const { myMonthlyGoals, allTeamGoals } = goals;
 
   return {
     role: user.role,

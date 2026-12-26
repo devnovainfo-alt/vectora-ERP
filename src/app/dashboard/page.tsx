@@ -6,12 +6,18 @@ import { TechnicianDashboard } from "@/components/dashboard/TechnicianDashboard"
 import { ExecutiveDashboard } from "@/components/dashboard/ExecutiveDashboard";
 import { enforceDirectionPage, getAllowedDirectionHrefs } from "@/lib/directionAccess";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function DashboardPage() {
   const user = await enforceDirectionPage("DASHBOARD");
 
+  const metricsPromise = getDashboardMetrics();
+  const allowedHrefsPromise = getAllowedDirectionHrefs(user);
+
   let metrics;
   try {
-    metrics = await getDashboardMetrics();
+    metrics = await metricsPromise;
   } catch (err: any) {
     console.error("Dashboard metrics error:", err);
     metrics = {
@@ -40,7 +46,7 @@ export default async function DashboardPage() {
     };
   }
 
-  const allowedHrefs = await getAllowedDirectionHrefs(user);
+  const allowedHrefs = await allowedHrefsPromise;
 
   return (
     <AppShell>
