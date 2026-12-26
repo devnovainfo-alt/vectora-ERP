@@ -169,7 +169,9 @@ export function CommercialSalesDesk({ prospects, clients, followUps, tasks }: Pr
 
   const today = algiersDate(new Date());
   const overdue = followUps.filter((item) => algiersDate(item.scheduledAt) < today);
-  const todayCalls = followUps.filter((item) => algiersDate(item.scheduledAt) === today);
+  const todayCalls = followUps
+    .filter((item) => algiersDate(item.scheduledAt) === today)
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
   const selectedItems = itemsByDay.get(selectedDay) || [];
   const undatedTasks = tasks.filter((task) => !task.dueDate);
 
@@ -514,12 +516,14 @@ export function CommercialSalesDesk({ prospects, clients, followUps, tasks }: Pr
         </div>
       </div>
 
-      {overdue.length > 0 && (
-        <div className="glass-card rounded-2xl p-4 space-y-2">
-          <h3 className="text-sm font-bold text-neutral-100">À rappeler en priorité</h3>
-          {overdue.slice(0, 8).map((item) => renderFollowUpActions(item))}
-        </div>
-      )}
+      <div className="glass-card rounded-2xl p-4 space-y-2">
+        <h3 className="text-sm font-bold text-neutral-100">À rappeler aujourd'hui</h3>
+        {todayCalls.length === 0 ? (
+          <p className="text-xs text-neutral-500">Aucun appel ou relance prévu aujourd'hui.</p>
+        ) : (
+          todayCalls.map((item) => renderFollowUpActions(item))
+        )}
+      </div>
 
       {undatedTasks.length > 0 && (
         <div className="glass-card rounded-2xl p-4 space-y-1.5">
