@@ -38,6 +38,27 @@ export function isProspectNotInterested(input: {
   return isNotInterestedLabel(input.rawState) || isNotInterestedLabel(input.callStatus);
 }
 
+export function isProspectUnreachable(input: {
+  rawState?: string | null;
+  callStatus?: string | null;
+  status?: ProspectStatus | string | null;
+}): boolean {
+  if (isProspectNotInterested(input)) return false;
+  if (input.status === ProspectStatus.CONVERTED || input.status === "CONVERTED") return false;
+  const rawState = normalizeFollowUpLabel(input.rawState);
+  const callStatus = normalizeFollowUpLabel(input.callStatus);
+  if (rawState.includes("CONVERTI") || rawState.includes("RDV EFFECTUE") || rawState.includes("RDV ANNULE")) {
+    return false;
+  }
+  return callStatus.includes("INJOIGNABLE") || rawState.includes("INJOIGNABLE");
+}
+
+export function unreachableFollowUpDate(from?: Date | string | null): Date {
+  const base = from ? new Date(from) : new Date();
+  const start = Number.isNaN(base.getTime()) ? new Date() : base;
+  return new Date(start.getTime() + 24 * 60 * 60 * 1000);
+}
+
 /**
  * Un prospect entre en relance seulement s'il a été contacté,
  * et jamais s'il est pas intéressé, sans contact, converti, ou déjà en suivi post-RDV.

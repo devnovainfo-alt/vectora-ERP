@@ -62,7 +62,7 @@ export async function logCallAction(data: {
     } else if (data.result === CallResult.UNREACHABLE) {
       newStatus = ProspectStatus.CONTACTED;
       callStatus = "INJOIGNABLE";
-      rawState = "PAS DE CONTACT";
+      rawState = "INJOIGNABLE";
     } else if (data.result === CallResult.CALLBACK_REQUESTED) {
       newStatus = ProspectStatus.CONTACTED;
       callStatus = "A RAPPELER";

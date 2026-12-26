@@ -831,10 +831,32 @@ export async function logFollowUpCallAction(data: {
         notes: `[Relance suite appel] Intéressé : ${data.comment?.trim() || "À relancer à +3j"}`,
       },
     });
+  } else if (data.result === CallResult.UNREACHABLE) {
+    await prisma.followUp.update({
+      where: { id: followUp.id },
+      data: {
+        status: FollowUpStatus.COMPLETED,
+        completedAt: now,
+        notes: data.comment?.trim() || "Appel : injoignable (À relancer +1j)",
+      },
+    });
+    nextFollowUp = await prisma.followUp.create({
+      data: {
+        prospectId: prospectId || null,
+        clientId: clientId || null,
+        appointmentId: followUp.appointmentId,
+        sourceType: "UNREACHABLE",
+        delayLabel: "1 jour",
+        userId: followUp.userId || user.id,
+        stepNumber: followUp.stepNumber + 1,
+        scheduledAt: new Date(now.getTime() + 1000 * 60 * 60 * 24),
+        status: FollowUpStatus.SCHEDULED,
+        notes: `[Relance suite appel] Injoignable : ${data.comment?.trim() || "À relancer après 1 jour"}`,
+      },
+    });
   } else if (
     data.result === CallResult.CALLBACK_REQUESTED ||
-    data.result === CallResult.NO_ANSWER ||
-    data.result === CallResult.UNREACHABLE
+    data.result === CallResult.NO_ANSWER
   ) {
     await prisma.followUp.update({
       where: { id: followUp.id },
