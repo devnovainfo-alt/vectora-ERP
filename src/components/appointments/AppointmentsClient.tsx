@@ -37,7 +37,7 @@ import {
   sendAppointmentCalendarInviteAction,
 } from "@/actions/appointments";
 import { createTaskAction, updateTaskStatusAction } from "@/actions/production";
-import { convertProspectToClient } from "@/actions/prospects";
+import { convertProspectToClient, searchProspectPickerAction } from "@/actions/prospects";
 import {
   CustomOfferConfigurator,
   CustomOfferCalculationResult,
@@ -147,6 +147,7 @@ interface Props {
     sector?: string;
     status?: string;
   }[];
+  prospectsTotal?: number;
   clientsList: { id: string; companyName: string; phone?: string }[];
   salesUsers?: { id: string; name: string; role?: string }[];
   currentUserId?: string;
@@ -199,6 +200,7 @@ export function AppointmentsClient({
   initialAppointments,
   postAppointmentFollowUpsCount = 0,
   prospectsList,
+  prospectsTotal,
   clientsList,
   salesUsers = [],
   currentUserId,
@@ -326,6 +328,8 @@ export function AppointmentsClient({
 
   // Search state for prospect/client selection in New Appointment modal
   const [targetSearchQuery, setTargetSearchQuery] = useState("");
+  const [prospectOptions, setProspectOptions] = useState(prospectsList);
+  const [availableProspectCount, setAvailableProspectCount] = useState(prospectsTotal ?? prospectsList.length);
   const [isTargetDropdownOpen, setIsTargetDropdownOpen] = useState(false);
   const targetDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -342,26 +346,38 @@ export function AppointmentsClient({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    if (form.targetType !== "prospect") return;
+    const handle = window.setTimeout(() => {
+      void searchProspectPickerAction(targetSearchQuery, 60).then((result) => {
+        setProspectOptions(result.items);
+        setAvailableProspectCount(result.total);
+      });
+    }, 200);
+    return () => window.clearTimeout(handle);
+  }, [form.targetType, targetSearchQuery]);
+
   const selectedTarget = useMemo(() => {
     if (form.targetType === "prospect") {
-      return prospectsList.find((p) => p.id === form.targetId);
+      return prospectOptions.find((p) => p.id === form.targetId) || prospectsList.find((p) => p.id === form.targetId);
     }
     return clientsList.find((c) => c.id === form.targetId);
-  }, [form.targetType, form.targetId, prospectsList, clientsList]);
+  }, [form.targetType, form.targetId, prospectOptions, prospectsList, clientsList]);
 
   const filteredTargets = useMemo(() => {
-    const list = form.targetType === "prospect" ? prospectsList : clientsList;
+    if (form.targetType === "prospect") {
+      return prospectOptions.slice(0, 60);
+    }
     if (!targetSearchQuery.trim()) {
-      return list.slice(0, 60);
+      return clientsList.slice(0, 60);
     }
     const q = targetSearchQuery.toLowerCase().trim();
-    return list.filter((item) => {
+    return clientsList.filter((item) => {
       const name = (item.companyName || "").toLowerCase();
       const phone = (item.phone || "").toLowerCase();
-      const sector = ((item as any).sector || "").toLowerCase();
-      return name.includes(q) || phone.includes(q) || sector.includes(q);
+      return name.includes(q) || phone.includes(q);
     }).slice(0, 60);
-  }, [form.targetType, prospectsList, clientsList, targetSearchQuery]);
+  }, [form.targetType, prospectOptions, clientsList, targetSearchQuery]);
 
   // Helper to calculate end date from start date and duration
   const calculateEndDate = (startDate: string, months: number) => {
@@ -2785,7 +2801,7 @@ export function AppointmentsClient({
               </label>
               <span className="text-[11px] text-neutral-500">
                 {form.targetType === "prospect"
-                  ? `${prospectsList.length} prospects disponibles`
+                  ? `${availableProspectCount} prospects disponibles`
                   : `${clientsList.length} clients disponibles`}
               </span>
             </div>
