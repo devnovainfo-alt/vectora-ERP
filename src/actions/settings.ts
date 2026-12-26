@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { Role, CommissionRuleType, AttendanceStatus, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import type { SettingsTabKey } from "@/lib/settings-routes";
+import { loadOutreachTemplates } from "@/lib/agency-outreach";
+import { DEFAULT_OUTREACH_TEMPLATES } from "@/lib/outreach-templates";
 import {
   DEFAULT_NOTIFICATION_ROUTING_EMAILS,
   NOTIFICATION_CATEGORY_LABELS,
@@ -83,6 +85,7 @@ function emptySettingsData() {
       todayAbsents: 0,
     },
     agencyConfig: AGENCY_CONFIG,
+    outreachTemplates: DEFAULT_OUTREACH_TEMPLATES,
     notificationRoutings: [] as Array<{
       id: string;
       label: string;
@@ -274,6 +277,10 @@ export async function getSettingsDataAction(section: SettingsTabKey = "ATTENDANC
       isActive: !!r.isActive,
       createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
     }));
+  }
+
+  if (section === "AGENCY") {
+    data.outreachTemplates = await loadOutreachTemplates();
   }
 
   if (section === "DIRECTION") {
