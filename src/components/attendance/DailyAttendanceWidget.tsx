@@ -460,17 +460,17 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
     : (data?.todayBreaks || []);
 
   return (
-    <div className={`bg-neutral-900/90 border border-neutral-800/90 rounded-2xl p-5 shadow-sm space-y-4 ${beside ? "h-full" : ""}`}>
+    <div className={`bg-neutral-900/90 border border-neutral-800/90 rounded-2xl shadow-sm ${beside ? "h-full p-3 space-y-2" : "p-5 space-y-4"}`}>
       {/* Top Banner: Title, Sound Toggle & Digital Clock */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-neutral-800/60 pb-3">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-indigo-950/60 border border-indigo-800/40 text-indigo-400">
-            <Clock className="w-5 h-5" />
+      <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-neutral-800/60 ${beside ? "gap-2 pb-2" : "gap-3 pb-3"}`}>
+        <div className={`flex items-center ${beside ? "gap-2" : "gap-3"}`}>
+          <div className={`rounded-xl bg-indigo-950/60 border border-indigo-800/40 text-indigo-400 ${beside ? "p-1.5" : "p-2.5"}`}>
+            <Clock className={beside ? "w-4 h-4" : "w-5 h-5"} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-bold text-neutral-100 uppercase tracking-wider">
-                Pointage Quotidien Collaborateur
+              <h2 className={`font-bold text-neutral-100 uppercase tracking-wider ${beside ? "text-xs" : "text-sm"}`}>
+                {beside ? "Pointage" : "Pointage Quotidien Collaborateur"}
               </h2>
               {isClockedOut ? (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-800 text-neutral-300 border border-neutral-700">
@@ -502,7 +502,7 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
                 </span>
               )}
             </div>
-            <p className="text-xs text-neutral-400 capitalize mt-0.5">
+            <p className={`text-neutral-400 capitalize mt-0.5 ${beside ? "text-[10px]" : "text-xs"}`}>
               {currentDateStr || "Aujourd'hui"}
             </p>
           </div>
@@ -536,9 +536,9 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
           </button>
 
           {/* Live Digital Clock */}
-          <div className="bg-neutral-950/80 border border-neutral-800 px-3.5 py-1.5 rounded-xl flex items-center gap-2">
+          <div className={`bg-neutral-950/80 border border-neutral-800 rounded-xl flex items-center gap-2 ${beside ? "px-2 py-1" : "px-3.5 py-1.5"}`}>
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-            <span className="font-mono text-base font-bold text-neutral-200 tracking-wider">
+            <span className={`font-mono font-bold text-neutral-200 tracking-wider ${beside ? "text-sm" : "text-base"}`}>
               {currentTime || "--:--:--"}
             </span>
           </div>
@@ -546,13 +546,13 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
       </div>
 
       {/* Main Interaction: Arrival & Exit Buttons / Information */}
-      <div className={beside ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 md:grid-cols-3 gap-4"}>
+      <div className={beside ? "grid grid-cols-1 sm:grid-cols-3 gap-2" : "grid grid-cols-1 md:grid-cols-3 gap-4"}>
         {/* Step 1: Arrival (Arrivée) */}
-        <div className="bg-neutral-950/60 border border-neutral-800/80 rounded-xl p-4 flex flex-col justify-between space-y-3">
+        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "p-2 space-y-1.5" : "p-4 space-y-3"}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
               <LogIn className="w-3.5 h-3.5 text-emerald-400" />
-              1. Point d'Arrivée
+              {beside ? "Arrivée" : "1. Point d'Arrivée"}
             </span>
             {isClockedIn && (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
@@ -563,7 +563,7 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
 
           <div>
             {isClockedIn ? (
-              <div className="font-mono font-bold text-xl text-emerald-400">
+              <div className={`font-mono font-bold text-emerald-400 ${beside ? "text-base" : "text-xl"}`}>
                 {formatTimeOnly(data?.today?.clockIn)}
               </div>
             ) : (
@@ -577,23 +577,23 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
             type="button"
             onClick={handleClockIn}
             disabled={isPending || isClockedIn}
-            className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
+            className={`w-full rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${beside ? "py-1.5 px-2" : "py-2.5 px-4"} ${
               isClockedIn
                 ? "bg-emerald-950/30 border border-emerald-800/30 text-emerald-400/80 cursor-default"
                 : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 cursor-pointer"
             }`}
           >
             <LogIn className="w-4 h-4" />
-            {isClockedIn ? "Arrivée Pointée" : "Je pointe mon arrivée"}
+            {isClockedIn ? (beside ? "Pointée" : "Arrivée Pointée") : beside ? "Pointer" : "Je pointe mon arrivée"}
           </button>
         </div>
 
         {/* Step 2: Departure (Sortie) */}
-        <div className="bg-neutral-950/60 border border-neutral-800/80 rounded-xl p-4 flex flex-col justify-between space-y-3">
+        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "p-2 space-y-1.5" : "p-4 space-y-3"}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
               <LogOut className="w-3.5 h-3.5 text-amber-400" />
-              2. Point de Sortie
+              {beside ? "Sortie" : "2. Point de Sortie"}
             </span>
             {isClockedOut && (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400">
@@ -604,7 +604,7 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
 
           <div>
             {isClockedOut ? (
-              <div className="font-mono font-bold text-xl text-amber-400">
+              <div className={`font-mono font-bold text-amber-400 ${beside ? "text-base" : "text-xl"}`}>
                 {formatTimeOnly(data?.today?.clockOut)}
               </div>
             ) : isClockedIn ? (
@@ -622,7 +622,7 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
             type="button"
             onClick={handleClockOut}
             disabled={isPending || !isClockedIn || isClockedOut}
-            className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
+            className={`w-full rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${beside ? "py-1.5 px-2" : "py-2.5 px-4"} ${
               isClockedOut
                 ? "bg-amber-950/30 border border-amber-800/30 text-amber-400/80 cursor-default"
                 : isClockedIn
@@ -631,19 +631,19 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
             }`}
           >
             <LogOut className="w-4 h-4" />
-            {isClockedOut ? "Sortie Pointée" : "Je pointe ma sortie"}
+            {isClockedOut ? (beside ? "Pointée" : "Sortie Pointée") : beside ? "Pointer" : "Je pointe ma sortie"}
           </button>
         </div>
 
         {/* Step 3: Presence Duration & Summary */}
-        <div className="bg-neutral-950/60 border border-neutral-800/80 rounded-xl p-4 flex flex-col justify-between space-y-3">
+        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "p-2 space-y-1.5" : "p-4 space-y-3"}`}>
           <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-indigo-400" />
-            Temps de Présence du Jour
+            {beside ? "Présence" : "Temps de Présence du Jour"}
           </span>
 
           <div>
-            <div className="font-mono font-bold text-2xl text-indigo-400">
+            <div className={`font-mono font-bold text-indigo-400 ${beside ? "text-base" : "text-2xl"}`}>
               {data?.today?.durationMinutes
                 ? formatHoursMins(data.today.durationMinutes)
                 : "0 min"}
@@ -660,11 +660,11 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
           <button
             type="button"
             onClick={() => setShowHistory((prev) => !prev)}
-            className="w-full py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-850 border border-neutral-800 text-neutral-300 text-xs font-medium transition flex items-center justify-between cursor-pointer"
+            className={`w-full rounded-xl bg-neutral-900 hover:bg-neutral-850 border border-neutral-800 text-neutral-300 text-xs font-medium transition flex items-center justify-between cursor-pointer ${beside ? "py-1.5 px-2" : "py-2 px-3"}`}
           >
             <span className="flex items-center gap-1.5">
               <History className="w-3.5 h-3.5 text-neutral-400" />
-              Mon pointage récent
+              {beside ? "Historique" : "Mon pointage récent"}
             </span>
             {showHistory ? (
               <ChevronUp className="w-3.5 h-3.5" />
@@ -758,7 +758,7 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
 
           {/* MAIN BREAK CARD (Active Break or Start Break Controls) */}
           <div
-            className={`p-4 rounded-xl border transition-all ${
+            className={`${beside ? "p-2" : "p-4"} rounded-xl border transition-all ${
               isEffectivelyOnBreak
                 ? isActiveBreakCritical
                   ? "bg-rose-950/20 border-rose-800/60 shadow-lg"

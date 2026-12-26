@@ -156,7 +156,7 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
   return (
     <div className="space-y-6 select-none">
       {/* 1. Hero Header + pointage */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)] gap-3 items-stretch">
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-neutral-900/90 via-neutral-900/80 to-neutral-900/90 border border-neutral-800/60 p-5 sm:p-7 shadow-xl h-full">
           {/* Background pattern */}
           <div className="absolute inset-0 opacity-[0.03] pointer-events-none hero-grid-bg" />
