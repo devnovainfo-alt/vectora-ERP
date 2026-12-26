@@ -57,6 +57,7 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
   "/parametres/direction": { label: "Direction principale", parent: { label: "Paramètres", href: "/parametres/pointages" } },
   "/parametres/commissions": { label: "Barèmes de Commissions", parent: { label: "Paramètres", href: "/parametres/pointages" } },
   "/parametres/agence": { label: "Configuration Agence", parent: { label: "Paramètres", href: "/parametres/pointages" } },
+  "/parametres/affichage": { label: "Affichage", parent: { label: "Paramètres", href: "/parametres/affichage" } },
   "/parametres/audit": { label: "Journal d'Audit", parent: { label: "Paramètres", href: "/parametres/pointages" } },
   "/parametres/sauvegardes": { label: "Sauvegardes DB", parent: { label: "Paramètres", href: "/parametres/pointages" } },
   "/parametres/mises-a-jour": { label: "Mises à jour", parent: { label: "Paramètres", href: "/parametres/pointages" } },

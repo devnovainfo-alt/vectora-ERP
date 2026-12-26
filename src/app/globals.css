@@ -1971,3 +1971,90 @@ html.light:not(.glass) .remarks-sidebar {
     color: CanvasText;
   }
 }
+/* Interface scale selected in Display settings */
+@media screen {
+  html[data-erp-scale="custom"] body {
+    zoom: var(--erp-scale, 1);
+    max-width: calc(100vw / var(--erp-scale, 1));
+  }
+  html[data-erp-scale="custom"] .h-\[calc\(100dvh-7rem\)\] {
+    height: calc(calc((100dvh / var(--erp-scale, 1))-7rem)) !important;
+  }
+  html[data-erp-scale="custom"] .h-\[calc\(100vh-5\.5rem\)\] {
+    height: calc(calc((100vh / var(--erp-scale, 1))-5.5rem)) !important;
+  }
+  html[data-erp-scale="custom"] .h-dvh {
+    height: calc((100dvh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .h-screen {
+    height: calc((100vh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[45vh\] {
+    max-height: calc((45vh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[60vh\] {
+    max-height: calc((60vh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[75vh\] {
+    max-height: calc((75vh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[80vh\] {
+    max-height: calc((80vh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[85vh\] {
+    max-height: calc((85vh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[90vh\] {
+    max-height: calc((90vh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[92dvh\] {
+    max-height: calc((92dvh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[calc\(100dvh-220px\)\] {
+    max-height: calc(calc((100dvh / var(--erp-scale, 1))-220px)) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[calc\(100dvh-280px\)\] {
+    max-height: calc(calc((100dvh / var(--erp-scale, 1))-280px)) !important;
+  }
+  html[data-erp-scale="custom"] .max-h-\[calc\(100vh-280px\)\] {
+    max-height: calc(calc((100vh / var(--erp-scale, 1))-280px)) !important;
+  }
+  html[data-erp-scale="custom"] .max-w-\[100vw\] {
+    max-width: calc((100vw / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-w-\[85vw\] {
+    max-width: calc((85vw / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .max-w-\[94vw\] {
+    max-width: calc((94vw / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .min-h-screen {
+    min-height: calc((100vh / var(--erp-scale, 1))) !important;
+  }
+  html[data-erp-scale="custom"] .w-\[calc\(100vw-2rem\)\] {
+    width: calc(calc((100vw / var(--erp-scale, 1))-2rem)) !important;
+  }
+  @media (min-width: 40rem) {
+    html[data-erp-scale="custom"] .sm\:max-h-\[90vh\] {
+      max-height: calc((90vh / var(--erp-scale, 1))) !important;
+    }
+    }
+}
+
+@media screen and (min-width: 40rem) {
+  html[data-erp-scale="custom"] .w-\[calc\(100vw-2rem\)\].sm\:w-\[500px\] {
+    width: 500px !important;
+  }
+  html[data-erp-scale="custom"] .w-\[calc\(100vw-2rem\)\].sm\:w-64 {
+    width: 16rem !important;
+  }
+  html[data-erp-scale="custom"] .max-w-\[94vw\].sm\:max-w-none {
+    max-width: none !important;
+  }
+}
+
+@media screen and (min-width: 48rem) {
+  html[data-erp-scale="custom"] .w-\[calc\(100vw-2rem\)\].md\:w-\[600px\] {
+    width: 600px !important;
+  }
+}

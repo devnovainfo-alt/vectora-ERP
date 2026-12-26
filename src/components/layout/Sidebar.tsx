@@ -135,6 +135,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
       { label: "Direction principale", href: "/parametres/direction", icon: ShieldCheck, accentColor: "text-amber-400" },
       { label: "Barèmes Commissions", href: "/parametres/commissions", icon: Percent, accentColor: "text-purple-400" },
       { label: "Configuration Agence", href: "/parametres/agence", icon: Building2, accentColor: "text-indigo-400" },
+      { label: "Affichage", href: "/parametres/affichage", icon: Settings, accentColor: "text-indigo-400" },
       { label: "Journal d'Audit", href: "/parametres/audit", icon: History, accentColor: "text-neutral-400" },
       { label: "Sauvegardes DB", href: "/parametres/sauvegardes", icon: Database, accentColor: "text-emerald-400" },
       { label: "Mises à jour", href: "/parametres/mises-a-jour", icon: RefreshCw, badge: "Deploy", accentColor: "text-cyan-400" },
@@ -323,6 +324,29 @@ export function Sidebar({
       }),
     }))
     .filter((group) => group.items.length > 0);
+
+  if (!visibleGroups.some((group) => group.items.some((item) => item.href === "/parametres/affichage"))) {
+    const displayItem = {
+      label: "Affichage",
+      href: "/parametres/affichage",
+      icon: Settings,
+      accentColor: "text-indigo-400",
+    };
+    if (visibleGroups.some((group) => group.groupTitle === "PARAMÈTRES")) {
+      visibleGroups = visibleGroups.map((group) =>
+        group.groupTitle === "PARAMÈTRES" ? { ...group, items: [...group.items, displayItem] } : group
+      );
+    } else {
+      visibleGroups = [
+        ...visibleGroups,
+        {
+          groupTitle: "PARAMÈTRES",
+          gradient: "from-neutral-500/10 to-neutral-600/10",
+          items: [displayItem],
+        },
+      ];
+    }
+  }
 
   const isItemActive = (href: string) => {
     if (href.includes("?")) {
