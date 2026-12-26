@@ -1,0 +1,200 @@
+"use server";
+
+import { TaskPriority, TaskStatus } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { requireAuth } from "@/lib/auth";
+import { createAuditLog } from "@/lib/audit";
+import { userCanOpenDirectionPage } from "@/lib/directionAccess";
+import { createNotificationWithEmail } from "@/actions/notifications";
+
+async function getAccessibleTask(id: string) {
+  const user = await requireAuth();
+  const task = await prisma.projectTask.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      status: true,
+      priority: true,
+      dueDate: true,
+      createdAt: true,
+      assigneeId: true,
+      assignee: { select: { id: true, name: true } },
+      domain: true,
+      projectId: true,
+      project: { select: { name: true } },
+    },
+  });
+  if (!task) throw new Error("Tâche introuvable.");
+
+  const allowed =
+    user.role === "SALES_REP"
+      ? task.domain === "COMMERCIAL"
+      : await userCanOpenDirectionPage(user, "CALENDRIER_TACHES");
+  if (!allowed && user.role !== "ADMIN") {
+    throw new Error("Vous n'êtes pas autorisé à modifier cette tâche.");
+  }
+  return { user, task };
+}
+
+export async function getCalendarTaskDetails(id: string) {
+  try {
+    const { task } = await getAccessibleTask(id);
+    const users = await prisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, role: true },
+      orderBy: { name: "asc" },
+    });
+    return {
+      success: true as const,
+      task: {
+        id: task.id,
+        title: task.title,
+        description: task.description || "",
+        status: task.status,
+        priority: task.priority,
+        dueDate: task.dueDate ? task.dueDate.toISOString() : null,
+        createdAt: task.createdAt.toISOString(),
+        assigneeId: task.assigneeId || "",
+        assigneeName: task.assignee?.name || null,
+      },
+      users,
+    };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Impossible de charger la tâche.",
+    };
+  }
+}
+
+export async function updateCalendarTaskAction(
+  id: string,
+  data: {
+    title?: string;
+    description?: string;
+    priority?: TaskPriority;
+    assigneeId?: string;
+    dueDate?: string;
+  }
+) {
+  try {
+    const { user, task } = await getAccessibleTask(id);
+    const update: {
+      title?: string;
+      description?: string | null;
+      priority?: TaskPriority;
+      assigneeId?: string | null;
+      dueDate?: Date;
+    } = {};
+
+    if (data.title !== undefined) {
+      if (!data.title.trim()) return { success: false as const, error: "Indiquez le titre de la tâche." };
+      update.title = data.title.trim();
+    }
+    if (data.description !== undefined) update.description = data.description.trim() || null;
+    if (data.priority !== undefined) {
+      if (!Object.values(TaskPriority).includes(data.priority)) {
+        return { success: false as const, error: "Priorité invalide." };
+      }
+      update.priority = data.priority;
+    }
+    if (data.dueDate !== undefined) {
+      const parsed = new Date(`${data.dueDate}T00:00:00.000Z`);
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(data.dueDate) ||
+        Number.isNaN(parsed.getTime()) ||
+        parsed.toISOString().slice(0, 10) !== data.dueDate
+      ) {
+        return { success: false as const, error: "Choisissez une date valide." };
+      }
+      update.dueDate = parsed;
+    }
+    if (data.assigneeId !== undefined && data.assigneeId !== (task.assigneeId || "")) {
+      if (data.assigneeId) {
+        const assignee = await prisma.user.findFirst({
+          where: { id: data.assigneeId, isActive: true },
+          select: { id: true },
+        });
+        if (!assignee) {
+          return { success: false as const, error: "Ce collaborateur est introuvable ou inactif." };
+        }
+      }
+      update.assigneeId = data.assigneeId || null;
+    }
+
+    const updated = await prisma.projectTask.update({
+      where: { id },
+      data: update,
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        status: true,
+        priority: true,
+        dueDate: true,
+        createdAt: true,
+        assigneeId: true,
+        assignee: { select: { name: true } },
+      },
+    });
+
+    if (update.assigneeId && update.assigneeId !== user.id) {
+      await createNotificationWithEmail({
+        userId: update.assigneeId,
+        title: "📌 Tâche assignée",
+        message: `La tâche "${updated.title}" vous a été assignée sur le projet ${task.project.name}.`,
+        type: "TASK",
+        link: `/projets/${task.projectId}`,
+      }).catch(() => {});
+    }
+
+    await createAuditLog({
+      userId: user.id,
+      action: "UPDATE_TASK",
+      module: "PRODUCTION",
+      entityId: id,
+      details: {
+        title: updated.title,
+        projectId: task.projectId,
+        previousDueDate: task.dueDate ? task.dueDate.toISOString() : null,
+        dueDate: updated.dueDate ? updated.dueDate.toISOString() : null,
+      },
+    });
+
+    for (const path of [
+      "/rendez-vous",
+      "/calendrier-technicien",
+      "/calendrier-commercial",
+      "/production",
+      "/production-commerciale",
+      "/projets",
+      `/projets/${task.projectId}`,
+      "/dashboard",
+    ]) {
+      revalidatePath(path);
+    }
+
+    return {
+      success: true as const,
+      task: {
+        id: updated.id,
+        title: updated.title,
+        description: updated.description || "",
+        status: updated.status as TaskStatus,
+        priority: updated.priority,
+        dueDate: updated.dueDate ? updated.dueDate.toISOString() : null,
+        createdAt: updated.createdAt.toISOString(),
+        assigneeId: updated.assigneeId || "",
+        assigneeName: updated.assignee?.name || null,
+      },
+    };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Impossible d'enregistrer la tâche.",
+    };
+  }
+}

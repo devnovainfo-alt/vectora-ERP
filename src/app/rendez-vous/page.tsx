@@ -6,7 +6,6 @@ import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
 import {
   enforceDirectionPage,
-  filterMeetingUsers,
   getDirectionAccess,
   getMeetingRules,
   userCanOpenDirectionPage,
@@ -70,7 +69,7 @@ export default async function RendezVousPage() {
         prospectsList={picker.items}
         prospectsTotal={picker.total}
         clientsList={clientsList}
-        salesUsers={filterMeetingUsers(salesUsers, meetingRules, meetingRules.blockedIds)}
+        salesUsers={salesUsers}
         currentUserId={user.id}
         canCreateMeeting={meetingRules.canCreate}
         canManageCalendarTasks={canMixTaskCalendar || user.role === "SALES_REP"}
