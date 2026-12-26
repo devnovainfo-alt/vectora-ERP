@@ -13,6 +13,7 @@ interface SendEmailParams {
   html: string;
   text?: string;
   attachments?: EmailAttachment[];
+  icalEvent?: { method: string; content: string };
 }
 
 type Transporter = ReturnType<typeof nodemailer.createTransport>;
@@ -62,7 +63,7 @@ export function isBlockedEmailRecipient(email?: string | null): boolean {
   return BLOCKED_EMAIL_DOMAINS.some((domain) => addr.endsWith(domain));
 }
 
-export async function sendEmail({ to, subject, html, text, attachments }: SendEmailParams): Promise<{ success: boolean; simulated?: boolean; skipped?: boolean }> {
+export async function sendEmail({ to, subject, html, text, attachments, icalEvent }: SendEmailParams): Promise<{ success: boolean; simulated?: boolean; skipped?: boolean }> {
   const allowedRecipients = to
     .split(",")
     .map((r) => r.trim())
@@ -99,6 +100,14 @@ export async function sendEmail({ to, subject, html, text, attachments }: SendEm
       html,
       text: text || html.replace(/<[^>]+>/g, " "),
       attachments,
+      ...(icalEvent
+        ? {
+            icalEvent: {
+              method: icalEvent.method,
+              content: icalEvent.content,
+            },
+          }
+        : {}),
     });
     return { success: true };
   } catch (error) {

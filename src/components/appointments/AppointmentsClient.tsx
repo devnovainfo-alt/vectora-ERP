@@ -305,7 +305,6 @@ export function AppointmentsClient({
   };
 
   // Google Calendar Auto-sync option
-  const [syncGoogleCalendar, setSyncGoogleCalendar] = useState(true);
 
   // Search state for prospect/client selection in New Appointment modal
   const [targetSearchQuery, setTargetSearchQuery] = useState("");
@@ -669,26 +668,12 @@ export function AppointmentsClient({
     setNewModalOpen(false);
 
     if (res.success && res.appointment) {
-      if (syncGoogleCalendar) {
-        const calUrl =
-          (res as any).googleCalendarUrl ||
-          buildGoogleCalendarUrl({
-            title: form.title,
-            startTime: startDateTime,
-            endTime: endDateTime,
-            location: form.location,
-            description: form.notes,
-            targetName: selectedTarget?.companyName,
-            targetPhone: (selectedTarget as any)?.phone,
-            assignedUserName: salesUsers.find((u) => u.id === form.assignedUserId)?.name,
-          });
-        window.open(calUrl, "_blank", "noopener,noreferrer");
-      }
-
       setAppointments((prev) => [...prev, res.appointment as any]);
       setFeedbackMessage({
         type: "success",
-        text: `Rendez-vous "${form.title}" planifié avec succès ${syncGoogleCalendar ? "et ouvert dans Google Calendar" : ""} ! L'indicateur RDV est passé au vert.`,
+        text: (res as any).calendarInvitesSent
+          ? `Rendez-vous "${form.title}" planifié. L'invitation a été envoyée aux agendas des collaborateurs.`
+          : `Rendez-vous "${form.title}" planifié. L'invitation agenda n'a pas pu être envoyée.`,
       });
       router.refresh();
     }
@@ -2470,10 +2455,7 @@ export function AppointmentsClient({
                     </span>
                   </h4>
                   <p className="text-[10px] text-neutral-400">
-                    Ajoutez ce rendez-vous dans Google Agenda ou exportez au format .ics
-                  </p>
-                  <p className="text-[10px] text-blue-300/80 mt-0.5">
-                    👥 Invités inclus : zidanesidahmed18@gmail.com, toufikzidane325@gmail.com
+                    L&apos;invitation est envoyée automatiquement aux agendas des collaborateurs.
                   </p>
                 </div>
               </div>
@@ -2880,33 +2862,18 @@ export function AppointmentsClient({
             placeholder="Contrat à signer, portfolio à présenter..."
           />
 
-          {/* Option Synchronisation Google Calendar */}
-          <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0">
-                <Calendar className="w-4 h-4 text-blue-400" />
-              </div>
-              <div>
-                <span className="text-xs font-bold text-neutral-100 block">
-                  Ajouter à Google Agenda (Google Calendar)
-                </span>
-                <span className="text-[11px] text-neutral-400 block">
-                  Ouvre et pré-remplit automatiquement l&apos;événement Google Agenda dès la confirmation.
-                </span>
-                <span className="text-[10px] text-blue-300/80 block mt-0.5">
-                  👥 Invités automatiques : zidanesidahmed18@gmail.com, toufikzidane325@gmail.com
-                </span>
-              </div>
+          <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0">
+              <Calendar className="w-4 h-4 text-blue-400" />
             </div>
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={syncGoogleCalendar}
-                onChange={(e) => setSyncGoogleCalendar(e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-9 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
+            <div>
+              <span className="text-xs font-bold text-neutral-100 block">
+                Google Agenda des collaborateurs
+              </span>
+              <span className="text-[11px] text-neutral-400 block">
+                Dès la confirmation, l&apos;invitation part automatiquement vers l&apos;agenda de chaque collaborateur.
+              </span>
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">

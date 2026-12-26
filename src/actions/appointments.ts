@@ -7,6 +7,7 @@ import { AppointmentType, AppointmentStatus, ProspectStatus, CallResult, FollowU
 import { revalidatePath } from "next/cache";
 import { dispatchAppointmentCreatedNotifications } from "@/actions/notifications";
 import { buildGoogleCalendarUrl } from "@/lib/googleCalendar";
+import { syncAppointmentCalendarInvite } from "@/lib/appointmentCalendarSync";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { addRemarkEntry, getLatestRemarkText } from "@/lib/remarks";
 import { buildRdvFollowUpSchedule, RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
@@ -258,7 +259,15 @@ export async function createAppointmentAction(data: {
     assignedUserName: appt.user?.name || null,
   });
 
-  return { success: true, appointment: appt, googleCalendarUrl };
+  let calendarInvitesSent = false;
+  try {
+    const sync = await syncAppointmentCalendarInvite(appt.id, "REQUEST");
+    calendarInvitesSent = sync.sent;
+  } catch (syncErr) {
+    console.warn("Invitation agenda non envoyée:", syncErr);
+  }
+
+  return { success: true, appointment: appt, googleCalendarUrl, calendarInvitesSent };
 }
 
 export async function getAppointments(params: {
@@ -397,6 +406,13 @@ export async function updateAppointmentStatus(
   revalidatePath("/prospection");
   revalidatePath("/appels");
   revalidatePath("/dashboard");
+
+  try {
+    await syncAppointmentCalendarInvite(id, status === AppointmentStatus.CANCELLED ? "CANCEL" : "REQUEST");
+  } catch (syncErr) {
+    console.warn("Invitation agenda non envoyée:", syncErr);
+  }
+
   return { success: true, appointment: updated };
 }
 
@@ -517,6 +533,15 @@ export async function updateAppointmentAction(data: {
   revalidatePath("/dashboard");
   revalidatePath("/relances");
 
+  try {
+    await syncAppointmentCalendarInvite(
+      data.id,
+      data.status === AppointmentStatus.CANCELLED ? "CANCEL" : "REQUEST"
+    );
+  } catch (syncErr) {
+    console.warn("Invitation agenda non envoyée:", syncErr);
+  }
+
   return { success: true, appointment: updated };
 }
 
@@ -580,6 +605,13 @@ export async function rescheduleAppointmentAction(data: {
   revalidatePath("/rendez-vous");
   revalidatePath("/prospection");
   revalidatePath("/appels");
+
+  try {
+    await syncAppointmentCalendarInvite(data.id, "REQUEST");
+  } catch (syncErr) {
+    console.warn("Invitation agenda non envoyée:", syncErr);
+  }
+
   return { success: true, appointment: updated };
 }
 
@@ -665,6 +697,12 @@ export async function deleteAppointmentAction(id: string) {
 
   if (!existing) {
     return { error: "Rendez-vous introuvable." };
+  }
+
+  try {
+    await syncAppointmentCalendarInvite(id, "CANCEL");
+  } catch (syncErr) {
+    console.warn("Annulation agenda non envoyée:", syncErr);
   }
 
   // Delete the appointment
