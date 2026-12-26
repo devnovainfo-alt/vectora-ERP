@@ -282,7 +282,8 @@ export async function deleteCalendarTaskAction(id: string) {
 }
 
 export async function createUnifiedCalendarTaskAction(data: {
-  clientId: string;
+  clientId?: string;
+  prospectId?: string;
   title: string;
   description?: string;
   dueDate: string;
@@ -299,7 +300,12 @@ export async function createUnifiedCalendarTaskAction(data: {
       return { success: false as const, error: "Vous n'êtes pas autorisé à créer ce type de tâche." };
     }
     if (!data.title?.trim()) return { success: false as const, error: "Indiquez le titre de la tâche." };
-    if (!data.clientId) return { success: false as const, error: "Choisissez un client." };
+    if (!data.clientId && !data.prospectId) {
+      return { success: false as const, error: "Choisissez un client ou un prospect." };
+    }
+    if (data.clientId && data.prospectId) {
+      return { success: false as const, error: "Choisissez un seul client ou prospect." };
+    }
     const date = new Date(`${data.dueDate}T00:00:00.000Z`);
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(data.dueDate) ||
@@ -311,6 +317,7 @@ export async function createUnifiedCalendarTaskAction(data: {
 
     const result = await createTaskAction({
       clientId: data.clientId,
+      ...(data.prospectId ? { prospectId: data.prospectId } : {}),
       title: data.title.trim(),
       description: data.description,
       dueDate: data.dueDate,

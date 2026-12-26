@@ -247,7 +247,7 @@ export async function createProjectAction(data: {
   let code = data.code?.trim();
   if (!code) {
     const year = new Date().getFullYear();
-    const count = await prisma.project.count();
+    const count = await prisma.project.count({ where: { code: { not: { startsWith: "PROSPECT-" } } } });
     let seq = count + 1;
     let prefix = "PRJ";
     if (data.projectType === "WEB_DEV") prefix = "WEB";

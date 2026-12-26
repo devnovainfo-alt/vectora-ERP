@@ -227,9 +227,9 @@ export function TechnicianDashboard({ metrics, userName }: TechnicianDashboardPr
                         </span>
                       )}
                       <Link
-                        href={`/abonnements/${task.clientId}`}
+                        href={task.prospectProjectId ? "/rendez-vous" : `/abonnements/${task.clientId}`}
                         className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition-colors"
-                        title="Voir la fiche client / abonnement"
+                        title={task.prospectProjectId ? "Voir la tâche dans le calendrier" : "Voir la fiche client / abonnement"}
                       >
                         <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
                       </Link>

@@ -315,9 +315,9 @@ export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-neutral-100 mt-1">{project.name}</h1>
             <p className="text-xs text-neutral-400">
-              Client :{" "}
+              {project.clientId ? "Client" : "Prospect"} :{" "}
               <Link
-                href={`/clients/${project.clientId}`}
+                href={project.clientId ? `/clients/${project.clientId}` : "/prospection"}
                 className="text-blue-400 hover:underline font-semibold"
               >
                 {project.client.companyName}
@@ -1001,12 +1001,14 @@ export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-neutral-200">Factures rattachées</h3>
-            <Link href={`/clients/${project.clientId}`}>
-              <Button variant="outline" size="sm" className="gap-1 text-xs">
-                <span>Créer une facture client</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
+            {project.clientId && (
+              <Link href={`/clients/${project.clientId}`}>
+                <Button variant="outline" size="sm" className="gap-1 text-xs">
+                  <span>Créer une facture client</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </Button>
+              </Link>
+            )}
           </div>
 
           {project.invoices.length === 0 ? (

@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { TaskPriority } from "@prisma/client";
 import { Modal } from "@/components/ui/Modal";
 import { createUnifiedCalendarTaskAction } from "@/actions/calendarTasks";
-import { TaskClientPicker } from "@/components/production/TaskClientPicker";
+import { CalendarTaskContactPicker, type TaskContact } from "@/components/appointments/CalendarTaskContactPicker";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
 
 type Domain = "TECH" | "COMMERCIAL";
@@ -31,7 +31,7 @@ export function CreateCalendarTask({
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [clientId, setClientId] = useState("");
+  const [contact, setContact] = useState<TaskContact | null>(null);
   const [date, setDate] = useState(initialDate);
   const [domain, setDomain] = useState<Domain>(domains[0] || "TECH");
   const [priority, setPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
@@ -42,15 +42,15 @@ export function CreateCalendarTask({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
-    if (!clientId) {
-      setError("Choisissez un client.");
+    if (!contact) {
+      setError("Choisissez un client ou un prospect.");
       return;
     }
     setSaving(true);
     setError(null);
     try {
       const result = await createUnifiedCalendarTaskAction({
-        clientId,
+        ...(contact.kind === "prospect" ? { prospectId: contact.id } : { clientId: contact.id }),
         title,
         description,
         dueDate: date,
@@ -79,8 +79,8 @@ export function CreateCalendarTask({
           <input required value={title} onChange={(e) => setTitle(e.target.value)} className={fieldClass} />
         </label>
         <div className="space-y-1 text-xs font-medium text-neutral-300">
-          <span>Client *</span>
-          <TaskClientPicker clients={clients} value={clientId} onChange={setClientId} />
+          <span>Client / Prospect *</span>
+          <CalendarTaskContactPicker clients={clients} value={contact} onChange={setContact} />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block space-y-1 text-xs font-medium text-neutral-300">

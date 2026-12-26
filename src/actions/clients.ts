@@ -629,7 +629,7 @@ export async function createClientProjectAction(data: {
   }>;
 }) {
   const user = await requireAuth();
-  const count = await prisma.project.count();
+  const count = await prisma.project.count({ where: { code: { not: { startsWith: "PROSPECT-" } } } });
   const code =
     data.code?.trim() ||
     `PRJ-${new Date().getFullYear()}-${String(count + 1).padStart(3, "0")}`;

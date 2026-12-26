@@ -54,7 +54,10 @@ export default async function ProductionPage() {
       <ProductionKanbanView
         initialData={data as any}
         initialTemplates={templates}
-        projects={projects}
+        projects={projects.map((project) => ({
+          ...project,
+          client: project.client || { id: "", companyName: project.name },
+        }))}
         clients={clients}
         users={users}
         currentUserId={user?.id}
