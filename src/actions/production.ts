@@ -1,6 +1,11 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import {
+  getTaskCalendarSnapshot,
+  scheduleTaskCalendarSync,
+  scheduleTaskCalendarCancellation,
+} from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import { TaskStatus, TaskPriority } from "@prisma/client";
@@ -245,6 +250,8 @@ export async function createTaskAction(data: {
   revalidatePath("/calendrier-technicien");
   revalidatePath("/rendez-vous");
 
+  await scheduleTaskCalendarSync(task.id);
+
   return { success: true, task };
 }
 
@@ -350,6 +357,7 @@ export async function updateTaskAction(
   if (data.dueDate !== undefined) updateData.dueDate = data.dueDate ? new Date(data.dueDate) : null;
   if (data.timeSpentHours !== undefined) updateData.timeSpentHours = Number(data.timeSpentHours) || 0;
 
+  const calendarBefore = await getTaskCalendarSnapshot(id);
   const task = await prisma.projectTask.update({
     where: { id },
     data: updateData,
@@ -388,6 +396,8 @@ export async function updateTaskAction(
   revalidatePath("/calendrier-commercial");
   revalidatePath("/rendez-vous");
   revalidatePath("/dashboard");
+
+  if (calendarBefore) await scheduleTaskCalendarSync(id, "updated", calendarBefore);
 
   return { success: true, task };
 }
@@ -523,6 +533,8 @@ export async function createOneClickDeliverablesAction(data: {
   revalidatePath(`/projets/${project.id}`);
   revalidatePath("/calendrier-technicien");
 
+  await scheduleTaskCalendarSync(createdTasks.map((task) => task.id));
+
   return { success: true, count: createdTasks.length, tasks: createdTasks };
 }
 
@@ -560,7 +572,9 @@ export async function deleteTaskAction(id: string) {
   const task = await prisma.projectTask.findUnique({ where: { id } });
   if (!task) throw new Error("Tâche introuvable.");
 
+  const calendarBefore = await getTaskCalendarSnapshot(id);
   await prisma.projectTask.delete({ where: { id } });
+  await scheduleTaskCalendarCancellation(calendarBefore);
 
   await createAuditLog({
     userId: user.id,
@@ -805,6 +819,8 @@ export async function createBatchTasksAction(data: {
   revalidatePath("/projets");
   revalidatePath(`/projets/${finalProjectId}`);
   revalidatePath("/calendrier-technicien");
+
+  await scheduleTaskCalendarSync(createdTasks.map((task) => task.id));
 
   return { success: true, count: createdTasks.length, tasks: createdTasks };
 }
@@ -1188,6 +1204,7 @@ export async function updateTaskAssigneeAction(
   if (!previous) throw new Error("Tâche introuvable.");
   const assignment = await validateTaskAssignees(ids, previous);
 
+  const calendarBefore = await getTaskCalendarSnapshot(taskId);
   const task = await prisma.projectTask.update({
     where: { id: taskId },
     data: assignment,
@@ -1224,6 +1241,8 @@ export async function updateTaskAssigneeAction(
   revalidatePath("/rendez-vous");
   revalidatePath("/dashboard");
   revalidatePath(`/projets/${task.projectId}`);
+
+  if (calendarBefore) await scheduleTaskCalendarSync(taskId, "updated", calendarBefore);
 
   return { success: true, task };
 }
@@ -1510,6 +1529,8 @@ export async function createManualSubjectTaskAction(data: {
   revalidatePath("/projets");
   revalidatePath("/calendrier-technicien");
   revalidatePath(`/abonnements/${client.id}`);
+
+  await scheduleTaskCalendarSync(task.id);
 
   return { success: true, task };
 }

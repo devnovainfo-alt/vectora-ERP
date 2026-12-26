@@ -3,6 +3,12 @@
 import { TaskPriority, TaskStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import {
+  getTaskCalendarSnapshot,
+  scheduleTaskCalendarCancellation,
+  scheduleTaskCalendarSync,
+  sendTaskCalendarInviteNow,
+} from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import { userCanOpenDirectionPage } from "@/lib/directionAccess";
@@ -147,6 +153,7 @@ export async function updateCalendarTaskAction(
       update.assigneeId = data.assigneeId || null;
     }
 
+    const calendarBefore = await getTaskCalendarSnapshot(id);
     const updated = await prisma.projectTask.update({
       where: { id },
       data: update,
@@ -164,6 +171,7 @@ export async function updateCalendarTaskAction(
       },
     });
 
+    if (calendarBefore) await scheduleTaskCalendarSync(id, "updated", calendarBefore);
     const updatedIds = getTaskAssigneeIds(updated);
     await notifyAdditionalTaskAssignees(
       updatedIds.filter((assignee) => !previousIds.includes(assignee)),
@@ -247,7 +255,9 @@ export async function deleteCalendarTaskAction(id: string) {
       return { success: false as const, error: "Vous n'êtes pas autorisé à supprimer cette tâche." };
     }
 
+    const calendarBefore = await getTaskCalendarSnapshot(id);
     await prisma.projectTask.delete({ where: { id } });
+    await scheduleTaskCalendarCancellation(calendarBefore);
 
     await createAuditLog({
       userId: user.id,
@@ -276,5 +286,36 @@ export async function deleteCalendarTaskAction(id: string) {
   } catch (error) {
     console.error("Error deleting calendar task:", error);
     return { success: false as const, error: "Impossible de supprimer la tâche." };
+  }
+}
+
+export async function sendCalendarTaskInviteAction(id: string) {
+  try {
+    const user = await requireAuth();
+    const task = await prisma.projectTask.findUnique({ where: { id }, select: { dueDate: true, domain: true } });
+    if (!task) return { success: false as const, error: "Tâche introuvable." };
+    const allowed =
+      user.role === "ADMIN" ||
+      (user.role === "SALES_REP"
+        ? task.domain === "COMMERCIAL"
+        : (await userCanOpenDirectionPage(user, "CALENDRIER_TACHES")) ||
+          (task.domain === "COMMERCIAL" &&
+            (await userCanOpenDirectionPage(user, "CALENDRIER_COMMERCIAL"))));
+    if (!allowed) {
+      return { success: false as const, error: "Vous n'êtes pas autorisé à envoyer cette tâche à Google Agenda." };
+    }
+    if (!task.dueDate) {
+      return { success: false as const, error: "Choisissez une date pour cette tâche." };
+    }
+    const sent = await sendTaskCalendarInviteNow(id);
+    if (!sent) {
+      return { success: false as const, error: "L'invitation Google Agenda n'a pas pu être envoyée." };
+    }
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Impossible d'envoyer l'invitation Google Agenda.",
+    };
   }
 }

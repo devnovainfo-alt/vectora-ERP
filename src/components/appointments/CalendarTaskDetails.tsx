@@ -11,6 +11,7 @@ import { updateTaskStatusAction } from "@/actions/production";
 import { formatDate, toLocalDateString } from "@/lib/utils";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
 import { DeleteCalendarTask } from "@/components/appointments/DeleteCalendarTask";
+import { SendTaskToGoogleCalendar } from "@/components/appointments/SendTaskToGoogleCalendar";
 import { sameTaskAssignees } from "@/lib/taskAssignees";
 
 type Details = Extract<Awaited<ReturnType<typeof getCalendarTaskDetails>>, { success: true }>["task"];
@@ -231,6 +232,7 @@ export function CalendarTaskDetails({
                 onDeletingChange={setSaving}
               />
             )}
+            <SendTaskToGoogleCalendar taskId={task.id} disabled={!details || saving || !task.dueDate} />
           </div>
         </>
       ) : (

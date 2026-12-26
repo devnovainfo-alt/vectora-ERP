@@ -56,6 +56,7 @@ import {
 import { toLocalDateString, formatDate, formatDateTime } from "@/lib/utils";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
 import { DeleteCalendarTask } from "@/components/appointments/DeleteCalendarTask";
+import { SendTaskToGoogleCalendar } from "@/components/appointments/SendTaskToGoogleCalendar";
 import { getTaskAssigneeIds, getTaskAssigneeNames, sameTaskAssignees } from "@/lib/taskAssignees";
 
 function calendarPlacementDate(
@@ -1940,6 +1941,13 @@ export function TechnicianCalendarClient({
               >
                 Fermer
               </Button>
+              <div className="w-full">
+                <SendTaskToGoogleCalendar
+                  key={selectedTask.id}
+                  taskId={selectedTask.id}
+                  disabled={isUpdating || !selectedTask.dueDate}
+                />
+              </div>
               <div className="w-full flex justify-end">
                 <DeleteCalendarTask
                   key={selectedTask.id}

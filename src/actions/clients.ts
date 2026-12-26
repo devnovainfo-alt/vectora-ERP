@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { getTasksCalendarSnapshots, scheduleTaskCalendarCancellation } from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import {
@@ -953,9 +954,11 @@ export async function deleteClientAction(clientId: string) {
     };
   }
 
+  const calendarTasks = await getTasksCalendarSnapshots({ project: { clientId } });
   await prisma.client.delete({
     where: { id: clientId },
   });
+  await scheduleTaskCalendarCancellation(calendarTasks);
 
   await createAuditLog({
     userId: user.id,
