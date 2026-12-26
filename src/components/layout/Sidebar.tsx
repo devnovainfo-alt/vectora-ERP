@@ -410,7 +410,7 @@ export function Sidebar({
         )}
       >
         {/* Brand Header */}
-        <div className="sidebar-brand-header h-16 flex items-center justify-between px-3.5 border-b border-neutral-800/60 relative">
+        <div className={cn("sidebar-brand-header h-16 flex items-center border-b border-neutral-800/60 relative", collapsed ? "justify-center px-2" : "justify-between px-3.5")}>
           {/* Animated gradient line */}
           <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
 
@@ -433,24 +433,35 @@ export function Sidebar({
             </Link>
           )}
 
-          {collapsed && (
-            <div className="sidebar-brand-logo-container w-9 h-9 mx-auto rounded-xl bg-gradient-to-br from-cyan-400 via-blue-600 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-500/25 border border-white/10 cursor-pointer hover:scale-110 transition-transform duration-300" title="VECTORA DIGITAL ERP">
-              <span className="text-white font-black text-sm">V</span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            className="sidebar-collapse-btn p-1.5 text-neutral-500 hover:text-cyan-400 hover:bg-neutral-800/80 rounded-lg transition-all cursor-pointer"
-            title={collapsed ? "Agrandir le menu" : "Réduire le menu"}
-          >
-            {collapsed ? (
-              <ChevronRight className="w-4 h-4" />
-            ) : (
+          {collapsed ? (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              className="group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              title="Agrandir le menu"
+              aria-label="Agrandir le menu"
+              aria-expanded={false}
+            >
+              <span className="sidebar-brand-logo-container flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-blue-600 to-violet-600 shadow-lg shadow-blue-500/25 border border-white/10 transition-shadow duration-200 group-hover:ring-4 group-hover:ring-blue-500/15">
+                <span className="text-white font-black text-base leading-none group-hover:hidden group-focus-visible:hidden">V</span>
+                <PanelLeftOpen aria-hidden="true" className="hidden h-5 w-5 text-white group-hover:block group-focus-visible:block" />
+              </span>
+              <span aria-hidden="true" className="absolute -bottom-1 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-blue-100 bg-white text-blue-600 shadow-sm transition-colors duration-200 group-hover:border-blue-600 group-hover:bg-blue-600 group-hover:text-white">
+                <ChevronRight className="h-3 w-3" strokeWidth={2.75} />
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              className="sidebar-collapse-btn p-1.5 text-neutral-500 hover:text-cyan-400 hover:bg-neutral-800/80 rounded-lg transition-all cursor-pointer"
+              title="Réduire le menu"
+              aria-label="Réduire le menu"
+              aria-expanded={true}
+            >
               <ChevronLeft className="w-4 h-4" />
-            )}
-          </button>
+            </button>
+          )}
         </div>
 
         {/* Navigation Groups */}
