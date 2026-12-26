@@ -119,6 +119,7 @@ export interface ClientMediaLinks {
 
 export interface ClientWeeklyAutomation {
   publicationsEnabled?: boolean;
+  sundayPublicationsDisabled?: boolean;
   contactEnabled?: boolean;
   day?: string;
   time?: string;

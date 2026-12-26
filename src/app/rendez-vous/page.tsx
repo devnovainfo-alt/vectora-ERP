@@ -5,6 +5,7 @@ import { getAppointments, getPostAppointmentFollowUpsCount } from "@/actions/app
 import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
 import { getUnifiedCalendarAccess } from "@/lib/unifiedCalendarAccess";
+import { catchUpWeeklyPublications } from "@/lib/weeklyPublicationsServer";
 import { getCurrentUser } from "@/lib/auth";
 import { getAppointmentCalendarTasks } from "@/actions/production";
 import { getCalendarCommercialContacts } from "@/actions/calendarCommercialContacts";
@@ -16,6 +17,7 @@ export default async function RendezVousPage() {
 
   const access = await getUnifiedCalendarAccess(user);
   if (!access.any) redirect("/dashboard");
+  if (access.technical) await catchUpWeeklyPublications();
 
   const [
     appointments,

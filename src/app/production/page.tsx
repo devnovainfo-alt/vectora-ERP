@@ -4,9 +4,11 @@ import { getProductionKanban, getProductionTaskTemplates } from "@/actions/produ
 import { ProductionKanbanView } from "@/components/production/ProductionKanbanView";
 import { prisma } from "@/lib/prisma";
 import { enforceDirectionPage } from "@/lib/directionAccess";
+import { catchUpWeeklyPublications } from "@/lib/weeklyPublicationsServer";
 
 export default async function ProductionPage() {
   const user = await enforceDirectionPage("PRODUCTION");
+  if (user) await catchUpWeeklyPublications();
 
   const [data, templates] = await Promise.all([
     getProductionKanban({ domain: "TECH" }),
