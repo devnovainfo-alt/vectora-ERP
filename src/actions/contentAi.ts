@@ -3,6 +3,7 @@
 import fs from "fs";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { scheduleTaskCalendarSync } from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import { TaskStatus, TaskPriority, OfferType, Role } from "@prisma/client";
@@ -441,6 +442,8 @@ export async function convertProposalToTaskAction(params: {
       projectCode: task.project.code,
       assigneeId: task.assigneeId,
     });
+
+    await scheduleTaskCalendarSync(task.id);
 
     revalidatePath("/production");
     revalidatePath("/projets");

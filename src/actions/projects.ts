@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { getTasksCalendarSnapshots, scheduleTaskCalendarCancellation } from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import { ProjectStatus, TaskStatus, TaskPriority } from "@prisma/client";
@@ -378,7 +379,9 @@ export async function deleteProjectAction(id: string) {
   const project = await prisma.project.findUnique({ where: { id } });
   if (!project) throw new Error("Projet introuvable.");
 
+  const calendarTasks = await getTasksCalendarSnapshots({ projectId: id });
   await prisma.project.delete({ where: { id } });
+  await scheduleTaskCalendarCancellation(calendarTasks);
 
   await createAuditLog({
     userId: user.id,
