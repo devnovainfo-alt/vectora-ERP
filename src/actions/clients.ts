@@ -377,6 +377,7 @@ export async function updateClientRemarksAction(id: string, notes: string) {
 
   revalidatePath("/clients");
   revalidatePath(`/clients/${id}`);
+  revalidatePath("/relances");
   return { success: true, notes: updated.notes };
 }
 

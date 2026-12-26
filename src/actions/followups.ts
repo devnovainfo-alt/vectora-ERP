@@ -1153,41 +1153,63 @@ export async function updateFollowUpRemarksAndNotesAction(data: {
 }) {
   const user = await requireAuth();
 
+  const followUp = await prisma.followUp.findUnique({
+    where: { id: data.followUpId },
+    select: { id: true, prospectId: true, clientId: true },
+  });
+  if (!followUp) {
+    throw new Error("Relance introuvable.");
+  }
+
+  const prospectId = data.prospectId || followUp.prospectId;
+  const clientId = data.clientId || followUp.clientId;
+
   let updatedProspect = null;
-  if (data.prospectId) {
+  let updatedClient = null;
+  if (prospectId) {
     const current = await prisma.prospect.findUnique({
-      where: { id: data.prospectId },
+      where: { id: prospectId },
       select: { notes: true, response: true },
     });
-    const prospectUpdateData: any = {};
+    if (!current) {
+      throw new Error("Prospect introuvable.");
+    }
+    const prospectUpdateData: { notes?: string | null; response?: string | null } = {};
     if (data.notes !== undefined || data.response !== undefined) {
       let nextNotes = data.notes !== undefined
-        ? preserveNoteMetadata(current?.notes, data.notes)
-        : current?.notes || null;
-      nextNotes = mergeLegacyFieldsIntoRemarks(nextNotes, data.response ?? current?.response, data.followUpNotes) || null;
+        ? preserveNoteMetadata(current.notes, data.notes)
+        : current.notes || null;
+      nextNotes = mergeLegacyFieldsIntoRemarks(nextNotes, data.response ?? current.response, data.followUpNotes) || null;
       prospectUpdateData.notes = nextNotes;
       prospectUpdateData.response = null;
     }
 
     updatedProspect = await prisma.prospect.update({
-      where: { id: data.prospectId },
+      where: { id: prospectId },
       data: prospectUpdateData,
+      select: { id: true, notes: true, response: true },
     });
-  } else if (data.clientId && data.notes !== undefined) {
+  } else if (clientId && data.notes !== undefined) {
     const current = await prisma.client.findUnique({
-      where: { id: data.clientId },
+      where: { id: clientId },
       select: { notes: true },
     });
-    await prisma.client.update({
-      where: { id: data.clientId },
+    if (!current) {
+      throw new Error("Client introuvable.");
+    }
+    updatedClient = await prisma.client.update({
+      where: { id: clientId },
       data: {
         notes: mergeLegacyFieldsIntoRemarks(
-          preserveNoteMetadata(current?.notes, data.notes),
+          preserveNoteMetadata(current.notes, data.notes),
           null,
           data.followUpNotes
         ) || null,
       },
+      select: { id: true, notes: true },
     });
+  } else {
+    throw new Error("Contact introuvable pour cette relance.");
   }
 
   let updatedFollowUp = null;
@@ -1199,8 +1221,8 @@ export async function updateFollowUpRemarksAndNotesAction(data: {
       module: "FOLLOWUPS",
       entityId: data.followUpId,
       details: {
-        prospectId: data.prospectId,
-        clientId: data.clientId,
+        prospectId,
+        clientId,
         notes: data.notes,
         response: data.response,
         followUpNotes: data.followUpNotes,
@@ -1218,7 +1240,9 @@ export async function updateFollowUpRemarksAndNotesAction(data: {
   return {
     success: true,
     prospect: updatedProspect,
+    client: updatedClient,
     followUp: updatedFollowUp,
+    notes: updatedProspect?.notes ?? updatedClient?.notes ?? data.notes ?? null,
     message: "Remarques et réponses enregistrées avec succès.",
   };
 }

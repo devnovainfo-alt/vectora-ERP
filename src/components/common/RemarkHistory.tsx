@@ -1,6 +1,6 @@
 "use client";
 
-import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from "react";
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Plus, Clock, MessageSquare, PhoneCall } from "lucide-react";
 import { addRemarkEntry, commitRemarkDraft, formatRemarkDateTime, parseRemarks, RemarkEntry } from "@/lib/remarks";
 import { CALL_RESULTS } from "@/lib/constants";
@@ -174,27 +174,39 @@ export const RemarkHistory = forwardRef<RemarkHistoryHandle, RemarkHistoryProps>
   prospectId,
 }: RemarkHistoryProps, ref) {
   const [draft, setDraft] = useState("");
+  const draftRef = useRef(draft);
+  const valueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  draftRef.current = draft;
+  valueRef.current = value;
+  onChangeRef.current = onChange;
   const remarks = useMemo(() => parseRemarks(value), [value]);
   const calls = useProspectCalls(prospectId);
   const items = useMemo(() => buildHistory(remarks, calls), [remarks, calls]);
 
   const handleAdd = () => {
-    const text = draft.trim();
+    const text = draftRef.current.trim();
     if (!text) return;
-    onChange(addRemarkEntry(value, text));
+    const next = addRemarkEntry(valueRef.current, text);
+    valueRef.current = next;
+    draftRef.current = "";
+    onChangeRef.current(next);
     setDraft("");
   };
 
   useImperativeHandle(ref, () => ({
     commitDraft: () => {
-      const next = commitRemarkDraft(value, draft);
-      if (draft.trim()) {
-        onChange(next);
+      const currentDraft = draftRef.current;
+      const next = commitRemarkDraft(valueRef.current, currentDraft);
+      if (currentDraft.trim()) {
+        valueRef.current = next;
+        draftRef.current = "";
+        onChangeRef.current(next);
         setDraft("");
       }
       return next;
     },
-  }), [draft, onChange, value]);
+  }), []);
 
   return (
     <div className="space-y-2">
