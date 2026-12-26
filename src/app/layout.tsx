@@ -73,6 +73,13 @@ export default function RootLayout({
             __html: `
               (function() {
                 try {
+                  try {
+                    var scale = Number(localStorage.getItem('vectora-ui-scale'));
+                    if (scale >= 70 && scale <= 130 && scale !== 100) {
+                      document.documentElement.style.setProperty('--erp-scale', String(Math.round(scale) / 100));
+                      document.documentElement.setAttribute('data-erp-scale', scale > 100 ? 'enlarged' : 'custom');
+                    }
+                  } catch(e) {}
                   var migrated = localStorage.getItem('boostera-theme-soft');
                   var saved = localStorage.getItem('boostera-theme') || 'glass';
                   if (!migrated) {
