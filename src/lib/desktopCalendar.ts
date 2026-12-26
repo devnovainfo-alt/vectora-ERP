@@ -159,6 +159,7 @@ export async function loadDesktopCalendar(
                 project: {
                   OR: [
                     { client: { status: { in: ["ACTIVE", "IN_PREPARATION"] } } },
+                    { code: { startsWith: "PROSPECT-" } },
                     {
                       status: {
                         in: ["IN_PRODUCTION", "PLANNING", "NEW_REQUEST", "CLIENT_VALIDATION", "REVISION"],
