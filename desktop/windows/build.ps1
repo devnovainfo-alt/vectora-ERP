@@ -29,7 +29,9 @@ $arguments = @(
     "/reference:$(Join-Path $wpf 'PresentationCore.dll')",
     "/reference:$(Join-Path $wpf 'PresentationFramework.dll')",
     (Join-Path $PSScriptRoot "Program.cs"),
-    (Join-Path $PSScriptRoot "WidgetWindow.cs")
+    (Join-Path $PSScriptRoot "WidgetWindow.cs"),
+    (Join-Path $PSScriptRoot "TodayTasksView.cs"),
+    (Join-Path $PSScriptRoot "LegacyTasksMigration.cs")
 )
 & $compiler @arguments
 if ($LASTEXITCODE -ne 0) { throw "La compilation de Vectora Agenda a échoué." }

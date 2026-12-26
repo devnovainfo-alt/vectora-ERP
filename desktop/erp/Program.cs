@@ -55,9 +55,6 @@ namespace VectoraERP
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Vectora ERP");
         public static readonly string Exe = Path.Combine(InstallDir, "VectoraERP.exe");
         public static readonly string WidgetExe = Path.Combine(InstallDir, "VectoraAgenda.exe");
-        public static readonly string TasksExe = Path.Combine(InstallDir, "VectoraTasks.exe");
-        public static readonly string TasksData = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vectora", "Tasks");
         public static readonly string DataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vectora", "ERP");
         public static readonly string WidgetData = Path.Combine(
@@ -201,7 +198,6 @@ namespace VectoraERP
                 Write(Path.Combine(InstallDir, name), Resource(resource));
             }
             Write(WidgetExe, WithServer(Resource("VectoraAgenda.exe"), server));
-            Write(TasksExe, WithServer(Resource("VectoraTasks.exe"), server));
             Write(Path.Combine(InstallDir, "WebView2-LICENSE.txt"), Resource("LICENSE.txt"));
             Write(Path.Combine(InstallDir, "WebView2-NOTICE.txt"), Resource("NOTICE.txt"));
         }
@@ -361,7 +357,7 @@ namespace VectoraERP
                     {
                         string server = Files.ReadServer(current);
                         if (server == "") throw new Exception("Téléchargez à nouveau l'application depuis Vectora ERP.");
-                        if (Files.Libraries.Any(name => !File.Exists(Path.Combine(Files.InstallDir, name))) || !File.Exists(Files.WidgetExe) || !File.Exists(Files.TasksExe))
+                        if (Files.Libraries.Any(name => !File.Exists(Path.Combine(Files.InstallDir, name))) || !File.Exists(Files.WidgetExe))
                             Files.Extract(server);
                         SetDllDirectory(Files.InstallDir);
                         Directory.CreateDirectory(Files.DataDir);
@@ -462,42 +458,47 @@ namespace VectoraERP
                 WaitProcesses("VectoraAgenda", Files.WidgetExe);
             }
 
-            bool tasksRunning = false;
+            // Stop the separate tasks widget installed by the previous version.
+            string legacyTasks = Path.Combine(Files.InstallDir, "VectoraTasks.exe");
             foreach (var process in Process.GetProcessesByName("VectoraTasks"))
             {
                 using (process)
                 {
                     try
                     {
-                        if (String.Equals(process.MainModule.FileName, Files.TasksExe, StringComparison.OrdinalIgnoreCase))
-                            tasksRunning = true;
+                        if (String.Equals(process.MainModule.FileName, legacyTasks, StringComparison.OrdinalIgnoreCase))
+                        {
+                            Signal(@"Local\VectoraTasks.Exit");
+                            if (!process.WaitForExit(10000))
+                                throw new Exception("Fermez Vectora Tâches, puis réessayez.");
+                        }
                     }
                     catch (InvalidOperationException) { }
                     catch (System.ComponentModel.Win32Exception) { }
                 }
             }
-            if (tasksRunning)
-            {
-                Signal(@"Local\VectoraTasks.Exit");
-                WaitProcesses("VectoraTasks", Files.TasksExe);
-            }
         }
 
         public static void ClearLinkedWidget()
         {
-            ClearLinked(Files.WidgetData, "VectoraAgenda");
-            ClearLinked(Files.TasksData, "VectoraTasks");
-        }
-
-        static void ClearLinked(string directory, string id)
-        {
-            string path = Path.Combine(directory, "session.dat");
+            string path = Path.Combine(Files.WidgetData, "session.dat");
             Data session = Files.Load(path, true);
             if (Json.B(session, "linkedDesktop"))
             {
                 Files.Delete(path);
-                Files.Delete(Path.Combine(directory, "cache.dat"));
-                Signal(@"Local\" + id + ".Session");
+                Files.Delete(Path.Combine(Files.WidgetData, "cache.dat"));
+                Files.Delete(Path.Combine(Files.WidgetData, "tasks-cache.dat"));
+                Signal(@"Local\VectoraAgenda.Session");
+            }
+
+            string legacyData = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vectora", "Tasks");
+            string legacySession = Path.Combine(legacyData, "session.dat");
+            if (Json.B(Files.Load(legacySession, true), "linkedDesktop"))
+            {
+                Files.Delete(legacySession);
+                Files.Delete(Path.Combine(legacyData, "cache.dat"));
+                Signal(@"Local\VectoraTasks.Session");
             }
         }
 
@@ -612,7 +613,7 @@ namespace VectoraERP
             var title = StyleUi.Text(existing ? "Mettre à jour Vectora ERP" : "Installer Vectora ERP", 24, "#0F172A", true);
             title.Margin = new Thickness(0, 8, 0, 12);
             panel.Children.Add(title);
-            panel.Children.Add(StyleUi.Text("Utilisez tout Vectora ERP dans une application Windows. Le widget calendrier est inclus.", 14, "#475569", false));
+            panel.Children.Add(StyleUi.Text("Utilisez tout Vectora ERP dans une application Windows. Le widget agenda et tâches est inclus.", 14, "#475569", false));
 
             string server = Files.ReadServer(source);
             var address = StyleUi.Text(server == "" ? "Téléchargez à nouveau l'application depuis l'ERP." : "Serveur ERP : " + server,

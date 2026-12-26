@@ -18,13 +18,8 @@ using System.Windows.Media;
 using Microsoft.Win32;
 
 [assembly: TargetFramework(".NETFramework,Version=v4.5", FrameworkDisplayName = ".NET Framework 4.5")]
-#if TODAY_TASKS
-[assembly: AssemblyTitle("Vectora Tâches")]
-[assembly: AssemblyDescription("Widget Windows des tâches du jour pour Vectora ERP")]
-#else
 [assembly: AssemblyTitle("Vectora Agenda")]
-[assembly: AssemblyDescription("Widget de calendrier Windows pour Vectora ERP")]
-#endif
+[assembly: AssemblyDescription("Widget Windows du calendrier et des tâches du jour pour Vectora ERP")]
 [assembly: AssemblyProduct("Vectora ERP")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
@@ -80,19 +75,11 @@ namespace VectoraAgenda
 
     static class AppIdentity
     {
-#if TODAY_TASKS
-        public const string Name = "Vectora Tâches";
-        public const string Id = "VectoraTasks";
-        public const string DataFolder = "Tasks";
-        public const string Description = "Tâches du jour et tâches en retard Vectora";
-        public const string Intro = "Retrouvez vos tâches du jour et vos tâches en retard directement sur votre bureau Windows.";
-#else
         public const string Name = "Vectora Agenda";
         public const string Id = "VectoraAgenda";
         public const string DataFolder = "Agenda";
         public const string Description = "Calendrier, tâches, rendez-vous et rappels commerciaux Vectora";
-        public const string Intro = "Retrouvez votre calendrier, vos tâches, vos rendez-vous et vos rappels commerciaux directement sur votre bureau Windows.";
-#endif
+        public const string Intro = "Retrouvez votre calendrier et vos tâches du jour dans un seul widget, avec vos rendez-vous et vos rappels commerciaux.";
     }
 
     static class Store
@@ -456,11 +443,16 @@ namespace VectoraAgenda
                     catch (AbandonedMutexException) { acquired = true; }
                     if (!acquired)
                     {
-                        Signal(ShowName);
+                        if (args.Contains("--migrate-only")) return 0;
+                        if (args.Contains("--tasks")) Signal(@"Local\VectoraAgenda.ShowTasks");
+                        else if (args.Contains("--calendar")) Signal(@"Local\VectoraAgenda.ShowCalendar");
+                        else Signal(ShowName);
                         return 0;
                     }
                     try
                     {
+                        if (installed || args.Contains("--integrated")) LegacyTasksMigration.Run(current);
+                        if (args.Contains("--migrate-only")) return 0;
                         var window = new WidgetWindow(current);
                         app.MainWindow = window;
                         app.Run(window);
@@ -596,6 +588,7 @@ namespace VectoraAgenda
                     {
                         Store.Delete("session.dat");
                         Store.Delete("cache.dat");
+                        Store.Delete("tasks-cache.dat");
                     }
                     for (int attempt = 0; ; attempt++)
                     {
