@@ -14,6 +14,7 @@ import { getStoredEditorialPlan, saveEditorialPlanToNotes, getMonthKey } from "@
 import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
 import { ONE_CLICK_DELIVERABLES, COMMERCIAL_ONE_CLICK_TASKS, TASK_DELAY_DAYS } from "@/lib/constants";
 import { isTaskLate, toDateInputValue } from "@/lib/taskRules";
+import { userCanOpenDirectionPage } from "@/lib/directionAccess";
 
 export async function getProductionKanban(params: {
   assigneeId?: string;
@@ -1022,10 +1023,10 @@ export async function getTechnicianCalendarData(params?: {
   };
 }
 
-/** Tâches du calendrier technicien, pour l'affichage administrateur dans le calendrier des rendez-vous. */
+/** Tâches du calendrier technicien, pour les profils qui ont aussi accès au calendrier des rendez-vous. */
 export async function getAppointmentCalendarTasks() {
   const user = await requireAuth();
-  if (user.role !== "ADMIN") return [];
+  if (!(await userCanOpenDirectionPage(user, "CALENDRIER_TACHES"))) return [];
 
   const tasks = await prisma.projectTask.findMany({
     where: {

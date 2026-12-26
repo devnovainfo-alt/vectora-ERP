@@ -149,7 +149,7 @@ interface Props {
   salesUsers?: { id: string; name: string; role?: string }[];
   currentUserId?: string;
   canCreateMeeting?: boolean;
-  isAdmin?: boolean;
+  canManageCalendarTasks?: boolean;
   calendarTasks?: CalendarTaskItem[];
 }
 
@@ -199,7 +199,7 @@ export function AppointmentsClient({
   salesUsers = [],
   currentUserId,
   canCreateMeeting = true,
-  isAdmin = false,
+  canManageCalendarTasks = false,
   calendarTasks = [],
 }: Props) {
   const [tasks, setTasks] = useState<CalendarTaskItem[]>(calendarTasks);
@@ -969,7 +969,7 @@ export function AppointmentsClient({
   }, [tasks, selectedDayDateStr]);
 
   const handleCreateTaskFromAppointment = async () => {
-    if (!selectedAppointment || !isAdmin) return;
+    if (!selectedAppointment || !canManageCalendarTasks) return;
     if (!taskTitle.trim()) {
       setTaskFeedback("Indiquez le titre de la tâche.");
       return;
@@ -1382,7 +1382,7 @@ export function AppointmentsClient({
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 font-normal">
                   {monthAppointmentsCount} RDV ce mois-ci
                 </span>
-                {isAdmin && (
+                {canManageCalendarTasks && (
                   <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 font-normal">
                     {tasks.filter((task) => calendarTaskDate(task).startsWith(`${year}-${String(month + 1).padStart(2, "0")}`)).length} tâches
                   </span>
@@ -2548,7 +2548,7 @@ export function AppointmentsClient({
               </div>
             </div>
 
-            {isAdmin && (
+            {canManageCalendarTasks && (
               <div className="p-4 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-3">
                 <div>
                   <h4 className="text-xs font-bold text-neutral-100">Ajouter une tâche</h4>

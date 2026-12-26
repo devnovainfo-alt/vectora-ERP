@@ -3,7 +3,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getAppointments, getPostAppointmentFollowUpsCount } from "@/actions/appointments";
 import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
-import { enforceDirectionPage, filterMeetingUsers, getMeetingRules } from "@/lib/directionAccess";
+import { enforceDirectionPage, filterMeetingUsers, getMeetingRules, userCanOpenDirectionPage } from "@/lib/directionAccess";
 import { getAppointmentCalendarTasks } from "@/actions/production";
 
 export default async function RendezVousPage() {
@@ -30,7 +30,8 @@ export default async function RendezVousPage() {
     orderBy: { name: "asc" },
   });
   const meetingRules = await getMeetingRules(user.id);
-  const calendarTasks = user.role === "ADMIN" ? await getAppointmentCalendarTasks() : [];
+  const canMixTaskCalendar = await userCanOpenDirectionPage(user, "CALENDRIER_TACHES");
+  const calendarTasks = canMixTaskCalendar ? await getAppointmentCalendarTasks() : [];
 
   return (
     <AppShell>
@@ -42,7 +43,7 @@ export default async function RendezVousPage() {
         salesUsers={filterMeetingUsers(salesUsers, meetingRules, meetingRules.blockedIds)}
         currentUserId={user.id}
         canCreateMeeting={meetingRules.canCreate}
-        isAdmin={user.role === "ADMIN"}
+        canManageCalendarTasks={canMixTaskCalendar}
         calendarTasks={calendarTasks}
       />
     </AppShell>
