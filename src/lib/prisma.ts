@@ -1,8 +1,10 @@
 import { Prisma, PrismaClient } from "@prisma/client";
+import { filterMissingHrRelations } from "@/lib/hrRelations";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
   prismaProspectProjects?: boolean;
+  prismaHrRelations?: boolean;
 };
 
 type Relations = Map<string, string>;
@@ -98,8 +100,9 @@ function createPrisma(): PrismaClient {
   const extended = base.$extends({
     query: {
       $allModels: {
-        async $allOperations({ model, args, query }: { model?: string; args: any; query: (args: any) => Promise<any> }) {
+        async $allOperations({ model, operation, args, query }: { model?: string; operation: string; args: any; query: (args: any) => Promise<any> }) {
           if (!model) return query(args);
+          args = filterMissingHrRelations(model, operation, args);
           const prepared = prepareArgs(model, args);
           if (!prepared.relevant) return query(args);
           const result = await query(prepared.args);
@@ -170,10 +173,11 @@ function createPrisma(): PrismaClient {
 }
 
 export const prisma =
-  globalForPrisma.prisma && globalForPrisma.prismaProspectProjects
+  globalForPrisma.prisma && globalForPrisma.prismaProspectProjects && globalForPrisma.prismaHrRelations
     ? globalForPrisma.prisma
     : createPrisma();
 
 // Toujours réutiliser l'instance sur globalThis pour éviter la saturation du pool de connexions MongoDB sur Vercel
 globalForPrisma.prisma = prisma;
 globalForPrisma.prismaProspectProjects = true;
+globalForPrisma.prismaHrRelations = true;
