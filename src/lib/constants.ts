@@ -657,6 +657,34 @@ export const ONE_CLICK_DELIVERABLES = [
 /** Pages proposées dans la configuration d'accès "Direction principale". */
 export const DIRECTION_CATALOG_MARKER = "__DIRECTION_CATALOG_V2__";
 
+export const QUICK_ACCESS_MARKER = "__QUICK_ACCESS_V1__";
+
+export const QUICK_ACCESS_OPTIONS = [
+  { key: "NEW_PROSPECT", label: "Nouveau Prospect", href: "/prospection?modal=new", group: "Création", description: "Ajouter un lead dans le pipeline" },
+  { key: "NEW_CLIENT", label: "Nouveau Client", href: "/clients", group: "Création", description: "Créer un dossier client signé" },
+  { key: "NEW_INVOICE", label: "Nouvelle Facture", href: "/facturation", group: "Création", description: "Émettre une facture ou devis" },
+  { key: "NEW_PROJECT", label: "Nouveau Projet Tech", href: "/projets", group: "Création", description: "Lancer un projet Web ou Mobile" },
+  { key: "CREATE_USER", label: "Créer un Utilisateur", href: "/parametres/roles-permissions", group: "Création", description: "Ajouter un collaborateur ou accès" },
+  { key: "DASHBOARD", label: "Dashboard", href: "/dashboard", group: "Navigation", description: "Ouvrir le tableau de bord" },
+  { key: "BASE_PROSPECTS", label: "Base Prospects", href: "/base-prospects", group: "Navigation", description: "Consulter la base prospects" },
+  { key: "PROSPECTION", label: "Prospection", href: "/prospection", group: "Navigation", description: "Ouvrir le pipeline de prospection" },
+  { key: "APPELS", label: "Appels", href: "/appels", group: "Navigation", description: "Ouvrir la file d'appels" },
+  { key: "RENDEZ_VOUS", label: "Rendez-vous", href: "/rendez-vous", group: "Navigation", description: "Ouvrir les rendez-vous" },
+  { key: "RELANCES", label: "Relances", href: "/relances", group: "Navigation", description: "Ouvrir les relances" },
+  { key: "PRODUCTION_COMMERCIALE", label: "Production Commerciale", href: "/production-commerciale", group: "Navigation", description: "Ouvrir le bureau commercial" },
+  { key: "CLIENTS", label: "Clients", href: "/clients", group: "Navigation", description: "Ouvrir la liste des clients" },
+  { key: "FACTURATION", label: "Facturation", href: "/facturation", group: "Navigation", description: "Ouvrir la facturation" },
+  { key: "PROJETS", label: "Projets", href: "/projets", group: "Navigation", description: "Ouvrir les projets" },
+] as const;
+
+export const DEFAULT_QUICK_ACCESS_KEYS = [
+  "NEW_PROSPECT",
+  "NEW_CLIENT",
+  "NEW_INVOICE",
+  "NEW_PROJECT",
+  "CREATE_USER",
+] as const;
+
 export const LEGACY_DIRECTION_PAGE_KEYS = [
   "BASE_PROSPECTS",
   "PROSPECTION",

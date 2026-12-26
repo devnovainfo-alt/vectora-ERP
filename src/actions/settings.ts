@@ -100,6 +100,7 @@ function emptySettingsData() {
       id: string;
       profileId: string;
       pageKeys: string[];
+      quickActionKeys: string[];
       canAttend: boolean;
       attendeeIds: string[];
     }>,
@@ -297,6 +298,7 @@ export async function getSettingsDataAction(section: SettingsTabKey = "ATTENDANC
       id: c.id,
       profileId: c.profileId,
       pageKeys: Array.isArray(c.pageKeys) ? c.pageKeys : [],
+      quickActionKeys: Array.isArray(c.quickActionKeys) ? c.quickActionKeys : [],
       canAttend: !!c.canAttend,
       attendeeIds: Array.isArray(c.attendeeIds) ? c.attendeeIds : [],
     }));
@@ -684,6 +686,7 @@ export async function deleteNotificationRoutingAction(id: string) {
 export async function saveDirectionAccessConfigAction(data: {
   profileId: string;
   pageKeys: string[];
+  quickActionKeys?: string[];
   canAttend: boolean;
   attendeeIds: string[];
 }) {
@@ -698,6 +701,12 @@ export async function saveDirectionAccessConfigAction(data: {
       new Set([
         ...(data.pageKeys || []).filter((key) => Boolean(key) && key !== "__DIRECTION_CATALOG_V2__"),
         "__DIRECTION_CATALOG_V2__",
+      ])
+    ),
+    quickActionKeys: Array.from(
+      new Set([
+        ...(data.quickActionKeys || []).filter((key) => Boolean(key) && key !== "__QUICK_ACCESS_V1__"),
+        "__QUICK_ACCESS_V1__",
       ])
     ),
     canAttend: !!data.canAttend,

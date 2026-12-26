@@ -1,7 +1,9 @@
 import {
   CRM_PAGE_OPTIONS,
+  DEFAULT_QUICK_ACCESS_KEYS,
   DIRECTION_CATALOG_MARKER,
   LEGACY_DIRECTION_PAGE_KEYS,
+  QUICK_ACCESS_MARKER,
 } from "@/lib/constants";
 
 export type DirectionPageKey = (typeof CRM_PAGE_OPTIONS)[number]["key"];
@@ -18,6 +20,14 @@ export function directionPageAllowed(pageKey: string, pageKeys: string[]): boole
   const catalogSaved = pageKeys.includes(DIRECTION_CATALOG_MARKER);
   if (!catalogSaved && !LEGACY_KEYS.has(pageKey)) return true;
   return false;
+}
+
+export function visibleQuickActionKeys(quickActionKeys: string[] | null | undefined): string[] {
+  const keys = Array.isArray(quickActionKeys) ? quickActionKeys : [];
+  if (keys.includes(QUICK_ACCESS_MARKER)) {
+    return keys.filter((key) => key !== QUICK_ACCESS_MARKER);
+  }
+  return [...DEFAULT_QUICK_ACCESS_KEYS];
 }
 
 export function visibleDirectionPageKeys(pageKeys: string[]): string[] {

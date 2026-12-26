@@ -3,18 +3,65 @@
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { hrefAllowedByDirection } from "@/lib/directionAccessShared";
+import { DEFAULT_QUICK_ACCESS_KEYS, QUICK_ACCESS_OPTIONS } from "@/lib/constants";
 import {
   Plus,
   Target,
   Users,
   Receipt,
   Briefcase,
-
   UserPlus,
   ChevronDown,
+  LayoutDashboard,
+  PhoneCall,
+  Calendar,
+  Clock,
+  Building2,
 } from "lucide-react";
 
-export function QuickActionsMenu({ allowedHrefs = null }: { allowedHrefs?: string[] | null }) {
+const QUICK_ACCESS_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  NEW_PROSPECT: Target,
+  NEW_CLIENT: Users,
+  NEW_INVOICE: Receipt,
+  NEW_PROJECT: Briefcase,
+  CREATE_USER: UserPlus,
+  DASHBOARD: LayoutDashboard,
+  BASE_PROSPECTS: Users,
+  PROSPECTION: Target,
+  APPELS: PhoneCall,
+  RENDEZ_VOUS: Calendar,
+  RELANCES: Clock,
+  PRODUCTION_COMMERCIALE: Briefcase,
+  CLIENTS: Building2,
+  FACTURATION: Receipt,
+  PROJETS: Briefcase,
+};
+
+const QUICK_ACCESS_COLORS: Record<string, string> = {
+  NEW_PROSPECT: "text-blue-400 bg-blue-500/10",
+  NEW_CLIENT: "text-emerald-400 bg-emerald-500/10",
+  NEW_INVOICE: "text-amber-400 bg-amber-500/10",
+  NEW_PROJECT: "text-purple-400 bg-purple-500/10",
+  CREATE_USER: "text-violet-400 bg-violet-500/10",
+  DASHBOARD: "text-cyan-400 bg-cyan-500/10",
+  BASE_PROSPECTS: "text-sky-400 bg-sky-500/10",
+  PROSPECTION: "text-blue-400 bg-blue-500/10",
+  APPELS: "text-indigo-400 bg-indigo-500/10",
+  RENDEZ_VOUS: "text-fuchsia-400 bg-fuchsia-500/10",
+  RELANCES: "text-orange-400 bg-orange-500/10",
+  PRODUCTION_COMMERCIALE: "text-teal-400 bg-teal-500/10",
+  CLIENTS: "text-emerald-400 bg-emerald-500/10",
+  FACTURATION: "text-amber-400 bg-amber-500/10",
+  PROJETS: "text-purple-400 bg-purple-500/10",
+};
+
+export function QuickActionsMenu({
+  allowedHrefs = null,
+  allowedQuickActionKeys = null,
+}: {
+  allowedHrefs?: string[] | null;
+  allowedQuickActionKeys?: string[] | null;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -28,43 +75,14 @@ export function QuickActionsMenu({ allowedHrefs = null }: { allowedHrefs?: strin
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const actions = [
-    {
-      label: "Nouveau Prospect",
-      href: "/prospection?modal=new",
-      icon: Target,
-      color: "text-blue-400 bg-blue-500/10",
-      description: "Ajouter un lead dans le pipeline",
-    },
-    {
-      label: "Nouveau Client",
-      href: "/clients",
-      icon: Users,
-      color: "text-emerald-400 bg-emerald-500/10",
-      description: "Créer un dossier client signé",
-    },
-    {
-      label: "Nouvelle Facture",
-      href: "/facturation",
-      icon: Receipt,
-      color: "text-amber-400 bg-amber-500/10",
-      description: "Émettre une facture ou devis",
-    },
-    {
-      label: "Nouveau Projet Tech",
-      href: "/projets",
-      icon: Briefcase,
-      color: "text-purple-400 bg-purple-500/10",
-      description: "Lancer un projet Web ou Mobile",
-    },
-    {
-      label: "Créer un Utilisateur",
-      href: "/parametres/roles-permissions",
-      icon: UserPlus,
-      color: "text-violet-400 bg-violet-500/10",
-      description: "Ajouter un collaborateur ou accès",
-    },
-  ].filter((action) => hrefAllowedByDirection(action.href, allowedHrefs));
+  const selectedKeys = allowedQuickActionKeys ?? [...DEFAULT_QUICK_ACCESS_KEYS];
+  const actions = QUICK_ACCESS_OPTIONS.filter(
+    (action) => selectedKeys.includes(action.key) && hrefAllowedByDirection(action.href, allowedHrefs)
+  ).map((action) => ({
+    ...action,
+    icon: QUICK_ACCESS_ICONS[action.key] || Target,
+    color: QUICK_ACCESS_COLORS[action.key] || "text-blue-400 bg-blue-500/10",
+  }));
 
   return (
     <div className="relative" ref={menuRef}>
@@ -91,7 +109,10 @@ export function QuickActionsMenu({ allowedHrefs = null }: { allowedHrefs?: strin
             </span>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1 max-h-80 overflow-y-auto">
+            {actions.length === 0 && (
+              <p className="px-3 py-4 text-xs text-neutral-500">Aucun accès rapide autorisé.</p>
+            )}
             {actions.map((act) => {
               const Icon = act.icon;
               return (

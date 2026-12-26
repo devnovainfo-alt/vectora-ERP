@@ -45,6 +45,7 @@ interface HeaderProps {
   userName?: string;
   userRole?: string;
   allowedHrefs?: string[] | null;
+  allowedQuickActionKeys?: string[] | null;
 }
 
 interface NotificationItem {
@@ -57,7 +58,7 @@ interface NotificationItem {
   createdAt: Date | string;
 }
 
-export function Header({ userName, userRole, allowedHrefs = null }: HeaderProps) {
+export function Header({ userName, userRole, allowedHrefs = null, allowedQuickActionKeys = null }: HeaderProps) {
   const router = useRouter();
   const { toggleMobile } = useSidebar();
   const { setIsModalOpen } = useTheme();
@@ -252,7 +253,7 @@ export function Header({ userName, userRole, allowedHrefs = null }: HeaderProps)
         </button>
 
         {/* Quick Actions Menu (Nouveau prospect, facture, etc.) */}
-        <QuickActionsMenu allowedHrefs={allowedHrefs} />
+        <QuickActionsMenu allowedHrefs={allowedHrefs} allowedQuickActionKeys={allowedQuickActionKeys} />
 
         {/* Attendance Fast Tracking */}
         <HeaderAttendancePill />
