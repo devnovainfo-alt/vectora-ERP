@@ -307,11 +307,14 @@ export function Sidebar({
       userRole?.toLowerCase().includes("designer") ||
       userRole?.toLowerCase().includes("monteur"));
 
+  // Pages granted in Direction principale must all appear, even when the role menu omits them.
   let visibleGroups = ADMIN_NAV_GROUPS;
-  if (isCommercial) {
-    visibleGroups = COMMERCIAL_NAV_GROUPS;
-  } else if (isTechnician) {
-    visibleGroups = TECHNICIAN_NAV_GROUPS;
+  if (!allowedHrefs) {
+    if (isCommercial) {
+      visibleGroups = COMMERCIAL_NAV_GROUPS;
+    } else if (isTechnician) {
+      visibleGroups = TECHNICIAN_NAV_GROUPS;
+    }
   }
   visibleGroups = visibleGroups
     .map((group) => ({
