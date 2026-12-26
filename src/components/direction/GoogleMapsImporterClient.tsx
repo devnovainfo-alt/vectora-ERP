@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition, useMemo, useEffect } from "react";
+import React, { useState, useTransition, useMemo } from "react";
 import Link from "next/link";
 import {
   MapPin,
@@ -33,22 +33,18 @@ import {
   Check,
   Building,
   Upload,
-  Key,
   Copy,
   AlertTriangle,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
-  searchGoogleMapsProspectsAction,
   parseGoogleMapsTextAction,
   importGoogleMapsProspectsAction,
   checkProspectsDuplicatesAction,
-  testGoogleMapsApiKeyAction,
   type GoogleMapsProspectItem,
 } from "@/actions/googleMapsProspects";
 import { cleanDzPhone, formatDzPhoneDisplay } from "@/lib/phoneUtils";
 import { SECTORS, WILAYAS } from "@/lib/constants";
-import { WILAYA_COMMUNES, SECTOR_SUBCATEGORIES } from "@/lib/googleMapsConstants";
 
 interface UserOption {
   id: string;
@@ -61,93 +57,11 @@ interface GoogleMapsImporterClientProps {
   currentUserId: string;
 }
 
-const SECTOR_CARDS = [
-  { sector: "Cabinet médical", label: "Santé & Cliniques", icon: "🩺", desc: "Cliniques, Dentistes, Hôpitaux, Labos" },
-  { sector: "Industrie", label: "Industrie & Grossistes", icon: "🏭", desc: "Grossistes, Usines, Import-Export, BTP" },
-  { sector: "Immobilier", label: "Immobilier & BTP", icon: "🏢", desc: "Agences immo, Promoteurs, Bureaux études" },
-  { sector: "Hôtel", label: "Hôtels & Hébergement", icon: "🏨", desc: "Hôtels 3/4*, Résidences, Complexes" },
-  { sector: "Restaurant", label: "Restaurants & Cafés", icon: "🍽️", desc: "Restaurants, Pizzerias, Salons de thé" },
-  { sector: "Voyage", label: "Voyages & Omra", icon: "✈️", desc: "Agences voyages, Omra, Visas" },
-  { sector: "Éducation / Formation", label: "Écoles & Formations", icon: "🎓", desc: "Écoles privées, Centres formation, Langues" },
-  { sector: "Beauté", label: "Beauté & Cosmétique", icon: "💄", desc: "Salons coiffure, Spas, Parfumeries" },
-  { sector: "E-commerce", label: "Commerce & Showrooms", icon: "🛍️", desc: "Showrooms, Meubles, Électroménager" },
-  { sector: "Autre prestation", label: "Services & Entreprises", icon: "💼", desc: "Salles des fêtes, Cabinets juridiques, Audit" },
-];
-
 export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMapsImporterClientProps) {
-  const [activeTab, setActiveTab] = useState<"PASTE" | "FILE" | null>(null);
+  const [activeTab, setActiveTab] = useState<"PASTE" | "FILE" | null>("PASTE");
 
-  // Search State: Sector-First
-  const [selectedSector, setSelectedSector] = useState("Cabinet médical");
-  const [selectedSubCategory, setSelectedSubCategory] = useState("");
-  const [selectedWilaya, setSelectedWilaya] = useState("Alger");
-  const [selectedCommune, setSelectedCommune] = useState("Toutes les communes");
-  const [searchQuery, setSearchQuery] = useState(""); // optional refine keyword
-
-  // Advanced Search Filters State
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showRefineKeyword, setShowRefineKeyword] = useState(false);
-  const [onlyWithPhone, setOnlyWithPhone] = useState(true);
-  const [onlyWithoutWebsite, setOnlyWithoutWebsite] = useState(false);
-  const [onlyWithWebsite, setOnlyWithWebsite] = useState(false);
-  const [minRating, setMinRating] = useState<number>(0);
-  const [minReviews, setMinReviews] = useState<number>(0);
-
-  // Google Places API Key (optional)
-  const [showApiKeySettings, setShowApiKeySettings] = useState(false);
-  const [googleApiKey, setGoogleApiKey] = useState("");
-  const [isTestingApiKey, setIsTestingApiKey] = useState(false);
-  const [apiKeyTestResult, setApiKeyTestResult] = useState<{
-    success: boolean;
-    message: string;
-    apiType?: "NEW" | "LEGACY";
-    errorDetails?: string;
-  } | null>(null);
-  const [googleApiWarning, setGoogleApiWarning] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const savedKey = localStorage.getItem("crm_gplaces_api_key") || "";
-      if (savedKey) setGoogleApiKey(savedKey);
-    }
-  }, []);
-
-  const handleSaveApiKey = (key: string) => {
-    setGoogleApiKey(key);
-    setApiKeyTestResult(null);
-    setGoogleApiWarning(null);
-    if (typeof window !== "undefined") {
-      if (key.trim()) {
-        localStorage.setItem("crm_gplaces_api_key", key.trim());
-      } else {
-        localStorage.removeItem("crm_gplaces_api_key");
-      }
-    }
-  };
-
-  const handleTestApiKey = async () => {
-    if (!googleApiKey.trim()) {
-      setApiKeyTestResult({
-        success: false,
-        message: "Veuillez d'abord saisir une clé API.",
-      });
-      return;
-    }
-    setIsTestingApiKey(true);
-    setApiKeyTestResult(null);
-    try {
-      const res = await testGoogleMapsApiKeyAction(googleApiKey.trim());
-      setApiKeyTestResult(res);
-    } catch (err: any) {
-      setApiKeyTestResult({
-        success: false,
-        message: "Erreur de communication",
-        errorDetails: err?.message || "Impossible de joindre le serveur.",
-      });
-    } finally {
-      setIsTestingApiKey(false);
-    }
-  };
+  const selectedSector = "Cabinet médical";
+  const selectedWilaya = "Alger";
 
   // Paste Mode State
   const [pastedText, setPastedText] = useState("");
@@ -176,106 +90,6 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
 
   // Notification / Toast
   const [feedback, setFeedback] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
-
-  // Communes list according to chosen wilaya
-  const availableCommunes = useMemo(() => {
-    return WILAYA_COMMUNES[selectedWilaya] || ["Toutes les communes"];
-  }, [selectedWilaya]);
-
-  // Subcategories according to chosen sector
-  const availableSubCategories = useMemo(() => {
-    return SECTOR_SUBCATEGORIES[selectedSector] || [];
-  }, [selectedSector]);
-
-  // Count active advanced filters
-  const activeFiltersCount = useMemo(() => {
-    let count = 0;
-    if (selectedCommune !== "Toutes les communes") count++;
-    if (selectedSubCategory) count++;
-    if (onlyWithPhone) count++;
-    if (onlyWithoutWebsite) count++;
-    if (onlyWithWebsite) count++;
-    if (minRating > 0) count++;
-    if (minReviews > 0) count++;
-    if (searchQuery.trim()) count++;
-    return count;
-  }, [
-    selectedCommune,
-    selectedSubCategory,
-    onlyWithPhone,
-    onlyWithoutWebsite,
-    onlyWithWebsite,
-    minRating,
-    minReviews,
-    searchQuery,
-  ]);
-
-  // Search Action: Direct by Sector
-  const handleSearch = () => {
-    if (!selectedSector) return;
-    setFeedback(null);
-    startSearching(async () => {
-      try {
-        const res = await searchGoogleMapsProspectsAction({
-          sector: selectedSector,
-          subCategory: selectedSubCategory,
-          query: searchQuery.trim(),
-          wilaya: selectedWilaya,
-          commune: selectedCommune,
-          onlyWithPhone,
-          onlyWithoutWebsite,
-          onlyWithWebsite,
-          minRating: minRating > 0 ? minRating : undefined,
-          minReviews: minReviews > 0 ? minReviews : undefined,
-          limit: 100,
-          googleApiKey: googleApiKey.trim() || undefined,
-        });
-
-        if (res.googleApiStatus?.error) {
-          setGoogleApiWarning(res.googleApiStatus.error);
-        } else {
-          setGoogleApiWarning(null);
-        }
-
-        if (res.success && res.prospects) {
-          setProspects(res.prospects);
-          // Select only non-duplicates by default
-          const initialSelection: Record<string, boolean> = {};
-          res.prospects.forEach((p) => {
-            if (!p.isDuplicate && p.phone) {
-              initialSelection[p.id] = true;
-            }
-          });
-          setSelectedIds(initialSelection);
-
-          if (res.prospects.length === 0) {
-            setFeedback({
-              type: "info",
-              message: `Aucun établissement trouvé pour le secteur "${selectedSector}"${
-                selectedSubCategory ? ` (${selectedSubCategory})` : ""
-              } à ${selectedWilaya}${
-                selectedCommune !== "Toutes les communes" ? ` (${selectedCommune})` : ""
-              }. Vous pouvez élargir les critères ou cliquer sur "Ouvrir sur Maps" puis utiliser le "📋 Coller 1-Clic".`,
-            });
-          } else {
-            const newCount = res.prospects.filter((p) => !p.isDuplicate).length;
-            const apiNotice = res.googleApiStatus?.success
-              ? " via Google Places"
-              : " via OpenStreetMap, car Google Places n'a pas renvoyé de fiches";
-            setFeedback({
-              type: "success",
-              message: `${res.prospects.length} établissements trouvés${apiNotice} dans le secteur "${selectedSector}" (${newCount} nouveaux prospects prêts à importer).`,
-            });
-          }
-        }
-      } catch (err: any) {
-        setFeedback({
-          type: "error",
-          message: err?.message || "Erreur lors de la recherche du secteur Google Maps.",
-        });
-      }
-    });
-  };
 
   // Parse Pasted Text Action
   const handleParsePasted = () => {
@@ -340,8 +154,8 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
         try {
           const res = await parseGoogleMapsTextAction({
             rawText: text,
-            defaultWilaya: selectedWilaya,
-            defaultSector: selectedSector,
+            defaultWilaya: pasteWilaya,
+            defaultSector: pasteSector,
           });
 
           if (res.success && res.prospects) {
@@ -677,150 +491,6 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
         </div>
       </div>
 
-      {/* Google Places search */}
-      <div className="p-6 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-5 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div>
-              <div className="text-xs font-black text-blue-300 uppercase tracking-wider flex items-center gap-1.5">
-                <Search className="w-4 h-4 text-blue-400" />
-                Recherche Google Places
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowApiKeySettings(true)}
-              className="px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-semibold cursor-pointer shrink-0"
-            >
-              {googleApiKey ? "Clé Places enregistrée" : "Ajouter la clé Places"}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-            {SECTOR_CARDS.map((card) => (
-              <button
-                key={card.sector}
-                type="button"
-                onClick={() => {
-                  setSelectedSector(card.sector);
-                  setSelectedSubCategory("");
-                }}
-                className={`text-left p-3 rounded-xl border transition cursor-pointer ${
-                  selectedSector === card.sector
-                    ? "bg-blue-600/20 border-blue-500/50 text-neutral-100"
-                    : "bg-neutral-950/60 border-neutral-800 text-neutral-300 hover:border-neutral-600"
-                }`}
-              >
-                <div className="text-base leading-none">{card.icon}</div>
-                <div className="text-[11px] font-bold mt-1.5">{card.label}</div>
-                <div className="text-[10px] text-neutral-500 mt-0.5 hidden md:block">{card.desc}</div>
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <label className="space-y-1.5">
-              <span className="text-[11px] font-semibold text-neutral-400">Spécialité</span>
-              <select
-                value={selectedSubCategory}
-                onChange={(e) => setSelectedSubCategory(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200"
-              >
-                <option value="">Tout le secteur</option>
-                {availableSubCategories.map((sub) => (
-                  <option key={sub.query} value={sub.query}>
-                    {sub.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="space-y-1.5">
-              <span className="text-[11px] font-semibold text-neutral-400">Wilaya</span>
-              <select
-                value={selectedWilaya}
-                onChange={(e) => {
-                  setSelectedWilaya(e.target.value);
-                  setSelectedCommune("Toutes les communes");
-                }}
-                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200"
-              >
-                {WILAYAS.map((wilaya) => (
-                  <option key={wilaya} value={wilaya}>
-                    {wilaya}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="space-y-1.5">
-              <span className="text-[11px] font-semibold text-neutral-400">Commune</span>
-              <select
-                value={selectedCommune}
-                onChange={(e) => setSelectedCommune(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200"
-              >
-                {availableCommunes.map((commune) => (
-                  <option key={commune} value={commune}>
-                    {commune}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-300">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyWithPhone}
-                onChange={(e) => setOnlyWithPhone(e.target.checked)}
-              />
-              Uniquement avec téléphone
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyWithoutWebsite}
-                onChange={(e) => {
-                  setOnlyWithoutWebsite(e.target.checked);
-                  if (e.target.checked) setOnlyWithWebsite(false);
-                }}
-              />
-              Sans site web
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyWithWebsite}
-                onChange={(e) => {
-                  setOnlyWithWebsite(e.target.checked);
-                  if (e.target.checked) setOnlyWithoutWebsite(false);
-                }}
-              />
-              Avec site web
-            </label>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSearch}
-            disabled={isSearching || !selectedSector}
-            className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {isSearching ? (
-              <>
-                <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Recherche en cours...</span>
-              </>
-            ) : (
-              <>
-                <Search className="w-4 h-4" />
-                <span>Rechercher les prospects</span>
-              </>
-            )}
-          </button>
-      </div>
-
       {/* Mode Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-1">
         <div className="flex items-center gap-1 sm:gap-2">
@@ -868,150 +538,8 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
             <span>📋 Coller 1-Clic</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowApiKeySettings(!showApiKeySettings)}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
-              googleApiKey
-                ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
-                : "bg-neutral-800/80 hover:bg-neutral-750 text-neutral-300 border-neutral-700"
-            }`}
-            title="Configurer une clé API Google Places officielle"
-          >
-            <Key className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden md:inline">Clé API Google</span>
-            {googleApiKey && <span className="w-2 h-2 rounded-full bg-emerald-400" />}
-          </button>
         </div>
       </div>
-
-      {/* Google Places API Key Settings Panel */}
-      {showApiKeySettings && (
-        <div className="p-5 rounded-2xl bg-neutral-950 border border-amber-500/30 space-y-3.5 animate-in fade-in slide-in-from-top-2 shadow-xl">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-850 pb-2.5">
-            <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
-              <Key className="w-4 h-4" />
-              Configuration Clé API Google Places
-            </span>
-            <span className="text-[11px] text-neutral-400">
-              Offre Google Cloud : 200$/mois offerts (~40 000 requêtes gratuites)
-            </span>
-          </div>
-
-          <p className="text-xs text-neutral-300 leading-relaxed">
-            La clé API Google Places permet au CRM d&apos;interroger directement les serveurs officiels de Google Maps pour récupérer 100% des coordonnées (téléphones fixes/mobiles vérifiés, adresses exactes, notes et sites web).
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <div className="relative flex-1">
-              <input
-                type="text"
-                value={googleApiKey}
-                onChange={(e) => handleSaveApiKey(e.target.value)}
-                placeholder="Collez votre clé Google Cloud (ex: AIzaSy...)"
-                className="w-full px-3 py-2 text-xs bg-neutral-900 border border-neutral-750 rounded-xl text-neutral-200 font-mono focus:outline-none focus:border-amber-500 transition"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleTestApiKey}
-              disabled={isTestingApiKey || !googleApiKey.trim()}
-              className="px-4 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-neutral-950 transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-            >
-              {isTestingApiKey ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Test en cours...</span>
-                </>
-              ) : (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Tester la clé</span>
-                </>
-              )}
-            </button>
-
-            {googleApiKey && (
-              <button
-                type="button"
-                onClick={() => handleSaveApiKey("")}
-                className="px-3 py-2 text-xs text-rose-400 hover:text-rose-300 border border-neutral-800 rounded-xl transition cursor-pointer"
-              >
-                Supprimer
-              </button>
-            )}
-          </div>
-
-          {/* Test Diagnostic Result */}
-          {apiKeyTestResult && (
-            <div
-              className={`p-3.5 rounded-xl border text-xs space-y-1.5 animate-in fade-in ${
-                apiKeyTestResult.success
-                  ? "bg-emerald-950/40 border-emerald-500/40 text-emerald-200"
-                  : "bg-rose-950/40 border-rose-500/40 text-rose-200"
-              }`}
-            >
-              <div className="flex items-center gap-2 font-bold text-xs">
-                {apiKeyTestResult.success ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 text-rose-400" />
-                )}
-                <span>{apiKeyTestResult.message}</span>
-              </div>
-              {apiKeyTestResult.errorDetails && (
-                <p className="text-[11px] leading-relaxed opacity-90 pl-6">
-                  {apiKeyTestResult.errorDetails}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Educational Diagnostic Guide */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-neutral-850 text-xs">
-            <div className="p-3 rounded-xl bg-neutral-900/60 border border-neutral-800 space-y-1.5">
-              <div className="font-bold text-amber-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                Pourquoi Google Cloud peut refuser la clé ?
-              </div>
-              <ul className="list-disc list-inside text-[11px] text-neutral-400 space-y-1">
-                <li>
-                  <strong className="text-neutral-300">Places API désactivée :</strong> Activez &quot;Places API&quot; et &quot;Places API (New)&quot; dans votre console Google Cloud.
-                </li>
-                <li>
-                  <strong className="text-neutral-300">Facturation obligatoire :</strong> Google exige d&apos;activer la facturation (carte bancaire), même si vous avez 200$/mois offerts.
-                </li>
-                <li>
-                  <strong className="text-neutral-300">Restriction de clé HTTP :</strong> Ne restreignez pas la clé par domaine web (le CRM l&apos;appelle depuis le serveur). Réglez sur &quot;Aucune&quot; ou &quot;Adresses IP&quot;.
-                </li>
-                <li>
-                  <strong className="text-neutral-300">Clé Gemini non compatible :</strong> Une clé commençant par <code className="text-amber-400">AQ.</code> est pour l&apos;IA Gemini, pas pour Google Maps.
-                </li>
-              </ul>
-            </div>
-
-            <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/20 space-y-1.5">
-              <div className="font-bold text-emerald-300 flex items-center gap-1.5">
-                <ClipboardPaste className="w-3.5 h-3.5 text-emerald-400" />
-                Alternative 100% Gratuite (Sans carte bancaire) :
-              </div>
-              <p className="text-[11px] text-neutral-300 leading-relaxed">
-                Vous n&apos;avez pas de compte Google Cloud ? Utilisez la méthode la plus populaire :
-              </p>
-              <ol className="list-decimal list-inside text-[11px] text-neutral-400 space-y-1">
-                <li>Cliquez sur le bouton bleu <strong className="text-blue-300">&quot;Ouvrir sur Maps&quot;</strong>.</li>
-                <li>Sur Google Maps, faites <strong className="text-neutral-200">Ctrl+A</strong> puis <strong className="text-neutral-200">Ctrl+C</strong> pour tout copier.</li>
-                <li>Revenez ici et cliquez sur <strong className="text-emerald-300">&quot;📋 Coller 1-Clic&quot;</strong>.</li>
-              </ol>
-              <div className="text-[10px] text-emerald-400/80 font-medium">
-                👉 Vous obtenez instantanément tous les prospects avec leurs numéros réels sans payer aucun frais API !
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
 
       {/* Mode 2: Paste Form */}
       {activeTab === "PASTE" && (
@@ -1181,38 +709,6 @@ BP 12 5 Route de l'Aéroport, Bab Ezzouar
         </div>
       )}
 
-      {/* Google API Diagnostic Warning Banner */}
-      {googleApiWarning && (
-        <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-start gap-3 shadow-md animate-in fade-in">
-          <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-          <div className="space-y-1.5 flex-1">
-            <div className="font-bold text-amber-300 flex items-center justify-between">
-              <span>Diagnostic Clé Google Places API</span>
-              <button
-                type="button"
-                onClick={() => setGoogleApiWarning(null)}
-                className="text-[11px] text-amber-400/70 hover:text-amber-200 cursor-pointer"
-              >
-                Ignorer
-              </button>
-            </div>
-            <p className="text-[11px] leading-relaxed text-amber-200/90">{googleApiWarning}</p>
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setShowApiKeySettings(true)}
-                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold border border-amber-500/30 cursor-pointer"
-              >
-                ⚙️ Vérifier / Corriger la clé
-              </button>
-              <span className="text-neutral-400">
-                💡 Les résultats ci-dessous ont été complétés via l&apos;annuaire de secours.
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Feedback Alert */}
       {feedback && (
         <div
@@ -1256,14 +752,7 @@ BP 12 5 Route de l'Aéroport, Bab Ezzouar
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <a
                     href={`https://www.google.com/search?tbm=lcl&q=${encodeURIComponent(
-                      [
-                        selectedSubCategory || selectedSector,
-                        selectedCommune !== "Toutes les communes" ? selectedCommune : "",
-                        selectedWilaya,
-                        "Algérie",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")
+                      [pasteSector, pasteWilaya, "Algérie"].filter(Boolean).join(" ")
                     )}&hl=fr`}
                     target="_blank"
                     rel="noopener noreferrer"
