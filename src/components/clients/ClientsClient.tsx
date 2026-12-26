@@ -184,12 +184,14 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // Direct links from global search and chat can target clients of any status.
+  const [selectedStatus, setSelectedStatus] = useState(initialSearch ? "" : "ACTIVE");
   React.useEffect(() => {
     if (initialSearch) {
       setSearch(initialSearch);
+      setSelectedStatus("");
     }
   }, [initialSearch]);
-  const [selectedStatus, setSelectedStatus] = useState("");
   const [selectedSector, setSelectedSector] = useState("");
   const [selectedOffer, setSelectedOffer] = useState("");
 
