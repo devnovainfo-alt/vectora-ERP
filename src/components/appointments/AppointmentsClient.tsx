@@ -15,6 +15,7 @@ import {
   AppointmentStatus,
   OfferType,
   CallResult,
+  TaskStatus,
 } from "@prisma/client";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -35,7 +36,7 @@ import {
   deleteAppointmentAction,
   sendAppointmentCalendarInviteAction,
 } from "@/actions/appointments";
-import { createTaskAction } from "@/actions/production";
+import { createTaskAction, updateTaskStatusAction } from "@/actions/production";
 import { convertProspectToClient } from "@/actions/prospects";
 import {
   CustomOfferConfigurator,
@@ -151,6 +152,8 @@ interface Props {
   currentUserId?: string;
   canCreateMeeting?: boolean;
   canManageCalendarTasks?: boolean;
+  isAdmin?: boolean;
+  isCommercial?: boolean;
   calendarTasks?: CalendarTaskItem[];
 }
 
@@ -201,9 +204,13 @@ export function AppointmentsClient({
   currentUserId,
   canCreateMeeting = true,
   canManageCalendarTasks = false,
+  isAdmin = false,
+  isCommercial = false,
   calendarTasks = [],
 }: Props) {
+  const showCalendarTasks = canManageCalendarTasks || isAdmin || isCommercial;
   const [tasks, setTasks] = useState<CalendarTaskItem[]>(calendarTasks);
+  const [selectedTask, setSelectedTask] = useState<CalendarTaskItem | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskClientId, setTaskClientId] = useState("");
   const [taskFeedback, setTaskFeedback] = useState<string | null>(null);
@@ -954,7 +961,7 @@ export function AppointmentsClient({
   }, [tasks, selectedDayDateStr]);
 
   const handleCreateTaskFromAppointment = async () => {
-    if (!selectedAppointment || !canManageCalendarTasks) return;
+    if (!selectedAppointment || !showCalendarTasks) return;
     if (!taskTitle.trim()) {
       setTaskFeedback("Indiquez le titre de la tâche.");
       return;
@@ -973,7 +980,7 @@ export function AppointmentsClient({
         title: taskTitle.trim(),
         dueDate: due,
         description: `Tâche ajoutée depuis le rendez-vous « ${selectedAppointment.title} ».`,
-        domain: "TECH",
+        domain: isCommercial ? "COMMERCIAL" : "TECH",
       });
       if (result.success && result.task) {
         const created = result.task;
@@ -1007,13 +1014,15 @@ export function AppointmentsClient({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex items-center gap-2">
-              Gestion & Organisation des Rendez-vous
+              {isCommercial ? "Calendrier commercial" : "Gestion & Organisation des Rendez-vous"}
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 font-semibold">
                 {filteredAppointments.length} RDV {selectedCommercialId === "ALL" ? "au total" : "filtré(s)"}
               </span>
             </h1>
             <p className="text-xs text-neutral-400 mt-1">
-              Agenda commercial interactif : visualisez, planifiez et convertissez vos prospects en clients officiels
+              {isCommercial
+                ? "Rendez-vous, relances et tâches commerciales dans un seul calendrier."
+                : "Agenda commercial interactif : visualisez, planifiez et convertissez vos prospects en clients officiels"}
             </p>
           </div>
 
@@ -1367,7 +1376,7 @@ export function AppointmentsClient({
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 font-normal">
                   {monthAppointmentsCount} RDV ce mois-ci
                 </span>
-                {canManageCalendarTasks && (
+                {showCalendarTasks && (
                   <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 font-normal">
                     {tasks.filter((task) => calendarTaskDate(task).startsWith(`${year}-${String(month + 1).padStart(2, "0")}`)).length} tâches
                   </span>
@@ -1547,13 +1556,18 @@ export function AppointmentsClient({
                     })}
 
                     {dayItem.tasks.slice(0, 2).map((task) => (
-                      <div
+                      <button
                         key={task.id}
-                        className="px-1.5 py-1 rounded-md text-[10px] font-medium border bg-cyan-500/15 text-cyan-200 border-cyan-500/30 truncate"
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedTask(task);
+                        }}
+                        className="w-full text-left px-1.5 py-1 rounded-md text-[10px] font-medium border bg-cyan-500/15 text-cyan-200 border-cyan-500/30 truncate cursor-pointer"
                         title={`${task.title}${task.clientName ? ` — ${task.clientName}` : ""}`}
                       >
                         Tâche · {task.title}
-                      </div>
+                      </button>
                     ))}
                     {dayItem.tasks.length > 2 && (
                       <div className="text-[9px] font-bold text-cyan-300 text-center">
@@ -1818,10 +1832,15 @@ export function AppointmentsClient({
             <div className="space-y-2">
               <p className="text-xs font-semibold text-cyan-300">Tâches du calendrier ({selectedDayTasks.length})</p>
               {selectedDayTasks.map((task) => (
-                <div key={task.id} className="px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-xs text-cyan-100">
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => setSelectedTask(task)}
+                  className="w-full text-left px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-xs text-cyan-100 cursor-pointer"
+                >
                   <span className="font-semibold">{task.title}</span>
                   {task.clientName && <span className="text-cyan-300/80"> — {task.clientName}</span>}
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -2553,7 +2572,7 @@ export function AppointmentsClient({
               </div>
             </div>
 
-            {canManageCalendarTasks && (
+            {showCalendarTasks && (
               <div className="p-4 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-3">
                 <div>
                   <h4 className="text-xs font-bold text-neutral-100">Ajouter une tâche</h4>
@@ -2615,6 +2634,45 @@ export function AppointmentsClient({
               >
                 Fermer
               </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={!!selectedTask}
+        onClose={() => setSelectedTask(null)}
+        title={selectedTask?.title || "Tâche"}
+        description={selectedTask?.clientName || "Tâche du calendrier"}
+      >
+        {selectedTask && (
+          <div className="space-y-3">
+            <p className="text-xs text-neutral-400">Statut actuel : {selectedTask.status}</p>
+            <div className="flex flex-wrap gap-2">
+              {([
+                [TaskStatus.TODO, "À faire"],
+                [TaskStatus.IN_PROGRESS, "En cours"],
+                [TaskStatus.COMPLETED, "Terminée"],
+              ] as const).map(([status, label]) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={async () => {
+                    const result = await updateTaskStatusAction(selectedTask.id, status);
+                    if (result.success) {
+                      setTasks((prev) => prev.map((task) => (task.id === selectedTask.id ? { ...task, status } : task)));
+                      setSelectedTask((prev) => (prev ? { ...prev, status } : prev));
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                    selectedTask.status === status
+                      ? "bg-cyan-500/20 text-cyan-100 border-cyan-500/40"
+                      : "bg-neutral-900 text-neutral-300 border-neutral-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
         )}

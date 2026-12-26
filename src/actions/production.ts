@@ -264,6 +264,7 @@ export async function updateTaskStatusAction(id: string, status: TaskStatus) {
   revalidatePath("/dashboard");
   revalidatePath("/equipes");
   revalidatePath("/calendrier-technicien");
+  revalidatePath("/rendez-vous");
 
   return { success: true, task };
 }
@@ -1021,6 +1022,51 @@ export async function getTechnicianCalendarData(params?: {
     month: targetMonth,
     year: targetYear,
   };
+}
+
+/** Tâches commerciales affichées dans le calendrier unique du rôle commercial. */
+export async function getCommercialAppointmentCalendarTasks() {
+  const user = await requireAuth();
+  if (user.role !== "SALES_REP") return [];
+
+  const tasks = await prisma.projectTask.findMany({
+    where: {
+      domain: "COMMERCIAL",
+      project: {
+        OR: [
+          { client: { status: { in: ["ACTIVE", "IN_PREPARATION"] } } },
+          {
+            status: {
+              in: ["IN_PRODUCTION", "PLANNING", "NEW_REQUEST", "CLIENT_VALIDATION", "REVISION"],
+            },
+          },
+        ],
+      },
+    },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      dueDate: true,
+      createdAt: true,
+      project: {
+        select: {
+          client: { select: { id: true, companyName: true } },
+        },
+      },
+    },
+    orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+  });
+
+  return tasks.map((task) => ({
+    id: task.id,
+    title: task.title,
+    status: task.status,
+    dueDate: task.dueDate ? task.dueDate.toISOString() : null,
+    createdAt: task.createdAt.toISOString(),
+    clientId: task.project.client?.id || null,
+    clientName: task.project.client?.companyName || null,
+  }));
 }
 
 /** Tâches du calendrier technicien, pour les profils qui ont aussi accès au calendrier des rendez-vous. */
