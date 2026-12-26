@@ -61,5 +61,6 @@ next-env.d.ts
 /mobile/ios/DerivedData
 /mobile/dist
 *.apk
+!/mobile/releases/Vectora-ERP.apk
 *.aab
 *.ipa
