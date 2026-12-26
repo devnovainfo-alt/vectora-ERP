@@ -10,6 +10,8 @@ import { buildGoogleCalendarUrl } from "@/lib/googleCalendar";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { addRemarkEntry, getLatestRemarkText } from "@/lib/remarks";
 import { buildRdvFollowUpSchedule, RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
+import { isProspectNotInterested } from "@/lib/followup-eligibility";
+import { closeNotInterestedFollowUps, isClientNotInterested } from "@/lib/close-not-interested-followups";
 
 /**
  * Crée (de manière idempotente) les relances post-RDV :
@@ -30,6 +32,19 @@ async function syncSingleAppointmentFollowUps(params: {
     return 0;
   }
   if (!prospectId && !clientId) {
+    return 0;
+  }
+
+  if (prospectId) {
+    const prospect = await prisma.prospect.findUnique({
+      where: { id: prospectId },
+      select: { rawState: true, callStatus: true, status: true },
+    });
+    if (prospect && isProspectNotInterested(prospect)) {
+      return 0;
+    }
+  }
+  if (clientId && (await isClientNotInterested(clientId))) {
     return 0;
   }
 
@@ -615,6 +630,11 @@ export async function getPostAppointmentFollowUps(params: {
   const user = await requireAuth();
 
   await syncPostAppointmentFollowUpsInternal(user.id);
+  try {
+    await closeNotInterestedFollowUps();
+  } catch (closeErr) {
+    console.error("Close not-interested follow-ups error:", closeErr);
+  }
 
   const whereClause: any = {
     OR: RDV_FOLLOWUP_WHERE_OR,
@@ -664,12 +684,21 @@ export async function getPostAppointmentFollowUps(params: {
     orderBy: { scheduledAt: "asc" },
   });
 
-  return followUps;
+  return followUps.filter((followUp) => {
+    if (followUp.status !== FollowUpStatus.SCHEDULED) return true;
+    if (followUp.prospect && isProspectNotInterested(followUp.prospect)) return false;
+    return true;
+  });
 }
 
 export async function getPostAppointmentFollowUpsCount() {
   const user = await requireAuth();
   await syncPostAppointmentFollowUpsInternal(user.id);
+  try {
+    await closeNotInterestedFollowUps();
+  } catch (closeErr) {
+    console.error("Close not-interested follow-ups error:", closeErr);
+  }
   const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
 
   return prisma.followUp.count({

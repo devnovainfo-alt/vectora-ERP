@@ -9,6 +9,12 @@ import { mapCallStatusToCallData } from "@/lib/utils";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
 import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata } from "@/lib/remarks";
+import {
+  isProspectContactedForRelance,
+  isProspectNotInterested,
+  normalizeFollowUpLabel,
+} from "@/lib/followup-eligibility";
+import { closeNotInterestedFollowUps } from "@/lib/close-not-interested-followups";
 import { awardClientSigningCommissionAction } from "@/actions/rh";
 import * as XLSX from "xlsx";
 import fs from "fs";
@@ -553,7 +559,10 @@ export async function updateProspect(
         });
       }
 
-      if (callData.answered && !updatePayload.status) {
+      if (callData.result === CallResult.NOT_INTERESTED && !updatePayload.status) {
+        updatePayload.status = ProspectStatus.NOT_INTERESTED;
+        updatePayload.rawState = "PAS INTERESSE";
+      } else if (callData.answered && !updatePayload.status) {
         updatePayload.status = ProspectStatus.CONTACTED;
       }
     }
@@ -746,7 +755,10 @@ export async function updateProspectField(
           });
         }
 
-        if (callData.answered) {
+        if (callData.result === CallResult.NOT_INTERESTED) {
+          updateData.status = ProspectStatus.NOT_INTERESTED;
+          updateData.rawState = "PAS INTERESSE";
+        } else if (callData.answered) {
           updateData.status = ProspectStatus.CONTACTED;
         }
       }
@@ -1007,71 +1019,6 @@ function normalizeCompanyNameForDedupe(name: string | null | undefined): string 
 }
 
 /**
- * Critère d'éligibilité pour mettre un prospect dans la relance :
- * - Tous les prospects CONTACTÉS sont mis en relance automatique (+3j, +7j, +15j)
- * - À l'exception stricte de :
- *   1) PAS DE CONTACT (Pas de réponse, injoignable, non effectué...)
- *   2) PAS INTERESSE (Refus, sans suite...)
- *   3) Déjà converti en client officiel
- */
-function isProspectContactedForRelance(
-  rawState?: string | null,
-  callStatus?: string | null,
-  status?: ProspectStatus | null
-): boolean {
-  const rs = (rawState || "").toUpperCase().trim();
-  const cs = (callStatus || "").toUpperCase().trim();
-  const st = status || ProspectStatus.NEW;
-
-  // 1. NE PAS METTRE DANS LA RELANCE : PAS DE CONTACT
-  if (
-    rs.includes("PAS DE CONTACT") ||
-    cs === "PAS DE CONTACT" ||
-    cs === "PAS DE REPONSE" ||
-    cs === "INJOIGNABLE" ||
-    cs === "NE REPEND PAS" ||
-    cs === "OCCUPE" ||
-    cs === "NON EFFECTUE"
-  ) {
-    return false;
-  }
-
-  // 2. NE PAS METTRE DANS LA RELANCE : PAS INTERESSE
-  if (
-    rs.includes("PAS INTERESSE") ||
-    rs.includes("REFUS") ||
-    st === ProspectStatus.NOT_INTERESTED
-  ) {
-    return false;
-  }
-
-  // 3. Déjà converti en client officiel ou géré via relance post-RDV
-  if (
-    st === ProspectStatus.CONVERTED ||
-    rs.includes("CONVERTI") ||
-    rs.includes("RDV EFFECTUE") ||
-    rs.includes("RDV ANNULE")
-  ) {
-    return false;
-  }
-
-  // 4. TOUT PROSPECT CONTACTÉ EST MIS DANS LA RELANCE
-  return (
-    cs === "EFFECTUE" ||
-    cs === "A RAPPELER" ||
-    rs.includes("INTERESSE") ||
-    rs.includes("INTERRESE") ||
-    rs.includes("A RAPPELER") ||
-    rs.includes("RDV") ||
-    rs.includes("JSP") ||
-    rs.includes("EFFECTUE") ||
-    st === ProspectStatus.INTERESTED ||
-    st === ProspectStatus.MEETING_SCHEDULED ||
-    st === ProspectStatus.CONTACTED
-  );
-}
-
-/**
  * Synchronise les relances pour un prospect unique lors de modifications
  */
 export async function syncSingleProspectFollowUp(prospectId: string, assignedUserId?: string) {
@@ -1125,23 +1072,35 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
         });
       }
     } else {
+      const notInterested = isProspectNotInterested(p);
+      const rawState = normalizeFollowUpLabel(p.rawState);
+      const callStatus = normalizeFollowUpLabel(p.callStatus);
       const isExempt =
-        (p.rawState && (p.rawState.includes("PAS DE CONTACT") || p.rawState.includes("PAS INTERESSE"))) ||
-        (p.callStatus && (p.callStatus.includes("PAS") || p.callStatus.includes("INJOIGNABLE") || p.callStatus.includes("OCCUPE") || p.callStatus === "PAS DE CONTACT")) ||
-        p.status === ProspectStatus.NOT_INTERESTED;
+        notInterested ||
+        rawState.includes("PAS DE CONTACT") ||
+        callStatus.includes("PAS") ||
+        callStatus.includes("INJOIGNABLE") ||
+        callStatus.includes("OCCUPE") ||
+        callStatus === "PAS DE CONTACT";
 
       if (isExempt && p.followUps.length > 0) {
         await prisma.followUp.updateMany({
           where: {
             prospectId: p.id,
             status: FollowUpStatus.SCHEDULED,
-            NOT: {
-              OR: RDV_FOLLOWUP_WHERE_OR,
-            },
+            ...(notInterested
+              ? {}
+              : {
+                  NOT: {
+                    OR: RDV_FOLLOWUP_WHERE_OR,
+                  },
+                }),
           },
           data: {
             status: FollowUpStatus.LOST,
-            notes: "Relance clôturée : Prospect 'Pas de contact' ou 'Pas intéressé'",
+            notes: notInterested
+              ? "Relance clôturée : contact marqué pas intéressé"
+              : "Relance clôturée : Prospect 'Pas de contact' ou 'Pas intéressé'",
           },
         });
       }
@@ -1267,7 +1226,9 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
       });
     }
 
-    return { synced, cancelled: ineligibles.length };
+    const closedNotInterested = await closeNotInterestedFollowUps();
+
+    return { synced, cancelled: ineligibles.length + closedNotInterested };
   } catch (err) {
     console.error("Error in autoSyncFollowUpsInternal:", err);
     return { synced: 0, cancelled: 0 };
@@ -1325,15 +1286,15 @@ function parseExcelDate(val: any): Date | null {
 
 function mapRawStateToProspectStatus(rawState?: string): ProspectStatus {
   if (!rawState) return ProspectStatus.NEW;
-  const s = rawState.toUpperCase().trim();
+  const s = normalizeFollowUpLabel(rawState);
+  if (isProspectNotInterested({ rawState }) || s.includes("PAS INTER") || s.includes("REFUS") || s.includes("NON")) {
+    return ProspectStatus.NOT_INTERESTED;
+  }
   if (s.includes("INTER") || s.includes("INTERRESE") || s.includes("INTERESSE")) {
     return ProspectStatus.INTERESTED;
   }
   if (s.includes("RDV") || s.includes("RENDEZ")) {
     return ProspectStatus.MEETING_SCHEDULED;
-  }
-  if (s.includes("PAS INTER") || s.includes("REFUS") || s.includes("NON")) {
-    return ProspectStatus.NOT_INTERESTED;
   }
   if (s.includes("CONVERTI") || s.includes("CLIENT") || s.includes("SIGNE")) {
     return ProspectStatus.CONVERTED;

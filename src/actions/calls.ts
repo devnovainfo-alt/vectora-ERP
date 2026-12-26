@@ -7,6 +7,7 @@ import { CallResult, ProspectStatus, FollowUpStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { mapCallStatusToCallData } from "@/lib/utils";
 import { syncSingleProspectFollowUp } from "@/actions/prospects";
+import { closeScheduledFollowUpsForContact } from "@/lib/close-not-interested-followups";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 
@@ -98,15 +99,23 @@ export async function logCallAction(data: {
 
     // Auto-synchronisation immédiate et automatique des relances
     await syncSingleProspectFollowUp(data.prospectId, user.id);
-  } else if (data.clientId && data.comment?.trim()) {
-    const client = await prisma.client.findUnique({
-      where: { id: data.clientId },
-      select: { notes: true },
-    });
-    await prisma.client.update({
-      where: { id: data.clientId },
-      data: { notes: appendRemarkToNotes(client?.notes, data.comment.trim(), user.name) },
-    });
+    if (data.result === CallResult.NOT_INTERESTED) {
+      await closeScheduledFollowUpsForContact({ prospectId: data.prospectId });
+    }
+  } else if (data.clientId) {
+    if (data.result === CallResult.NOT_INTERESTED) {
+      await closeScheduledFollowUpsForContact({ clientId: data.clientId });
+    }
+    if (data.comment?.trim()) {
+      const client = await prisma.client.findUnique({
+        where: { id: data.clientId },
+        select: { notes: true },
+      });
+      await prisma.client.update({
+        where: { id: data.clientId },
+        data: { notes: appendRemarkToNotes(client?.notes, data.comment.trim(), user.name) },
+      });
+    }
   }
 
   await createAuditLog({

@@ -11,6 +11,7 @@ import {
 } from "@/lib/goals-sync";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { isVirginProspect } from "@/lib/utils";
+import { closeNotInterestedFollowUps } from "@/lib/close-not-interested-followups";
 
 export interface DashboardMetricsResult {
   role: string;
@@ -166,6 +167,11 @@ export interface DashboardMetricsResult {
 
 export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
   const user = await requireAuth();
+  try {
+    await closeNotInterestedFollowUps();
+  } catch (closeErr) {
+    console.error("Close not-interested follow-ups error in dashboard:", closeErr);
+  }
 
   const isCommercial =
     user.role === "SALES_REP" ||
