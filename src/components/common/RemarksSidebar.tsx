@@ -9,6 +9,7 @@ interface RemarksSidebarProps {
   recordName: string;
   value: string | null | undefined;
   prospectId?: string | null;
+  placement?: "overlay" | "inline";
   onClose: () => void;
   onSave: (next: string) => Promise<void> | void;
 }
@@ -22,6 +23,7 @@ export const RemarksSidebar = forwardRef<RemarksSidebarHandle, RemarksSidebarPro
   recordName,
   value,
   prospectId,
+  placement = "overlay",
   onClose,
   onSave,
 }: RemarksSidebarProps, ref) {
@@ -64,7 +66,11 @@ export const RemarksSidebar = forwardRef<RemarksSidebarHandle, RemarksSidebarPro
 
   return (
     <aside
-      className="remarks-sidebar fixed top-0 right-0 z-[80] flex h-dvh w-full max-w-[380px] flex-col border-l border-neutral-800 bg-neutral-950 shadow-2xl"
+      className={
+        placement === "inline"
+          ? "remarks-sidebar remarks-sidebar-inline sticky top-4 flex h-[calc(100dvh-7rem)] w-full flex-col rounded-3xl border border-neutral-800 bg-neutral-950 shadow-xl"
+          : "remarks-sidebar fixed top-0 right-0 z-[80] flex h-dvh w-full max-w-[380px] flex-col border-l border-neutral-800 bg-neutral-950 shadow-2xl"
+      }
       aria-label={`Remarques de ${recordName}`}
     >
       <div className="flex items-start justify-between gap-3 border-b border-neutral-800 px-4 py-4">
@@ -95,7 +101,7 @@ export const RemarksSidebar = forwardRef<RemarksSidebarHandle, RemarksSidebarPro
           }}
           placeholder="Écrire une remarque..."
           addLabel="Ajouter la remarque"
-          maxHeightClass="max-h-[calc(100dvh-220px)]"
+          maxHeightClass={placement === "inline" ? "max-h-[calc(100dvh-280px)]" : "max-h-[calc(100dvh-220px)]"}
         />
         {saving && <p className="mt-3 text-[11px] text-neutral-400">Enregistrement...</p>}
         {error && <p className="mt-3 text-[11px] text-rose-400">{error}</p>}
