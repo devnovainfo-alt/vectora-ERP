@@ -77,6 +77,8 @@ Until those accounts exist, Android can be installed from the debug or release A
 
 After signing in, tap **Mon agenda** in the mobile app. The widget has **Calendrier** and **Tâches du jour** tabs, uses the current ERP session and permissions, and keeps the last synchronized data for offline viewing. The same widget is available at `/widget-mobile`. The in-app widget works with the existing mobile apps after the website is deployed.
 
+In the in-app widget, tap the percentage at the bottom to adjust the size of its text and controls from 70% to 130%. The widget initially follows the ERP's display scale, and a change made in the widget is saved separately on that device.
+
 The home-screen widget requires a new Android or iOS build:
 
 - Android: open **Mon agenda**, tap the phone icon, then **Ajouter à l'écran d'accueil**. You can also long-press the home screen, choose **Widgets**, and add **Vectora Agenda**.

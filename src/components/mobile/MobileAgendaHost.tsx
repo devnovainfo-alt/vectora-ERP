@@ -19,6 +19,7 @@ import {
   type WidgetTab,
 } from "@/lib/mobileWidget";
 import styles from "./MobileAgendaWidget.module.css";
+import { useMobileWidgetScale } from "./MobileWidgetScale";
 import { clearAndroidNotifications } from "@/components/layout/AndroidPushNotificationControls";
 
 const MobileAgendaWidget = dynamic(
@@ -68,6 +69,7 @@ export function MobileAgendaSession({ userId }: { userId: string }) {
 const publicPaths = ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"];
 
 export function MobileAgendaHost() {
+  const { containerStyle } = useMobileWidgetScale();
   const pathname = usePathname();
   const user = useSyncExternalStore(subscribe, () => authenticatedUser, () => null);
   const [mobile, setMobile] = useState(false);
@@ -163,7 +165,7 @@ export function MobileAgendaHost() {
       if (event.key !== "Tab" || !dialogRef.current) return;
       const elements = Array.from(
         dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]'
+          'button:not([disabled]), select:not([disabled]), input:not([disabled]), a[href], [tabindex="0"]'
         )
       );
       if (!elements.length) return;
@@ -203,6 +205,7 @@ export function MobileAgendaHost() {
         ? createPortal(
             <div
               className={styles.overlay}
+              style={containerStyle}
               onMouseDown={(event) => {
                 if (event.target === event.currentTarget) setOpen(null);
               }}
@@ -215,7 +218,7 @@ export function MobileAgendaHost() {
                 tabIndex={-1}
                 style={{ display: "flex", justifyContent: "center", width: "100%", height: "100%", outline: "none", pointerEvents: "none" }}
               >
-                <div style={{ display: "flex", justifyContent: "center", width: "100%", maxWidth: 480, height: "100%", pointerEvents: "auto" }}>
+                <div style={{ display: "flex", justifyContent: "center", width: "100%", maxWidth: containerStyle ? "none" : 480, height: "100%", pointerEvents: "auto" }}>
                   <MobileAgendaWidget
                     key={`${user}-${open!.id}`}
                     userId={user}
@@ -234,8 +237,9 @@ export function MobileAgendaHost() {
 
 export function MobileAgendaPage({ userId, tab }: { userId: string; tab?: WidgetTab }) {
   const router = useRouter();
+  const { containerStyle } = useMobileWidgetScale();
   return (
-    <div className={styles.page}>
+    <div className={styles.page} style={containerStyle}>
       <MobileAgendaSession userId={userId} />
       <MobileAgendaWidget
         key={`${userId}-${tab || ""}`}

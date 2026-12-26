@@ -24,6 +24,10 @@ Click **Plier** in the header to reduce the widget to a small bar that remains o
 
 Drag any edge or corner to resize the widget. The **Taille** button in the footer offers preset sizes and **Personnaliser la taille…**, with controls for width and height. At smaller sizes, scroll to see the rest of the content. The widget remembers its size and collapsed state after restarting.
 
+## Interface scale
+
+Open **Options → Mise à l'échelle** or **Taille → Mise à l'échelle** to change the size of the widget's text and controls from 70% to 130%, without changing the window size. **Personnaliser l'échelle…** opens a slider. You can also hold **Ctrl** and use the mouse wheel, press **Ctrl + +** or **Ctrl + -**, or press **Ctrl + 0** to reset to 100%. The selected scale is saved automatically on this computer.
+
 ## Synchronization and access
 
 - The widget uses the existing ERP login and checks the current user's permissions on every synchronization.
