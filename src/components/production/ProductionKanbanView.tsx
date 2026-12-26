@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
+import { TaskClientPicker } from "@/components/production/TaskClientPicker";
 import { getTaskAssigneeIds, getTaskAssigneeNames, sameTaskAssignees } from "@/lib/taskAssignees";
 import {
   TASK_STATUSES,
@@ -1379,24 +1380,16 @@ export function ProductionKanbanView({
           {/* Grille des réglages compacts */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-neutral-900/50 border border-neutral-800/80">
             {/* Rattachement par client uniquement */}
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 sm:col-span-2">
               <label className="text-xs font-semibold text-neutral-300 flex items-center gap-1">
                 <Briefcase className="w-3 h-3 text-neutral-400" />
                 Rattaché au client
               </label>
-              <select
+              <TaskClientPicker
+                clients={clients}
                 value={selectedClientId || (clients[0]?.id || "")}
-                onChange={(e) => setSelectedClientId(e.target.value)}
-                className="w-full h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-                required
-              >
-                <option value="" className="bg-neutral-900">-- Client --</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id} className="bg-neutral-900 text-neutral-200">
-                    {c.companyName} {c.brandName ? `(${c.brandName})` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedClientId}
+              />
             </div>
 
             <div className="sm:col-span-2">
