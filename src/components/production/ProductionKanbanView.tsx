@@ -31,7 +31,6 @@ import {
   ArrowUp,
   ArrowDown,
   Pencil,
-  Zap,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
@@ -43,8 +42,6 @@ import {
   STANDARD_TASK_TEMPLATES,
   TASK_PARTS,
   getTaskPart,
-  ONE_CLICK_DELIVERABLES,
-  COMMERCIAL_ONE_CLICK_TASKS,
 } from "@/lib/constants";
 import {
   isTaskLate,
@@ -67,7 +64,6 @@ import {
   createBatchTasksAction,
   restoreArchivedTaskAction,
   reorderTasksAction,
-  createOneClickDeliverablesAction,
 } from "@/actions/production";
 
 interface UserOption {
@@ -464,19 +460,6 @@ export function ProductionKanbanView({
     });
   };
 
-  const handleCreateOneClick = async (keys?: string[]) => {
-    if (!selectedClientId) return;
-    startTransition(async () => {
-      await createOneClickDeliverablesAction({
-        clientId: selectedClientId,
-        dueDate: taskForm.dueDate || defaultTaskDueDate(),
-        assigneeIds: getTaskAssigneeIds(taskForm),
-        keys,
-      });
-      router.refresh();
-    });
-  };
-
   const handleCreateTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskForm.title.trim()) return;
@@ -779,56 +762,6 @@ export function ProductionKanbanView({
           </button>
         </div>
       )}
-
-      {/* Remplissage en 1 clic des livrables */}
-      <div className="p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-3">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Zap className="w-4 h-4 text-blue-400" />
-            <div>
-              <h3 className="text-sm font-bold text-neutral-100">Remplissage en 1 clic</h3>
-              <p className="text-[11px] text-neutral-400">
-                Crée les livrables directement dans le Kanban ({selectedClientId ? "client sélectionné" : "sélectionnez un client ci-dessous"}).
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={selectedClientId}
-              onChange={(e) => setSelectedClientId(e.target.value)}
-              className="h-8 px-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 cursor-pointer"
-            >
-              <option value="" className="bg-neutral-900">-- Client --</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id} className="bg-neutral-900">
-                  {c.companyName}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => handleCreateOneClick()}
-              disabled={!selectedClientId || isPending}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20 hover:from-blue-500 hover:to-indigo-500 transition cursor-pointer disabled:opacity-50"
-            >
-              Tout créer
-            </button>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {(isCommercial ? COMMERCIAL_ONE_CLICK_TASKS : ONE_CLICK_DELIVERABLES).map((item: any) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => handleCreateOneClick([item.key])}
-              disabled={!selectedClientId || isPending}
-              className="px-2.5 py-1 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 hover:border-blue-500/50 text-neutral-200 hover:text-blue-300 text-xs transition cursor-pointer disabled:opacity-50"
-            >
-              + {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
       {/* Kanban Columns Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
