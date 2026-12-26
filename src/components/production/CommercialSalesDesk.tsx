@@ -247,7 +247,9 @@ export function CommercialSalesDesk({ prospects, clients, followUps, tasks }: Pr
         setMessage(
           closeResult === "NOT_INTERESTED"
             ? "Appel enregistré. Ce contact est retiré de la relance."
-            : "Appel enregistré. La prochaine relance est ajoutée au calendrier quand le résultat le demande."
+            : closeResult === "UNREACHABLE"
+              ? "Appel enregistré. Le prospect injoignable est à relancer après 1 jour."
+              : "Appel enregistré. La prochaine relance est ajoutée au calendrier quand le résultat le demande."
         );
         router.refresh();
       } catch (error) {
