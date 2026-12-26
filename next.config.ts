@@ -30,6 +30,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/presentation-vectora-digital.pdf": ["./assets/presentation-vectora-digital.pdf"],
+    "/api/desktop/download": ["./desktop/windows/VectoraAgenda.exe"],
   },
   experimental: {
     useOffline: true,

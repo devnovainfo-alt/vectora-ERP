@@ -1,0 +1,1322 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace VectoraAgenda
+{
+    using Data = Dictionary<string, object>;
+
+    class WidgetWindow : Window
+    {
+        const string Ink = "#0F172A";
+        const string Muted = "#64748B";
+        const string Blue = "#4F46E5";
+
+        string server;
+        string token = "";
+        bool remember = true;
+        Data settings;
+        Data data;
+        DateTime month;
+        DateTime selected;
+        string scope = "mine";
+        string filter = "all";
+        string view = "day";
+        string detailId = "";
+        string loginMessage = "";
+        string syncMessage = "";
+        bool offline;
+        bool syncing;
+        bool pendingSync;
+        bool loggingIn;
+        int generation;
+        string lastToday;
+
+        Grid root;
+        UIElement headerElement;
+        Grid body;
+        Grid footer;
+        TextBlock footerText;
+        DispatcherTimer timer;
+        DateTime lastAttempt = DateTime.MinValue;
+        EventWaitHandle showEvent;
+        EventWaitHandle exitEvent;
+        System.Windows.Forms.NotifyIcon tray;
+        HashSet<string> notified = new HashSet<string>();
+        bool closed;
+
+        public WidgetWindow(string exe)
+        {
+            server = Store.ReadServer(exe);
+            settings = Store.Load("settings.json", false);
+            selected = Today();
+            month = new DateTime(selected.Year, selected.Month, 1);
+            lastToday = Key(selected);
+            scope = J.S(settings, "scope") == "all" ? "all" : "mine";
+
+            Title = "Vectora Agenda";
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            FontFamily = new FontFamily("Segoe UI");
+            ResizeMode = ResizeMode.CanResize;
+            MinWidth = 360;
+            MinHeight = 520;
+            Rect area = SystemParameters.WorkArea;
+            Width = Math.Min(Number("width", 420), area.Width);
+            Height = Math.Min(Number("height", 760), area.Height - 16);
+            if (Height < MinHeight) Height = MinHeight;
+            Left = area.Right - Width - 16;
+            Top = area.Top + 8;
+            if (J.Get(settings, "left") != null && J.Get(settings, "top") != null)
+            {
+                double left = Number("left", Left);
+                double top = Number("top", Top);
+                double vl = SystemParameters.VirtualScreenLeft;
+                double vt = SystemParameters.VirtualScreenTop;
+                if (left >= vl && top >= vt &&
+                    left + 100 <= vl + SystemParameters.VirtualScreenWidth &&
+                    top + 100 <= vt + SystemParameters.VirtualScreenHeight)
+                {
+                    Left = left;
+                    Top = top;
+                }
+            }
+            Topmost = J.B(settings, "topmost");
+
+            var outer = new Border {
+                Background = UI.Brush("#F3F6FC"),
+                BorderBrush = UI.Brush("#CBD5E1"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(16),
+                ClipToBounds = true
+            };
+            root = new Grid();
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            outer.Child = root;
+            Content = outer;
+
+            BuildHeader();
+            body = new Grid { Margin = new Thickness(12, 10, 12, 6) };
+            Grid.SetRow(body, 1);
+            root.Children.Add(body);
+            BuildFooter();
+            BuildTray();
+
+            Data session = Store.Load("session.dat", true);
+            string savedToken = J.S(session, "token");
+            if (savedToken != "" && J.S(session, "server") == server && Api.TokenExpiry(savedToken) > DateTime.UtcNow)
+            {
+                token = savedToken;
+                Data cached = Store.Load("cache.dat", true);
+                if (J.S(cached, "server") == server && J.S(J.Child(cached, "data"), "scope") == scope)
+                {
+                    Data cachedData = J.Child(cached, "data");
+                        if (J.S(cachedData, "month") == MonthKey())
+                        {
+                            data = cachedData;
+                            cachedViews[MonthKey() + "|" + scope] = cachedData;
+                            lastAccess = J.Write(J.Child(cachedData, "access")) + "|" + J.S(J.Child(cachedData, "user"), "role");
+                            syncMessage = "Données enregistrées · synchronisation…";
+                        }
+                }
+            }
+            else
+            {
+                ClearPrivateData();
+                if (savedToken != "") loginMessage = "Votre session a expiré. Veuillez vous reconnecter.";
+            }
+
+            showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowName);
+            exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ExitName);
+
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            timer.Tick += delegate { Tick(); };
+            timer.Start();
+
+            SourceInitialized += delegate
+            {
+                var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+                if (source != null) source.AddHook(WindowHook);
+            };
+            Loaded += delegate
+            {
+                Render();
+                if (token != "") Sync();
+            };
+            Closing += delegate { SaveSettings(); };
+            Closed += delegate
+            {
+                closed = true;
+                generation++;
+                timer.Stop();
+                if (tray != null) { tray.Visible = false; tray.Dispose(); }
+                if (showEvent != null) showEvent.Dispose();
+                if (exitEvent != null) exitEvent.Dispose();
+            };
+            KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == System.Windows.Input.Key.F5 && token != "") { Sync(); e.Handled = true; }
+                if (e.Key == System.Windows.Input.Key.Escape && detailId != "") { detailId = ""; Render(); e.Handled = true; }
+            };
+        }
+
+        static DateTime AlgeriaNow() { return DateTime.UtcNow.AddHours(1); }
+        static DateTime Today() { return AlgeriaNow().Date; }
+        static string Key(DateTime date) { return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+        string MonthKey() { return month.ToString("yyyy-MM", CultureInfo.InvariantCulture); }
+        static string Capitalize(string text)
+        {
+            return String.IsNullOrEmpty(text) ? "" : Char.ToUpper(text[0], UI.Fr) + text.Substring(1);
+        }
+
+        double Number(string key, double fallback)
+        {
+            double value;
+            return Double.TryParse(J.S(settings, key), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                && !Double.IsNaN(value) && !Double.IsInfinity(value) ? value : fallback;
+        }
+
+        void SaveSettings()
+        {
+            try
+            {
+                if (WindowState == WindowState.Normal)
+                {
+                    settings["left"] = Left;
+                    settings["top"] = Top;
+                    settings["width"] = ActualWidth > 0 ? ActualWidth : Width;
+                    settings["height"] = ActualHeight > 0 ? ActualHeight : Height;
+                }
+                settings["topmost"] = Topmost;
+                settings["scope"] = scope;
+                Store.Save("settings.json", settings, false);
+            }
+            catch { }
+        }
+
+        void BuildHeader()
+        {
+            var header = new Border {
+                CornerRadius = new CornerRadius(15, 15, 0, 0),
+                Padding = new Thickness(16, 12, 10, 12),
+                Background = new LinearGradientBrush(
+                    (Color)ColorConverter.ConvertFromString("#2563EB"),
+                    (Color)ColorConverter.ConvertFromString("#6D28D9"), 0)
+            };
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var titles = new StackPanel { Background = Brushes.Transparent };
+            titles.Children.Add(UI.Text("VECTORA DIGITAL", 10, "#E0E7FF", true));
+            titles.Children.Add(UI.Text("Mon agenda", 21, "#FFFFFF", true));
+            grid.Children.Add(titles);
+
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            Button pin = null;
+            pin = UI.Button(Topmost ? "Épinglé" : "Épingler", "Toujours au premier plan", delegate
+            {
+                Topmost = !Topmost;
+                if (Topmost) settings["desktop"] = false;
+                pin.Content = Topmost ? "Épinglé" : "Épingler";
+                SaveSettings();
+            }, "#5558D6", "#FFFFFF");
+            pin.Margin = new Thickness(0, 0, 3, 0);
+            actions.Children.Add(pin);
+            actions.Children.Add(UI.Button("—", "Réduire", delegate { WindowState = WindowState.Minimized; }, "Transparent", "#FFFFFF"));
+            actions.Children.Add(UI.Button("×", "Fermer", delegate { Close(); }, "Transparent", "#FFFFFF"));
+            Grid.SetColumn(actions, 1);
+            grid.Children.Add(actions);
+
+            titles.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            {
+                if (e.ButtonState == MouseButtonState.Pressed)
+                {
+                    try { DragMove(); SaveSettings(); } catch (InvalidOperationException) { }
+                }
+            };
+            header.Child = grid;
+            headerElement = header;
+            root.Children.Add(header);
+        }
+
+        void BuildFooter()
+        {
+            footer = new Grid { Margin = new Thickness(12, 2, 14, 8) };
+            footer.ColumnDefinitions.Add(new ColumnDefinition());
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            footerText = UI.Line("", 11, Muted, false);
+            footer.Children.Add(footerText);
+            var refresh = UI.Button("Actualiser", "Actualiser", delegate { if (token != "") Sync(); }, "Transparent", Blue);
+            Grid.SetColumn(refresh, 1);
+            footer.Children.Add(refresh);
+            var menu = UI.Button("Options", "Options", null, "Transparent", "#334155");
+            menu.Click += delegate { OpenMenu(menu); };
+            Grid.SetColumn(menu, 2);
+            footer.Children.Add(menu);
+
+            var wrapper = new Grid();
+            wrapper.Children.Add(footer);
+            var grip = new Thumb {
+                Width = 12,
+                Height = 12,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Cursor = Cursors.SizeNWSE,
+                Opacity = 0.55,
+                ToolTip = "Redimensionner"
+            };
+            grip.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Thumb'>" +
+                "<Border Background='Transparent'><Path Data='M 2,10 L 10,2 M 6,10 L 10,6' Stroke='#64748B' StrokeThickness='1.3'/></Border>" +
+                "</ControlTemplate>");
+            UI.Name(grip, "Redimensionner");
+            grip.DragDelta += delegate(object sender, DragDeltaEventArgs e)
+            {
+                Width = Math.Max(MinWidth, Width + e.HorizontalChange);
+                Height = Math.Max(MinHeight, Height + e.VerticalChange);
+            };
+            grip.DragCompleted += delegate { SaveSettings(); if (token != "" && detailId == "") Render(); };
+            wrapper.Children.Add(grip);
+            Grid.SetRow(wrapper, 2);
+            root.Children.Add(wrapper);
+        }
+
+        void BuildTray()
+        {
+            tray = new System.Windows.Forms.NotifyIcon();
+            try { tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location); }
+            catch { }
+            if (tray.Icon == null) tray.Icon = System.Drawing.SystemIcons.Application;
+            tray.Text = "Vectora Agenda";
+            var menu = new System.Windows.Forms.ContextMenuStrip();
+            menu.Items.Add("Afficher le widget", null, delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); });
+            menu.Items.Add("Actualiser", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { if (token != "") Sync(); })); });
+            menu.Items.Add("Quitter", null, delegate { Dispatcher.BeginInvoke(new Action(Close)); });
+            tray.ContextMenuStrip = menu;
+            tray.DoubleClick += delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); };
+            tray.BalloonTipClicked += delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); };
+            tray.Visible = true;
+        }
+
+        void ShowWidget()
+        {
+            Show();
+            WindowState = WindowState.Normal;
+            Activate();
+        }
+
+        MenuItem Menu(ContextMenu menu, string label, Action action, bool? check)
+        {
+            var item = new MenuItem { Header = label };
+            if (check.HasValue)
+            {
+                item.IsCheckable = true;
+                item.IsChecked = check.Value;
+            }
+            item.Click += delegate
+            {
+                try { action(); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Vectora Agenda"); }
+            };
+            menu.Items.Add(item);
+            return item;
+        }
+
+        void OpenMenu(Button anchor)
+        {
+            var menu = new ContextMenu();
+            Menu(menu, "Ouvrir Vectora ERP", delegate { OpenErp("/dashboard"); }, null);
+            menu.Items.Add(new Separator());
+            Menu(menu, "Garder le widget sur le bureau", delegate
+            {
+                bool enabled = !J.B(settings, "desktop");
+                settings["desktop"] = enabled;
+                if (enabled)
+                {
+                    Topmost = false;
+                    SetWindowPos(new WindowInteropHelper(this).Handle, new IntPtr(1), 0, 0, 0, 0, 0x0013);
+                }
+                RebuildHeaderPin();
+                SaveSettings();
+            }, J.B(settings, "desktop"));
+            Menu(menu, "Notifications des prochains événements", delegate
+            {
+                settings["notificationsDisabled"] = !J.B(settings, "notificationsDisabled");
+                SaveSettings();
+            }, !J.B(settings, "notificationsDisabled"));
+
+            bool installed = String.Equals(
+                Path.GetFullPath(System.Reflection.Assembly.GetExecutingAssembly().Location),
+                Path.GetFullPath(Store.InstalledExe), StringComparison.OrdinalIgnoreCase);
+            if (installed)
+            {
+                Menu(menu, "Lancer au démarrage de Windows", delegate
+                {
+                    Store.SetStartup(!Store.StartsWithWindows());
+                }, Store.StartsWithWindows());
+            }
+            Menu(menu, "Replacer le widget à droite de l'écran", delegate
+            {
+                Rect area = SystemParameters.WorkArea;
+                Width = Math.Min(Width, area.Width);
+                Height = Math.Max(MinHeight, Math.Min(Height, area.Height - 16));
+                Left = area.Right - Width - 16;
+                Top = area.Top + 8;
+                SaveSettings();
+            }, null);
+            if (token != "")
+            {
+                menu.Items.Add(new Separator());
+                Menu(menu, "Se déconnecter", delegate { SignOut(""); }, null);
+            }
+            menu.Items.Add(new Separator());
+            if (installed)
+            {
+                Menu(menu, "Désinstaller…", delegate
+                {
+                    // The uninstaller runs in a separate process and asks this window to close.
+                    Process.Start(new ProcessStartInfo(Store.InstalledExe, "--uninstall") { UseShellExecute = true });
+                }, null);
+            }
+            Menu(menu, "Quitter", delegate { Close(); }, null);
+            menu.PlacementTarget = anchor;
+            menu.Placement = PlacementMode.Top;
+            menu.IsOpen = true;
+        }
+
+        void RebuildHeaderPin()
+        {
+            if (headerElement != null) root.Children.Remove(headerElement);
+            BuildHeader();
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct WindowPos
+        {
+            public IntPtr hwnd;
+            public IntPtr hwndInsertAfter;
+            public int x;
+            public int y;
+            public int cx;
+            public int cy;
+            public uint flags;
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        IntPtr WindowHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int WM_WINDOWPOSCHANGING = 0x0046;
+            if (msg == WM_WINDOWPOSCHANGING && J.B(settings, "desktop") && !Topmost)
+            {
+                var pos = (WindowPos)Marshal.PtrToStructure(lParam, typeof(WindowPos));
+                pos.hwndInsertAfter = new IntPtr(1); // HWND_BOTTOM
+                pos.flags &= ~0x0004u; // allow Z-order change
+                Marshal.StructureToPtr(pos, lParam, false);
+            }
+            return IntPtr.Zero;
+        }
+
+        void OpenErp(string path)
+        {
+            if (path != "/dashboard" && path != "/rendez-vous" && path != "/relances" && path != "/relances?tab=rdv")
+                path = "/dashboard";
+            try
+            {
+                Process.Start(new ProcessStartInfo(Store.NormalizeServer(server) + path) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Impossible d'ouvrir l'ERP.\n" + ex.Message, "Vectora Agenda");
+            }
+        }
+
+        void Tick()
+        {
+            if (closed) return;
+            if (exitEvent.WaitOne(0)) { Close(); return; }
+            if (showEvent.WaitOne(0)) ShowWidget();
+            if (token == "") return;
+
+            if (Api.TokenExpiry(token) <= DateTime.UtcNow)
+            {
+                SignOut("Votre session a expiré. Veuillez vous reconnecter.");
+                return;
+            }
+
+            string today = Key(Today());
+            if (today != lastToday)
+            {
+                bool wasToday = Key(selected) == lastToday;
+                lastToday = today;
+                if (wasToday)
+                {
+                    selected = Today();
+                    month = new DateTime(selected.Year, selected.Month, 1);
+                    detailId = "";
+                    ChangePeriod();
+                }
+                else Render();
+            }
+
+            int interval = offline ? 15 : 60;
+            if (!syncing && (DateTime.UtcNow - lastAttempt).TotalSeconds >= interval) Sync();
+            CheckNotifications();
+        }
+
+        void Persist()
+        {
+            try
+            {
+                if (remember && token != "")
+                {
+                    Store.Save("session.dat", J.Map("server", server, "token", token), true);
+                    if (data != null) Store.Save("cache.dat", J.Map("server", server, "data", data), true);
+                    else Store.Delete("cache.dat");
+                }
+                else
+                {
+                    Store.Delete("session.dat");
+                    Store.Delete("cache.dat");
+                }
+            }
+            catch (Exception)
+            {
+                syncMessage = "Impossible d'enregistrer les données sur cet ordinateur.";
+            }
+        }
+
+        void ClearPrivateData()
+        {
+            try { Store.Delete("session.dat"); } catch { }
+            try { Store.Delete("cache.dat"); } catch { }
+        }
+
+        void SignOut(string message)
+        {
+            generation++;
+            token = "";
+            data = null;
+            cachedViews.Clear();
+            lastAccess = "";
+            detailId = "";
+            offline = false;
+            pendingSync = false;
+            syncMessage = "";
+            loginMessage = message;
+            notified.Clear();
+            ClearPrivateData();
+            Render();
+        }
+
+        Dictionary<string, Data> cachedViews = new Dictionary<string, Data>();
+        string lastAccess = "";
+
+        void ChangePeriod()
+        {
+            generation++;
+            data = null;
+            Data cached;
+            if (cachedViews.TryGetValue(MonthKey() + "|" + scope, out cached)) data = cached;
+            detailId = "";
+            Render();
+            if (token != "") Sync();
+        }
+
+        async void Sync()
+        {
+            if (closed || token == "") return;
+            if (syncing)
+            {
+                pendingSync = true;
+                return;
+            }
+
+            if (Api.TokenExpiry(token) <= DateTime.UtcNow)
+            {
+                SignOut("Votre session a expiré. Veuillez vous reconnecter.");
+                return;
+            }
+
+            syncing = true;
+            pendingSync = false;
+            lastAttempt = DateTime.UtcNow;
+            int currentGeneration = generation;
+            string currentToken = token;
+            string currentServer = server;
+            string requestedMonth = MonthKey();
+            string requestedScope = scope;
+            UpdateFooter();
+
+            try
+            {
+                HttpResult result = await Task.Run(() => Api.Send(currentServer,
+                    "/api/desktop/calendar?month=" + Uri.EscapeDataString(requestedMonth) +
+                    "&scope=" + Uri.EscapeDataString(requestedScope), currentToken, null));
+                if (closed || currentGeneration != generation) return;
+
+                if (result.Status == 401 || result.Status == 403 || (result.Status >= 300 && result.Status < 400))
+                {
+                    SignOut("Votre session a expiré ou votre accès a changé. Veuillez vous reconnecter.");
+                    return;
+                }
+                if (result.Status != 200)
+                    throw new IOException("Serveur indisponible (" + result.Status + ").");
+
+                Data response = result.Body;
+                if (J.S(response, "month") != requestedMonth ||
+                    J.S(response, "scope") != requestedScope ||
+                    J.S(J.Child(response, "user"), "id") == "" ||
+                    !(J.Get(response, "items") is System.Collections.IEnumerable))
+                    throw new IOException("Réponse inattendue du serveur ERP.");
+
+                string previous = data == null ? "" : J.Write(data["items"]);
+                bool first = data == null;
+                string previousAccess = data == null ? "" : J.Write(J.Child(data, "access"));
+                string previousUser = data == null ? "" : J.Write(J.Child(data, "user"));
+                bool wasOffline = offline;
+                string currentAccess = J.Write(J.Child(response, "access")) + "|" + J.S(J.Child(response, "user"), "role");
+                if (lastAccess != "" && lastAccess != currentAccess)
+                    cachedViews.Clear();
+                lastAccess = currentAccess;
+                data = response;
+                string cacheKey = requestedMonth + "|" + requestedScope;
+                if (cachedViews.Count >= 12 && !cachedViews.ContainsKey(cacheKey)) cachedViews.Clear();
+                cachedViews[cacheKey] = response;
+                offline = false;
+                syncMessage = "";
+                Persist();
+
+                bool changed = first || wasOffline || previous != J.Write(data["items"]) ||
+                    previousAccess != J.Write(J.Child(data, "access")) ||
+                    previousUser != J.Write(J.Child(data, "user")) ||
+                    renderedTruncated != J.B(data, "truncated");
+                if (changed) Render();
+            }
+            catch (Exception)
+            {
+                if (closed || currentGeneration != generation) return;
+                bool changed = !offline;
+                offline = true;
+                syncMessage = "";
+                if (changed) Render();
+            }
+            finally
+            {
+                syncing = false;
+                if (!closed)
+                {
+                    UpdateFooter();
+                    if (pendingSync && token != "")
+                    {
+                        pendingSync = false;
+                        Sync();
+                    }
+                }
+            }
+        }
+
+        bool renderedTruncated;
+
+        void UpdateFooter()
+        {
+            if (footerText == null) return;
+            if (token == "")
+            {
+                footerText.Text = "Vectora ERP";
+                footerText.Foreground = UI.Brush(Muted);
+            }
+            else if (syncing)
+            {
+                footerText.Text = "Synchronisation…";
+                footerText.Foreground = UI.Brush(Muted);
+            }
+            else if (offline)
+            {
+                footerText.Text = "Hors connexion";
+                footerText.Foreground = UI.Brush("#B45309");
+            }
+            else if (syncMessage != "")
+            {
+                footerText.Text = syncMessage;
+                footerText.Foreground = UI.Brush(Muted);
+            }
+            else if (data != null)
+            {
+                footerText.Text = "Synchronisé à " + SyncedTime();
+                footerText.Foreground = UI.Brush("#047857");
+            }
+            else
+            {
+                footerText.Text = "En attente de synchronisation";
+                footerText.Foreground = UI.Brush(Muted);
+            }
+            footerText.ToolTip = footerText.Text;
+        }
+
+        string SyncedTime()
+        {
+            DateTime parsed;
+            if (data != null && DateTime.TryParse(J.S(data, "syncedAt"), CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out parsed))
+            {
+                DateTime local = parsed.ToUniversalTime().AddHours(1);
+                return local.ToString(local.Date == Today() ? "HH:mm" : "dd/MM HH:mm", UI.Fr);
+            }
+            return "";
+        }
+
+        ScrollViewer agendaScroll;
+
+        void Render()
+        {
+            if (closed) return;
+            double offset = agendaScroll == null ? 0 : agendaScroll.VerticalOffset;
+            string renderKey = MonthKey() + "|" + Key(selected) + "|" + filter + "|" + view + "|" + scope + "|" + detailId;
+            if (renderKey != previousRenderKey) offset = 0;
+            previousRenderKey = renderKey;
+
+            body.Children.Clear();
+            body.RowDefinitions.Clear();
+            agendaScroll = null;
+            renderedTruncated = J.B(data, "truncated");
+
+            if (token == "") RenderLogin();
+            else if (detailId != "" && Items().Any(i => J.S(i, "id") == detailId))
+                RenderDetail(Items().First(i => J.S(i, "id") == detailId));
+            else
+            {
+                detailId = "";
+                RenderCalendar();
+                if (agendaScroll != null) agendaScroll.ScrollToVerticalOffset(offset);
+            }
+            UpdateFooter();
+        }
+
+        string previousRenderKey = "";
+
+        void RenderLogin()
+        {
+            var panel = new StackPanel { Margin = new Thickness(12, 24, 12, 12) };
+            panel.Children.Add(UI.Text("Connexion à Vectora ERP", 22, Ink, true));
+            var intro = UI.Text("Utilisez le même compte que pour accéder à l'ERP.", 13, Muted, false);
+            intro.Margin = new Thickness(0, 6, 0, 24);
+            panel.Children.Add(intro);
+
+            panel.Children.Add(UI.Text("Adresse e-mail", 12, Ink, true));
+            var email = new TextBox {
+                Margin = new Thickness(0, 6, 0, 14),
+                Padding = new Thickness(9, 8, 9, 8),
+                FontSize = 14,
+                BorderBrush = UI.Brush("#CBD5E1")
+            };
+            UI.Name(email, "Adresse e-mail");
+            panel.Children.Add(email);
+
+            panel.Children.Add(UI.Text("Mot de passe", 12, Ink, true));
+            var password = new PasswordBox {
+                Margin = new Thickness(0, 6, 0, 14),
+                Padding = new Thickness(9, 8, 9, 8),
+                FontSize = 14,
+                BorderBrush = UI.Brush("#CBD5E1")
+            };
+            UI.Name(password, "Mot de passe");
+            panel.Children.Add(password);
+
+            var keep = new CheckBox {
+                Content = "Rester connecté sur cet ordinateur",
+                IsChecked = true,
+                Margin = new Thickness(0, 0, 0, 18),
+                Foreground = UI.Brush("#334155")
+            };
+            panel.Children.Add(keep);
+
+            var error = UI.Text(loginMessage, 12, "#B91C1C", false);
+            error.Margin = new Thickness(0, 0, 0, 12);
+            error.Visibility = loginMessage == "" ? Visibility.Collapsed : Visibility.Visible;
+            panel.Children.Add(error);
+
+            Button submit = null;
+            Action doLogin = async delegate
+            {
+                if (loggingIn) return;
+                string address = email.Text.Trim();
+                string secret = password.Password;
+                if (address == "" || secret == "")
+                {
+                    error.Text = "Veuillez renseigner votre email et mot de passe.";
+                    error.Visibility = Visibility.Visible;
+                    return;
+                }
+                loggingIn = true;
+                submit.IsEnabled = false;
+                submit.Content = "Connexion…";
+                error.Visibility = Visibility.Collapsed;
+                bool keepSession = keep.IsChecked == true;
+                try
+                {
+                    string currentServer = server;
+                    HttpResult result = await Task.Run(() => Api.Send(currentServer, "/api/desktop/login", null,
+                        J.Map("email", address, "password", secret, "rememberMe", keepSession)));
+                    if (closed) return;
+                    if (result.Status == 200 && !String.IsNullOrEmpty(result.Cookie))
+                    {
+                        generation++;
+                        ClearPrivateData();
+                        token = result.Cookie;
+                        remember = keepSession;
+                        data = null;
+                        offline = false;
+                        loginMessage = "";
+                        syncMessage = "";
+                        password.Clear();
+                        Persist();
+                        Render();
+                        Sync();
+                    }
+                    else
+                    {
+                        string message = J.S(result.Body, "error");
+                        error.Text = message != "" ? message : "Connexion impossible. Réessayez.";
+                        error.Visibility = Visibility.Visible;
+                    }
+                }
+                catch
+                {
+                    if (!closed)
+                    {
+                        error.Text = "Impossible de joindre le serveur ERP. Vérifiez votre connexion Internet et réessayez.";
+                        error.Visibility = Visibility.Visible;
+                    }
+                }
+                finally
+                {
+                    loggingIn = false;
+                    submit.IsEnabled = true;
+                    submit.Content = "Se connecter";
+                }
+            };
+            submit = UI.Button("Se connecter", "Se connecter", doLogin, Blue, "#FFFFFF");
+            submit.Padding = new Thickness(12, 11, 12, 11);
+            submit.FontSize = 14;
+            panel.Children.Add(submit);
+            KeyEventHandler enter = delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == System.Windows.Input.Key.Enter) { doLogin(); e.Handled = true; }
+            };
+            email.KeyDown += enter;
+            password.KeyDown += enter;
+
+            var serverText = UI.Text(server, 11, Muted, false);
+            serverText.Margin = new Thickness(0, 20, 0, 0);
+            serverText.TextAlignment = TextAlignment.Center;
+            panel.Children.Add(serverText);
+
+            body.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            Dispatcher.BeginInvoke(new Action(delegate { if (token == "") email.Focus(); }), DispatcherPriority.Input);
+        }
+
+        List<Data> Items() { return data == null ? new List<Data>() : J.Items(data, "items"); }
+
+        List<Data> Filtered()
+        {
+            return Items().Where(i => filter == "all" || J.S(i, "kind") == filter).ToList();
+        }
+
+        static string KindColor(string kind)
+        {
+            if (kind == "task") return "#2563EB";
+            if (kind == "appointment") return "#7C3AED";
+            return "#D97706";
+        }
+
+        static string KindLabel(string kind)
+        {
+            if (kind == "task") return "Tâche";
+            if (kind == "appointment") return "Rendez-vous";
+            return "Rappel commercial";
+        }
+
+        static bool IsOverdue(Data item)
+        {
+            string kind = J.S(item, "kind");
+            return !J.B(item, "done") && (kind == "task" || kind == "reminder") &&
+                String.CompareOrdinal(J.S(item, "date"), Key(Today())) < 0;
+        }
+
+        void AddRow(UIElement element, bool fill)
+        {
+            int index = body.RowDefinitions.Count;
+            body.RowDefinitions.Add(new RowDefinition {
+                Height = fill ? new GridLength(1, GridUnitType.Star) : GridLength.Auto
+            });
+            Grid.SetRow(element, index);
+            body.Children.Add(element);
+        }
+
+        void MoveMonth(int delta)
+        {
+            DateTime next = month.AddMonths(delta);
+            if (next.Year < 2000 || next.Year > 2100) return;
+            month = next;
+            selected = next.Year == Today().Year && next.Month == Today().Month ? Today() : next;
+            view = "day";
+            ChangePeriod();
+        }
+
+        void GoToday()
+        {
+            bool changed = month.Year != Today().Year || month.Month != Today().Month;
+            selected = Today();
+            month = new DateTime(selected.Year, selected.Month, 1);
+            view = "day";
+            detailId = "";
+            if (changed || data == null) ChangePeriod();
+            else Render();
+        }
+
+        void RenderCalendar()
+        {
+            if (offline)
+            {
+                string message = data != null
+                    ? "Hors connexion. Dernières données synchronisées : " + SyncedTime() + ". Nouvelle tentative automatique."
+                    : "Hors connexion. Ce mois n'est pas disponible sur cet ordinateur. Nouvelle tentative automatique.";
+                AddRow(Banner(message, "#FEF3C7", "#92400E"), false);
+            }
+            else if (data != null && J.B(data, "truncated"))
+            {
+                AddRow(Banner("Affichage limité aux premiers éléments. Choisissez « Mes éléments » ou ouvrez l'ERP pour tout consulter.", "#FEF3C7", "#92400E"), false);
+            }
+
+            var calendar = new StackPanel();
+            var nav = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            nav.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            nav.ColumnDefinitions.Add(new ColumnDefinition());
+            nav.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            nav.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var previous = UI.Button("‹", "Mois précédent", delegate { MoveMonth(-1); }, "Transparent", Ink);
+            previous.FontSize = 20;
+            previous.Padding = new Thickness(10, 0, 10, 2);
+            nav.Children.Add(previous);
+            var title = UI.Text(Capitalize(month.ToString("MMMM yyyy", UI.Fr)), 16, Ink, true);
+            title.TextAlignment = TextAlignment.Center;
+            Grid.SetColumn(title, 1);
+            nav.Children.Add(title);
+            var next = UI.Button("›", "Mois suivant", delegate { MoveMonth(1); }, "Transparent", Ink);
+            next.FontSize = 20;
+            next.Padding = new Thickness(10, 0, 10, 2);
+            Grid.SetColumn(next, 2);
+            nav.Children.Add(next);
+            var todayButton = UI.Button("Aujourd'hui", "Aujourd'hui", GoToday, "#EEF2FF", Blue);
+            todayButton.Margin = new Thickness(4, 2, 0, 2);
+            Grid.SetColumn(todayButton, 3);
+            nav.Children.Add(todayButton);
+            calendar.Children.Add(nav);
+
+            var days = new UniformGrid { Columns = 7 };
+            foreach (string day in new[] { "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim" })
+            {
+                var label = UI.Text(day, 10, Muted, true);
+                label.TextAlignment = TextAlignment.Center;
+                label.Margin = new Thickness(0, 2, 0, 4);
+                days.Children.Add(label);
+            }
+
+            int startOffset = ((int)month.DayOfWeek + 6) % 7;
+            DateTime first = month.AddDays(-startOffset);
+            int weeks = (int)Math.Ceiling((startOffset + DateTime.DaysInMonth(month.Year, month.Month)) / 7.0);
+            var byDay = Filtered().GroupBy(i => J.S(i, "date")).ToDictionary(g => g.Key, g => g.ToList());
+            bool compact = ActualHeight > 0 && ActualHeight < 650;
+
+            for (int n = 0; n < weeks * 7; n++)
+            {
+                DateTime day = first.AddDays(n);
+                string key = Key(day);
+                bool isSelected = day.Date == selected.Date;
+                bool isToday = day.Date == Today();
+                List<Data> dayItems;
+                if (!byDay.TryGetValue(key, out dayItems)) dayItems = new List<Data>();
+
+                var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+                var number = UI.Text(day.Day.ToString(UI.Fr), 12,
+                    isSelected ? "#FFFFFF" : day.Month != month.Month ? "#94A3B8" : isToday ? Blue : Ink,
+                    isSelected || isToday);
+                number.TextAlignment = TextAlignment.Center;
+                content.Children.Add(number);
+                var dots = new StackPanel {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Height = 5,
+                    Margin = new Thickness(0, 2, 0, 0)
+                };
+                foreach (string kind in new[] { "task", "appointment", "reminder" })
+                {
+                    if (dayItems.Any(i => J.S(i, "kind") == kind))
+                    {
+                        dots.Children.Add(new System.Windows.Shapes.Ellipse {
+                            Width = 4, Height = 4,
+                            Margin = new Thickness(1, 0, 1, 0),
+                            Fill = UI.Brush(isSelected ? "#FFFFFF" : KindColor(kind))
+                        });
+                    }
+                }
+                content.Children.Add(dots);
+
+                string label = Capitalize(day.ToString("dddd d MMMM yyyy", UI.Fr)) +
+                    " — " + dayItems.Count + (dayItems.Count > 1 ? " éléments" : " élément");
+                var button = UI.Button(content, label, delegate
+                {
+                    selected = day;
+                    view = "day";
+                    if (day.Month != month.Month || day.Year != month.Year)
+                    {
+                        if (day.Year >= 2000 && day.Year <= 2100)
+                        {
+                            month = new DateTime(day.Year, day.Month, 1);
+                            ChangePeriod();
+                            return;
+                        }
+                    }
+                    Render();
+                }, isSelected ? Blue : isToday ? "#EEF2FF" : "Transparent", Ink);
+                button.Padding = new Thickness(0, compact ? 1 : 3, 0, compact ? 1 : 3);
+                button.Margin = new Thickness(1, 0, 1, 1);
+                if (isToday && !isSelected)
+                {
+                    button.BorderBrush = UI.Brush("#A5B4FC");
+                    button.BorderThickness = new Thickness(1);
+                }
+                days.Children.Add(button);
+            }
+            calendar.Children.Add(days);
+            AddRow(new Border {
+                Background = Brushes.White,
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(8),
+                BorderBrush = UI.Brush("#E2E8F0"),
+                BorderThickness = new Thickness(1),
+                Child = calendar
+            }, false);
+
+            var filters = new UniformGrid { Columns = 4, Margin = new Thickness(0, 8, 0, 6) };
+            AddFilter(filters, "all", "Tout", Blue);
+            AddFilter(filters, "task", "Tâches", KindColor("task"));
+            AddFilter(filters, "appointment", "Rendez-vous", KindColor("appointment"));
+            AddFilter(filters, "reminder", "Rappels", KindColor("reminder"));
+            AddRow(filters, false);
+
+            var toolbar = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            toolbar.ColumnDefinitions.Add(new ColumnDefinition());
+            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var views = new StackPanel { Orientation = Orientation.Horizontal };
+            int overdueCount = Filtered().Count(IsOverdue);
+            AddView(views, "day", "Jour");
+            AddView(views, "upcoming", "À venir");
+            AddView(views, "overdue", "En retard" + (overdueCount > 0 ? " (" + overdueCount + ")" : ""));
+            toolbar.Children.Add(views);
+
+            var scopeButton = UI.Button(scope == "mine" ? "Mes éléments ▾" : "Équipe ▾",
+                "Choisir les éléments affichés", null, "Transparent", "#334155");
+            scopeButton.Padding = new Thickness(4, 3, 4, 3);
+            scopeButton.FontSize = 11;
+            scopeButton.Click += delegate
+            {
+                var menu = new ContextMenu();
+                Menu(menu, "Mes éléments", delegate { SetScope("mine"); }, scope == "mine");
+                Menu(menu, "Équipe — éléments autorisés", delegate { SetScope("all"); }, scope == "all");
+                menu.PlacementTarget = scopeButton;
+                menu.IsOpen = true;
+            };
+            Grid.SetColumn(scopeButton, 1);
+            toolbar.Children.Add(scopeButton);
+            AddRow(toolbar, false);
+
+            var list = new StackPanel();
+            string heading;
+            List<Data> shown;
+            string todayKey = Key(Today());
+            string endKey = Key(Today().AddDays(30));
+            if (view == "upcoming")
+            {
+                heading = "À venir — 30 prochains jours";
+                shown = Filtered().Where(i => !J.B(i, "done") &&
+                    String.CompareOrdinal(J.S(i, "date"), todayKey) >= 0 &&
+                    String.CompareOrdinal(J.S(i, "date"), endKey) <= 0).ToList();
+            }
+            else if (view == "overdue")
+            {
+                heading = "Tâches et rappels en retard";
+                shown = Filtered().Where(IsOverdue).ToList();
+            }
+            else
+            {
+                heading = Capitalize(selected.ToString("dddd d MMMM", UI.Fr));
+                shown = Filtered().Where(i => J.S(i, "date") == Key(selected)).ToList();
+            }
+
+            var userName = data == null ? "" : J.S(J.Child(data, "user"), "name");
+            var headingGrid = new Grid { Margin = new Thickness(2, 0, 2, 6) };
+            headingGrid.ColumnDefinitions.Add(new ColumnDefinition());
+            headingGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headingGrid.Children.Add(UI.Line(heading, 13, Ink, true));
+            var userLabel = UI.Line(userName, 11, Muted, false);
+            userLabel.MaxWidth = 130;
+            userLabel.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetColumn(userLabel, 1);
+            headingGrid.Children.Add(userLabel);
+            list.Children.Add(headingGrid);
+
+            if (data == null)
+            {
+                list.Children.Add(Empty(offline ? "Données indisponibles" : "Chargement de votre agenda…",
+                    offline ? "Reconnectez-vous à Internet, puis cliquez sur Actualiser." : "Synchronisation avec Vectora ERP."));
+            }
+            else if (shown.Count == 0)
+            {
+                string emptyTitle = view == "upcoming" ? "Aucun élément à venir" :
+                    view == "overdue" ? "Aucun élément en retard" : "Aucun élément pour cette journée";
+                string description = filter != "all" ? "Aucun élément ne correspond à ce filtre." :
+                    scope == "mine" ? "Vous pouvez consulter les éléments de l'équipe autorisés pour votre compte avec le menu « Mes éléments »." :
+                    "Les nouveaux éléments de l'ERP apparaîtront ici automatiquement.";
+                Data access = J.Child(data, "access");
+                if (!J.B(access, "tasks") && !J.B(access, "appointments") && !J.B(access, "reminders"))
+                    description = "Votre compte n'a pas accès à ces éléments. Contactez un administrateur.";
+                else if (filter != "all" && !Allowed(filter))
+                    description = "Votre compte n'a pas accès à cette catégorie.";
+                list.Children.Add(Empty(emptyTitle, description));
+            }
+            else
+            {
+                // Limit rendered cards to keep the widget responsive; narrow the view with filters.
+                foreach (Data item in shown.Take(200)) list.Children.Add(Card(item));
+                if (shown.Count > 200)
+                    list.Children.Add(UI.Text("200 éléments affichés sur " + shown.Count + ". Utilisez les filtres pour affiner la liste.", 11, Muted, false));
+            }
+
+            agendaScroll = new ScrollViewer {
+                Content = list,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            AddRow(agendaScroll, true);
+        }
+
+        bool Allowed(string kind)
+        {
+            Data access = J.Child(data, "access");
+            if (kind == "task") return J.B(access, "tasks");
+            if (kind == "appointment") return J.B(access, "appointments");
+            return J.B(access, "reminders");
+        }
+
+        void SetScope(string value)
+        {
+            if (scope == value) return;
+            scope = value;
+            SaveSettings();
+            ChangePeriod();
+        }
+
+        void AddFilter(Panel panel, string value, string label, string color)
+        {
+            bool active = filter == value;
+            var button = UI.Button(label, "Filtrer : " + label, delegate { filter = value; Render(); },
+                active ? color : "#FFFFFF", active ? "#FFFFFF" : color);
+            button.Margin = new Thickness(1, 0, 1, 0);
+            button.Padding = new Thickness(2, 5, 2, 5);
+            button.FontSize = 11;
+            button.FontWeight = FontWeights.SemiBold;
+            panel.Children.Add(button);
+        }
+
+        void AddView(Panel panel, string value, string label)
+        {
+            var button = UI.Button(label, label, delegate { view = value; Render(); },
+                view == value ? "#E2E8F0" : "Transparent", view == value ? Ink : Muted);
+            button.FontSize = 11;
+            button.Padding = new Thickness(6, 3, 6, 3);
+            panel.Children.Add(button);
+        }
+
+        Border Banner(string message, string background, string foreground)
+        {
+            return new Border {
+                Background = UI.Brush(background),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 0, 0, 8),
+                Child = UI.Text(message, 11, foreground, false)
+            };
+        }
+
+        Border Empty(string title, string description)
+        {
+            var panel = new StackPanel();
+            var t = UI.Text(title, 13, Ink, true);
+            t.TextAlignment = TextAlignment.Center;
+            panel.Children.Add(t);
+            var d = UI.Text(description, 11, Muted, false);
+            d.TextAlignment = TextAlignment.Center;
+            d.Margin = new Thickness(0, 5, 0, 0);
+            panel.Children.Add(d);
+            return new Border {
+                Background = Brushes.White,
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(12, 16, 12, 16),
+                Child = panel
+            };
+        }
+
+        string TimeLabel(Data item)
+        {
+            string time = J.S(item, "time");
+            if (time == "") return "Journée";
+            string end = J.S(item, "endTime");
+            return end == "" ? time : time + " – " + end;
+        }
+
+        Button Card(Data item)
+        {
+            string kind = J.S(item, "kind");
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            grid.Children.Add(new Border {
+                Background = UI.Brush(KindColor(kind)),
+                CornerRadius = new CornerRadius(2),
+                Margin = new Thickness(0, 1, 0, 1)
+            });
+
+            var panel = new StackPanel { Margin = new Thickness(9, 0, 0, 0) };
+            string when = TimeLabel(item);
+            if (view != "day")
+            {
+                DateTime date;
+                if (DateTime.TryParseExact(J.S(item, "date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+                    when = date.ToString("dd/MM", UI.Fr) + " · " + when;
+            }
+            var meta = new Grid();
+            meta.ColumnDefinitions.Add(new ColumnDefinition());
+            meta.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            meta.Children.Add(UI.Line(KindLabel(kind) + " · " + when, 10, KindColor(kind), true));
+            var status = UI.Text(IsOverdue(item) ? "En retard" : J.S(item, "status"), 10,
+                IsOverdue(item) ? "#DC2626" : J.B(item, "done") ? "#047857" : Muted, false);
+            Grid.SetColumn(status, 1);
+            meta.Children.Add(status);
+            panel.Children.Add(meta);
+
+            var title = UI.Line(J.S(item, "title"), 13, J.B(item, "done") ? Muted : Ink, true);
+            title.Margin = new Thickness(0, 3, 0, 1);
+            if (J.B(item, "done")) title.TextDecorations = TextDecorations.Strikethrough;
+            panel.Children.Add(title);
+
+            string subtitle = J.S(item, "subtitle");
+            if (scope == "all")
+                subtitle = String.Join(" · ", new[] { subtitle, J.S(item, "assignee") }.Where(s => s != ""));
+            if (subtitle != "") panel.Children.Add(UI.Line(subtitle, 11, Muted, false));
+            Grid.SetColumn(panel, 1);
+            grid.Children.Add(panel);
+
+            string id = J.S(item, "id");
+            var button = UI.Button(grid, "Détails : " + J.S(item, "title"), delegate { detailId = id; Render(); }, "#FFFFFF", Ink);
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            button.Padding = new Thickness(8);
+            button.Margin = new Thickness(0, 0, 0, 5);
+            button.BorderBrush = UI.Brush("#E2E8F0");
+            button.BorderThickness = new Thickness(1);
+            return button;
+        }
+
+        void RenderDetail(Data item)
+        {
+            var panel = new StackPanel { Margin = new Thickness(4, 4, 4, 4) };
+            var back = UI.Button("‹ Retour au calendrier", "Retour au calendrier", delegate { detailId = ""; Render(); }, "#E2E8F0", Ink);
+            back.HorizontalAlignment = HorizontalAlignment.Left;
+            back.Margin = new Thickness(0, 0, 0, 16);
+            panel.Children.Add(back);
+
+            if (offline)
+                panel.Children.Add(Banner("Hors connexion. Dernières données synchronisées : " + SyncedTime() + ".", "#FEF3C7", "#92400E"));
+
+            string kind = J.S(item, "kind");
+            panel.Children.Add(UI.Text(KindLabel(kind), 12, KindColor(kind), true));
+            var title = UI.Text(J.S(item, "title"), 21, Ink, true);
+            title.Margin = new Thickness(0, 6, 0, 18);
+            panel.Children.Add(title);
+
+            DateTime date;
+            string day = J.S(item, "date");
+            if (DateTime.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+                day = Capitalize(date.ToString("dddd d MMMM yyyy", UI.Fr));
+            Detail(panel, "Date", day + " · " + TimeLabel(item));
+            Detail(panel, "Statut", IsOverdue(item) ? J.S(item, "status") + " · En retard" : J.S(item, "status"));
+            Detail(panel, "Informations", J.S(item, "subtitle"));
+            Detail(panel, "Responsable", J.S(item, "assignee"));
+            Detail(panel, "Lieu", J.S(item, "location"));
+            Detail(panel, "Téléphone", J.S(item, "phone"));
+            Detail(panel, "Notes", J.S(item, "notes"));
+
+            string path = J.S(item, "path");
+            var open = UI.Button("Ouvrir dans Vectora ERP", "Ouvrir dans Vectora ERP", delegate { OpenErp(path); }, Blue, "#FFFFFF");
+            open.Padding = new Thickness(12, 10, 12, 10);
+            open.Margin = new Thickness(0, 10, 0, 0);
+            panel.Children.Add(open);
+            body.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        }
+
+        void Detail(Panel panel, string label, string value)
+        {
+            if (String.IsNullOrWhiteSpace(value)) return;
+            panel.Children.Add(UI.Text(label, 11, Muted, true));
+            var text = UI.Text(value, 13, Ink, false);
+            text.Margin = new Thickness(0, 3, 0, 13);
+            panel.Children.Add(text);
+        }
+
+        DateTime lastNotificationCheck = DateTime.MinValue;
+
+        void CheckNotifications()
+        {
+            if ((DateTime.UtcNow - lastNotificationCheck).TotalSeconds < 15) return;
+            lastNotificationCheck = DateTime.UtcNow;
+            if (data == null || J.B(settings, "notificationsDisabled")) return;
+
+            var due = new List<Data>();
+            foreach (Data item in Items())
+            {
+                if (J.B(item, "done") || !J.B(item, "mine") || J.S(item, "time") == "") continue;
+                DateTime start;
+                if (!DateTime.TryParse(J.S(item, "startsAt"), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out start)) continue;
+                double minutes = (start.ToUniversalTime() - DateTime.UtcNow).TotalMinutes;
+                string key = J.S(item, "id") + "|" + J.S(item, "startsAt");
+                if (minutes <= 10 && minutes >= -1 && notified.Add(key)) due.Add(item);
+            }
+            if (due.Count == 0) return;
+            string title = due.Count == 1 ? KindLabel(J.S(due[0], "kind")) + " à " + J.S(due[0], "time") :
+                due.Count + " événements à venir";
+            string text = String.Join("\n", due.Take(3).Select(i => J.S(i, "title")));
+            if (text.Length > 240) text = text.Substring(0, 240);
+            tray.ShowBalloonTip(8000, title, text, System.Windows.Forms.ToolTipIcon.Info);
+        }
+    }
+}

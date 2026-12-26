@@ -4,7 +4,7 @@ if (Test-Path $destination) {
 }
 
 Write-Host "Compression des fichiers en cours..."
-Compress-Archive -Path ".next", "public", "src", "prisma", "package.json", "next.config.ts", "server.js", "tsconfig.json" -DestinationPath $destination -Force
+Compress-Archive -Path ".next", "public", "src", "desktop", "prisma", "package.json", "next.config.ts", "server.js", "tsconfig.json" -DestinationPath $destination -Force
 
 $item = Get-Item $destination
 $sizeMB = [math]::Round($item.Length / 1MB, 2)

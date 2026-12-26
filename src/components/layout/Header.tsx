@@ -11,6 +11,7 @@ import {
   X,
   Trash2,
   Menu,
+  Monitor,
   ChevronDown,
   Settings,
   History,
@@ -473,6 +474,16 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
                   </Link>
                 </div>
               )}
+
+              <Link
+                href="/widget-bureau"
+                prefetch={false}
+                onClick={() => setShowUserMenu(false)}
+                className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
+              >
+                <Monitor className="w-3.5 h-3.5 text-blue-400" />
+                <span>Widget calendrier Windows</span>
+              </Link>
 
               {/* Theme Switcher Trigger */}
               <button

@@ -1150,6 +1150,15 @@ export function AppointmentsClient({
               </Link>
             </div>
 
+            <Link
+              href="/widget-bureau"
+              prefetch={false}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-neutral-800 bg-neutral-900 text-neutral-200 hover:bg-neutral-800 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Widget Windows</span>
+            </Link>
+
             {!canCreateMeeting && (
               <p className="text-xs text-amber-700">Ce profil ne peut pas créer de réunion.</p>
             )}
