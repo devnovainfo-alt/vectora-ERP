@@ -9,13 +9,13 @@ import {
   OFFER_TYPES,
   OFFER_DETAILS,
   CALL_RESULTS,
+  ROLES,
 } from "@/lib/constants";
 import {
   AppointmentType,
   AppointmentStatus,
   OfferType,
   CallResult,
-  TaskStatus,
 } from "@prisma/client";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -36,7 +36,8 @@ import {
   deleteAppointmentAction,
   sendAppointmentCalendarInviteAction,
 } from "@/actions/appointments";
-import { createTaskAction, updateTaskStatusAction } from "@/actions/production";
+import { createTaskAction } from "@/actions/production";
+import { CalendarTaskDetails } from "@/components/appointments/CalendarTaskDetails";
 import { convertProspectToClient, searchProspectPickerAction } from "@/actions/prospects";
 import {
   CustomOfferConfigurator,
@@ -1104,14 +1105,14 @@ export function AppointmentsClient({
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-2 bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-1.5 text-xs shadow-xs">
               <Users className="w-4 h-4 text-purple-400 shrink-0" />
-              <span className="text-neutral-400 font-medium whitespace-nowrap">Filtrer par commercial :</span>
+              <span className="text-neutral-400 font-medium whitespace-nowrap">Filtrer par collaborateur :</span>
               <select
                 value={selectedCommercialId}
                 onChange={(e) => setSelectedCommercialId(e.target.value)}
                 className="bg-transparent text-neutral-100 font-semibold focus:outline-none cursor-pointer pr-1"
               >
                 <option value="ALL" className="bg-neutral-900 text-neutral-100">
-                  Tous les commerciaux ({appointments.length} RDV)
+                  Tous les collaborateurs ({appointments.length} RDV)
                 </option>
                 {salesUsers.map((u) => {
                   const count = appointments.filter((a) => a.user?.id === u.id).length;
@@ -1160,8 +1161,8 @@ export function AppointmentsClient({
               Affichage :{" "}
               <strong className="text-neutral-200">
                 {selectedCommercialId === "ALL"
-                  ? "Tous les commerciaux réunis"
-                  : salesUsers.find((u) => u.id === selectedCommercialId)?.name || "Commercial sélectionné"}
+                  ? "Tous les collaborateurs réunis"
+                  : salesUsers.find((u) => u.id === selectedCommercialId)?.name || "Collaborateur sélectionné"}
               </strong>
             </span>
           </div>
@@ -2190,20 +2191,24 @@ export function AppointmentsClient({
               {isEditingInfo ? (
                 <div className="space-y-3 pt-1 animate-in fade-in duration-200">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Commercial assigné */}
+                    {/* Collaborateur assigné */}
                     <div>
                       <label className="block text-xs font-medium text-neutral-300 mb-1">
-                        Commercial assigné :
+                        Collaborateur assigné :
                       </label>
                       <select
                         value={editForm.assignedUserId}
                         onChange={(e) => setEditForm((prev) => ({ ...prev, assignedUserId: e.target.value }))}
                         className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-blue-500"
                       >
-                        <option value="">Sélectionner un commercial...</option>
+                        <option value="">Sélectionner un collaborateur...</option>
+                        {selectedAppointment?.user &&
+                          !salesUsers.some((user) => user.id === selectedAppointment.user.id) && (
+                            <option value={selectedAppointment.user.id}>{selectedAppointment.user.name}</option>
+                          )}
                         {salesUsers.map((user) => (
                           <option key={user.id} value={user.id}>
-                            {user.name} {user.role ? `(${user.role})` : ""}
+                            {user.name} {user.role ? `(${ROLES[user.role as keyof typeof ROLES] || user.role})` : ""}
                           </option>
                         ))}
                       </select>
@@ -2313,7 +2318,7 @@ export function AppointmentsClient({
               ) : (
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <span className="text-neutral-400 font-medium">Commercial assigné :</span>
+                    <span className="text-neutral-400 font-medium">Collaborateur assigné :</span>
                     <p className="font-semibold text-neutral-200 flex items-center gap-1.5">
                       <User className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                       <span>{selectedAppointment.user?.name || "Non assigné"}</span>
@@ -2668,35 +2673,15 @@ export function AppointmentsClient({
         description={selectedTask?.clientName || "Tâche du calendrier"}
       >
         {selectedTask && (
-          <div className="space-y-3">
-            <p className="text-xs text-neutral-400">Statut actuel : {selectedTask.status}</p>
-            <div className="flex flex-wrap gap-2">
-              {([
-                [TaskStatus.TODO, "À faire"],
-                [TaskStatus.IN_PROGRESS, "En cours"],
-                [TaskStatus.COMPLETED, "Terminée"],
-              ] as const).map(([status, label]) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={async () => {
-                    const result = await updateTaskStatusAction(selectedTask.id, status);
-                    if (result.success) {
-                      setTasks((prev) => prev.map((task) => (task.id === selectedTask.id ? { ...task, status } : task)));
-                      setSelectedTask((prev) => (prev ? { ...prev, status } : prev));
-                    }
-                  }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
-                    selectedTask.status === status
-                      ? "bg-cyan-500/20 text-cyan-100 border-cyan-500/40"
-                      : "bg-neutral-900 text-neutral-300 border-neutral-700"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <CalendarTaskDetails
+            key={selectedTask.id}
+            task={selectedTask}
+            onChange={(changes) => {
+              setTasks((prev) => prev.map((task) => (task.id === selectedTask.id ? { ...task, ...changes } : task)));
+              setSelectedTask((prev) => (prev && prev.id === selectedTask.id ? { ...prev, ...changes } : prev));
+              router.refresh();
+            }}
+          />
         )}
       </Modal>
 
@@ -2719,8 +2704,9 @@ export function AppointmentsClient({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-neutral-300">Commercial assigné *</label>
+              <label htmlFor="appointment-assignee" className="text-xs font-medium text-neutral-300">Collaborateur assigné *</label>
               <select
+                id="appointment-assignee"
                 value={form.assignedUserId}
                 onChange={(e) => setForm({ ...form, assignedUserId: e.target.value })}
                 className="w-full h-10 px-3 text-sm bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100"

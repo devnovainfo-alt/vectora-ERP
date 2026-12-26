@@ -202,13 +202,23 @@ export async function createAppointmentAction(data: {
     throw new Error("Ce profil n'est pas autorisé à assister aux réunions.");
   }
   const assignedUserId = data.assignedUserId || user.id;
-  const allowedAssignees = filterMeetingUsers(
-    [{ id: assignedUserId }],
-    meetingRules,
-    meetingRules.blockedIds
-  );
-  if (allowedAssignees.length === 0) {
-    throw new Error("Cette personne n'est pas autorisée à assister aux réunions.");
+  if (data.assignedUserId) {
+    const assignee = await prisma.user.findFirst({
+      where: { id: assignedUserId, isActive: true },
+      select: { id: true },
+    });
+    if (!assignee) {
+      throw new Error("Ce collaborateur est introuvable ou inactif.");
+    }
+  } else {
+    const allowedAssignees = filterMeetingUsers(
+      [{ id: assignedUserId }],
+      meetingRules,
+      meetingRules.blockedIds
+    );
+    if (allowedAssignees.length === 0) {
+      throw new Error("Cette personne n'est pas autorisée à assister aux réunions.");
+    }
   }
 
   const appt = await prisma.appointment.create({
@@ -288,6 +298,7 @@ export async function createAppointmentAction(data: {
   revalidatePath("/dashboard");
   revalidatePath("/equipes");
   revalidatePath("/rh");
+  revalidatePath("/calendrier-technicien");
 
   const googleCalendarUrl = buildGoogleCalendarUrl({
     title: appt.title,

@@ -23,7 +23,9 @@ export default async function TechnicianCalendarPage({
 
   const data = await getTechnicianCalendarData({ month, year, domain: "TECH" });
   const canMixAppointments = await userCanOpenDirectionPage(user, "RENDEZ_VOUS");
-  const appointments = canMixAppointments ? await getAppointments() : [];
+  const appointments = canMixAppointments
+    ? await getAppointments()
+    : await getAppointments({ userId: user.id });
 
   return (
     <AppShell>
