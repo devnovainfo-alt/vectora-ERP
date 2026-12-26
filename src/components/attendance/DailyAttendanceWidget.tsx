@@ -548,8 +548,8 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
       {/* Main Interaction: Arrival & Exit Buttons / Information */}
       <div className={beside ? "grid grid-cols-1 sm:grid-cols-3 gap-2" : "grid grid-cols-1 md:grid-cols-3 gap-4"}>
         {/* Step 1: Arrival (Arrivée) */}
-        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "p-2 space-y-1.5" : "p-4 space-y-3"}`}>
-          <div className="flex items-center justify-between">
+        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "min-w-0 p-2 space-y-1.5" : "p-4 space-y-3"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-1">
             <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
               <LogIn className="w-3.5 h-3.5 text-emerald-400" />
               {beside ? "Arrivée" : "1. Point d'Arrivée"}
@@ -589,8 +589,8 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
         </div>
 
         {/* Step 2: Departure (Sortie) */}
-        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "p-2 space-y-1.5" : "p-4 space-y-3"}`}>
-          <div className="flex items-center justify-between">
+        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "min-w-0 p-2 space-y-1.5" : "p-4 space-y-3"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-1">
             <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
               <LogOut className="w-3.5 h-3.5 text-amber-400" />
               {beside ? "Sortie" : "2. Point de Sortie"}
@@ -636,7 +636,7 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
         </div>
 
         {/* Step 3: Presence Duration & Summary */}
-        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "p-2 space-y-1.5" : "p-4 space-y-3"}`}>
+        <div className={`bg-neutral-950/60 border border-neutral-800/80 rounded-xl flex flex-col justify-between ${beside ? "min-w-0 p-2 space-y-1.5" : "p-4 space-y-3"}`}>
           <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-indigo-400" />
             {beside ? "Présence" : "Temps de Présence du Jour"}
@@ -828,7 +828,7 @@ export function DailyAttendanceWidget({ beside = false }: { beside?: boolean }) 
               </div>
             ) : (
               /* Mode Travail Actif (Bouton manuel Pause Déjeuner) */
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className={beside ? "flex flex-wrap items-center justify-between gap-2" : "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"}>
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-400 shrink-0">
                     <UtensilsCrossed className="w-4 h-4 text-amber-400" />

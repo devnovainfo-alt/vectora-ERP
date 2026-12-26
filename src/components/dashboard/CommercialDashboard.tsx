@@ -62,50 +62,54 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-blue-950/40 via-neutral-900 to-indigo-950/30 border border-blue-500/20 shadow-lg">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-[10px] font-bold uppercase tracking-wider border border-blue-500/30">
-              Espace Commercial
-            </span>
-            <span className="text-xs text-neutral-400 capitalize">{currentDate}</span>
+      {/* Top Banner + pointage */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] gap-3 items-stretch">
+        <div className="flex flex-col justify-center gap-4 min-w-0 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-blue-950/40 via-neutral-900 to-indigo-950/30 border border-blue-500/20 shadow-lg">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-[10px] font-bold uppercase tracking-wider border border-blue-500/30">
+                Espace Commercial
+              </span>
+              <span className="text-xs text-neutral-400 capitalize">{currentDate}</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-neutral-100 mt-1 flex items-center gap-2">
+              Bonjour {userName || "Commercial"} 👋
+            </h1>
+            <p className="text-xs text-neutral-400 mt-0.5">
+              Suivi personnalisé de votre prospection, appels du jour, rendez-vous et relances clients.
+            </p>
           </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-neutral-100 mt-1 flex items-center gap-2">
-            Bonjour {userName || "Commercial"} 👋
-          </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
-            Suivi personnalisé de votre prospection, appels du jour, rendez-vous et relances clients.
-          </p>
+
+          {/* Quick Actions */}
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {canOpen("/prospection") && (
+            <Link href="/prospection?modal=new">
+              <Button size="sm" className="gap-1.5 bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/25 cursor-pointer text-xs">
+                <PlusCircle className="w-3.5 h-3.5" />
+                <span>Nouveau Prospect</span>
+              </Button>
+            </Link>
+            )}
+            {canOpen("/appels") && (
+            <Link href="/appels">
+              <Button variant="secondary" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer text-xs">
+                <PhoneOutgoing className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Appels</span>
+              </Button>
+            </Link>
+            )}
+            {canOpen("/rendez-vous") && (
+            <Link href="/rendez-vous">
+              <Button variant="outline" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer text-xs">
+                <Calendar className="w-3.5 h-3.5 text-purple-400" />
+                <span>RDV</span>
+              </Button>
+            </Link>
+            )}
+          </div>
         </div>
 
-        {/* Quick Actions */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          {canOpen("/prospection") && (
-          <Link href="/prospection?modal=new">
-            <Button size="sm" className="gap-1.5 bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/25 cursor-pointer text-xs">
-              <PlusCircle className="w-3.5 h-3.5" />
-              <span>Nouveau Prospect</span>
-            </Button>
-          </Link>
-          )}
-          {canOpen("/appels") && (
-          <Link href="/appels">
-            <Button variant="secondary" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer text-xs">
-              <PhoneOutgoing className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Appels</span>
-            </Button>
-          </Link>
-          )}
-          {canOpen("/rendez-vous") && (
-          <Link href="/rendez-vous">
-            <Button variant="outline" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer text-xs">
-              <Calendar className="w-3.5 h-3.5 text-purple-400" />
-              <span>RDV</span>
-            </Button>
-          </Link>
-          )}
-        </div>
+        <DailyAttendanceWidget beside />
       </div>
 
       {/* Row 1: Key Commercial KPIs */}
@@ -385,8 +389,6 @@ export function CommercialDashboard({ metrics, userName, allowedHrefs = null }: 
           </div>
         </div>
       </div>
-
-      <DailyAttendanceWidget />
 
       <MonthlyGoalsWidget
         goals={
