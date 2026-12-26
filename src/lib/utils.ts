@@ -3,6 +3,11 @@ import { twMerge } from "tailwind-merge";
 import { format, formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
 
+import {
+  applyOutreachTemplate,
+  getCachedOutreachTemplates,
+} from "@/lib/outreach-templates";
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
@@ -90,37 +95,14 @@ export function buildWhatsAppUrl(
   if (!formattedPhone) return "#";
 
   const targetName = contactName?.trim() || companyName?.trim() || "";
-  const greeting = targetName ? `Bonjour ${targetName},` : "Bonjour,";
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000")).replace(/\/$/, "");
   const presentationUrl = `${baseUrl}/presentation-vectora-digital.pdf`;
-
-  const message = `${greeting}
-
-Nous vous contactons au nom de Vectora Digital, une agence spécialisée en stratégie digitale, communication et développement web.
-
-Nous accompagnons les entreprises dans le développement de leur présence en ligne, l'amélioration de leur visibilité et l'augmentation de leurs ventes grâce à plusieurs solutions :
-
-🔹 Visibilité sur Google : Création et optimisation de fiches Google Business Profile et référencement local.
-
-🔹 Réseaux sociaux : Stratégie de communication, création de contenu et gestion de vos pages.
-
-🔹 Publicité digitale (Ads) : Création et gestion de campagnes publicitaires ciblées sur Facebook, Instagram, TikTok et Google.
-
-🔹 Développement web : Conception de sites vitrines et de boutiques e-commerce sur mesure.
-
-🔹 Shooting professionnel : Réalisation de séances photo et vidéo pour mettre en valeur votre entreprise et vos produits.
-
-📎 Vous trouverez notre présentation commerciale (détaillant nos différentes offres et solutions d'accompagnement) ici :
-${presentationUrl}
-
-Nous serions ravis d'échanger avec vous afin d'identifier les solutions les mieux adaptées à vos besoins.
-
-Seriez-vous disponible pour un bref appel ou un rendez-vous ?
-
-Au plaisir d'échanger avec vous !
-
-Vectora Digital
-https://vectora-portfolio.vercel.app/`;
+  const templates = getCachedOutreachTemplates();
+  const message = applyOutreachTemplate(templates.whatsappMessage, {
+    nom: targetName,
+    entreprise: companyName,
+    lienPresentation: presentationUrl,
+  });
 
   return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
 }

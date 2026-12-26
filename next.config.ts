@@ -28,10 +28,14 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: {
+    "/presentation-vectora-digital.pdf": ["./assets/presentation-vectora-digital.pdf"],
+  },
   experimental: {
     useOffline: true,
     serverActions: {
       allowedOrigins: ["erp.boostera.digital", "boostera.digital", "www.boostera.digital", "zidane-dev.dz", "www.zidane-dev.dz"],
+      bodySizeLimit: "8mb",
     },
   },
   async headers() {
