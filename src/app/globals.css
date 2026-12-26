@@ -1915,6 +1915,12 @@ html.light:not(.glass) .text-gradient-brand {
   -webkit-backdrop-filter: blur(18px);
 }
 
+@media (min-width: 1024px) {
+  body[data-appointment-remarks="true"] [role="dialog"] {
+    padding-right: 396px;
+  }
+}
+
 html.glass .remarks-sidebar,
 [data-theme="glass"] .remarks-sidebar {
   background: rgba(255, 255, 255, 0.72);

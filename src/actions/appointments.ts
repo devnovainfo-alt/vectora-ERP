@@ -520,6 +520,32 @@ export async function updateAppointmentAction(data: {
   return { success: true, appointment: updated };
 }
 
+export async function updateAppointmentRemarksAction(id: string, notes: string) {
+  const user = await requireAuth();
+  const existing = await prisma.appointment.findUnique({
+    where: { id },
+    select: { id: true },
+  });
+  if (!existing) throw new Error("Rendez-vous introuvable.");
+
+  const updated = await prisma.appointment.update({
+    where: { id },
+    data: { notes: notes.trim() || null },
+    select: { id: true, notes: true },
+  });
+
+  await createAuditLog({
+    userId: user.id,
+    action: "UPDATE_APPOINTMENT_REMARKS",
+    module: "APPOINTMENTS",
+    entityId: id,
+    details: "Mise à jour des commentaires du rendez-vous",
+  });
+
+  revalidatePath("/rendez-vous");
+  return { success: true, notes: updated.notes };
+}
+
 export async function rescheduleAppointmentAction(data: {
   id: string;
   date: string; // YYYY-MM-DD
