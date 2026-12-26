@@ -60,8 +60,8 @@ import { Role, CommissionRuleType, AttendanceStatus, DepartmentType } from "@pri
 import { SystemUpdatesTab } from "./SystemUpdatesTab";
 import { DatabaseBackupTab } from "./DatabaseBackupTab";
 import { Button } from "@/components/ui/Button";
-import { CRM_PAGE_OPTIONS } from "@/lib/constants";
-import { visibleDirectionPageKeys } from "@/lib/directionAccessShared";
+import { CRM_PAGE_OPTIONS, QUICK_ACCESS_OPTIONS } from "@/lib/constants";
+import { visibleDirectionPageKeys, visibleQuickActionKeys } from "@/lib/directionAccessShared";
 
 type NotificationCategoryKey =
   | "APPOINTMENT"
@@ -176,6 +176,7 @@ export interface DirectionAccessConfigItem {
   id?: string;
   profileId: string;
   pageKeys: string[];
+  quickActionKeys?: string[];
   canAttend: boolean;
   attendeeIds: string[];
 }
@@ -483,8 +484,9 @@ export function ParametresClient({
     );
     return configured?.id || activeDirectionUsers[0]?.id || "";
   });
-  const [directionForm, setDirectionForm] = useState<{ pageKeys: string[]; canAttend: boolean; attendeeIds: string[] }>({
+  const [directionForm, setDirectionForm] = useState<{ pageKeys: string[]; quickActionKeys: string[]; canAttend: boolean; attendeeIds: string[] }>({
     pageKeys: [],
+    quickActionKeys: [],
     canAttend: false,
     attendeeIds: [],
   });
@@ -495,6 +497,7 @@ export function ParametresClient({
     const cfg = (directionAccessConfigs || []).find((c: any) => c.profileId === directionProfileId);
     setDirectionForm({
       pageKeys: cfg ? visibleDirectionPageKeys(cfg.pageKeys || []) : [],
+      quickActionKeys: visibleQuickActionKeys(cfg?.quickActionKeys),
       canAttend: !!cfg?.canAttend,
       attendeeIds: cfg?.attendeeIds || [],
     });
@@ -509,7 +512,7 @@ export function ParametresClient({
           ...directionForm,
         });
         setDirectionFeedbackError(false);
-        setDirectionFeedback("Configuration enregistrée. Les pages cochées et les autorisations de réunion s'appliquent à ce profil.");
+        setDirectionFeedback("Configuration enregistrée. Les pages, les accès rapides et les autorisations de réunion s'appliquent à ce profil.");
         router.refresh();
       } catch (err: any) {
         setDirectionFeedbackError(true);
@@ -1784,9 +1787,9 @@ export function ParametresClient({
           <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <h2 className="text-base font-bold text-neutral-100">Direction principale — accès & réunions</h2>
+                <h2 className="text-base font-bold text-neutral-100">Direction principale — accès, options & réunions</h2>
                 <p className="text-xs text-neutral-400 mt-0.5">
-                  Sélectionnez un collaborateur actif. Les pages cochées limitent son menu et ses accès. Le rôle peut encore bloquer une page. Les personnes cochées sont celles qui peuvent être assignées à ses réunions.
+                  Sélectionnez un collaborateur actif. Les pages cochées limitent son menu. Les accès rapides choisissent les options du bouton Action Rapide. Le rôle peut encore bloquer une page. Les personnes cochées sont celles qui peuvent être assignées à ses réunions.
                 </p>
               </div>
               <Button onClick={handleSaveDirectionConfig} disabled={isPending || !directionProfileId} className="h-9 text-xs">
@@ -1846,6 +1849,62 @@ export function ParametresClient({
                                 className="accent-indigo-500"
                               />
                               <span>{p.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 md:col-span-2">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-semibold text-neutral-300">Options et accès rapides</label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDirectionForm({ ...directionForm, quickActionKeys: QUICK_ACCESS_OPTIONS.map((option) => option.key) })}
+                      className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
+                    >
+                      Tout cocher
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDirectionForm({ ...directionForm, quickActionKeys: [] })}
+                      className="text-[11px] font-semibold text-neutral-400 hover:text-neutral-200"
+                    >
+                      Tout décocher
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-neutral-500">
+                  Ces choix apparaissent dans le menu Action Rapide de ce collaborateur. Une option reste masquée si la page correspondante n&apos;est pas autorisée.
+                </p>
+                <div className="max-h-72 overflow-y-auto space-y-3 p-3 rounded-xl bg-neutral-950/60 border border-neutral-800">
+                  {Array.from(new Set(QUICK_ACCESS_OPTIONS.map((option) => option.group))).map((group) => (
+                    <div key={group} className="space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">{group}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {QUICK_ACCESS_OPTIONS.filter((option) => option.group === group).map((option) => {
+                          const checked = directionForm.quickActionKeys.includes(option.key);
+                          return (
+                            <label key={option.key} className="flex items-start gap-2 text-xs text-neutral-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const next = e.target.checked
+                                    ? Array.from(new Set([...directionForm.quickActionKeys, option.key]))
+                                    : directionForm.quickActionKeys.filter((key) => key !== option.key);
+                                  setDirectionForm({ ...directionForm, quickActionKeys: next });
+                                }}
+                                className="accent-indigo-500 mt-0.5"
+                              />
+                              <span>
+                                <span className="block">{option.label}</span>
+                                <span className="block text-[10px] text-neutral-500">{option.description}</span>
+                              </span>
                             </label>
                           );
                         })}

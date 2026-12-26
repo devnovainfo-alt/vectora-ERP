@@ -1068,9 +1068,10 @@ model ProductionTaskTemplate {
 model DirectionAccessConfig {
   id          String   @id @default(uuid()) @map("_id")
   profileId   String   @unique
-  pageKeys    String[]
-  canAttend   Boolean  @default(false)
-  attendeeIds String[]
+  pageKeys         String[]
+  quickActionKeys  String[] @default([])
+  canAttend        Boolean  @default(false)
+  attendeeIds      String[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }

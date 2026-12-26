@@ -2,14 +2,16 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { CRM_PAGE_OPTIONS } from "@/lib/constants";
-import { directionPageAllowed, type DirectionPageKey } from "@/lib/directionAccessShared";
+import { CRM_PAGE_OPTIONS, QUICK_ACCESS_MARKER } from "@/lib/constants";
+import { directionPageAllowed, visibleQuickActionKeys, type DirectionPageKey } from "@/lib/directionAccessShared";
 
 export type { DirectionPageKey };
 
 export interface DirectionAccessSnapshot {
   configured: boolean;
   pageKeys: string[];
+  quickActionKeys: string[];
+  quickAccessConfigured: boolean;
   canAttend: boolean;
   attendeeIds: string[];
 }
@@ -20,19 +22,42 @@ export const getDirectionAccess = cache(async (userId: string): Promise<Directio
       where: { profileId: userId },
     });
     if (!config) {
-      return { configured: false, pageKeys: [], canAttend: true, attendeeIds: [] };
+      return {
+        configured: false,
+        pageKeys: [],
+        quickActionKeys: [],
+        quickAccessConfigured: false,
+        canAttend: true,
+        attendeeIds: [],
+      };
     }
+    const quickActionKeys = Array.isArray(config.quickActionKeys) ? config.quickActionKeys : [];
     return {
       configured: true,
       pageKeys: Array.isArray(config.pageKeys) ? config.pageKeys : [],
+      quickActionKeys,
+      quickAccessConfigured: quickActionKeys.includes(QUICK_ACCESS_MARKER),
       canAttend: !!config.canAttend,
       attendeeIds: Array.isArray(config.attendeeIds) ? config.attendeeIds : [],
     };
   } catch (error) {
     console.warn("Direction access config unavailable:", error);
-    return { configured: false, pageKeys: [], canAttend: true, attendeeIds: [] };
+    return {
+      configured: false,
+      pageKeys: [],
+      quickActionKeys: [],
+      quickAccessConfigured: false,
+      canAttend: true,
+      attendeeIds: [],
+    };
   }
 });
+
+export async function getAllowedQuickActionKeys(user: { id: string }): Promise<string[] | null> {
+  const access = await getDirectionAccess(user.id);
+  if (!access.quickAccessConfigured) return null;
+  return visibleQuickActionKeys(access.quickActionKeys);
+}
 
 export async function getAllowedDirectionHrefs(user: { id: string; role: string }): Promise<string[] | null> {
   if (user.role === "ADMIN") return null;

@@ -37,7 +37,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     tab: "DIRECTION",
     label: "Direction principale",
     title: "Direction principale",
-    description: "Configuration des profils de direction, pages autorisées et participants.",
+    description: "Configuration des profils de direction, pages autorisées, accès rapides et participants.",
   },
   {
     slug: "commissions",
