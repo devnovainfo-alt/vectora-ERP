@@ -1,4 +1,6 @@
 "use client";
+import { OFFER_DETAILS } from "@/lib/constants";
+import { usePacks } from "@/components/common/PacksProvider";
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
@@ -74,6 +76,7 @@ export const CLIENT_STATUS_BADGES: Record<
 };
 
 export function AbonnementsListView({ clients, users }: AbonnementsListViewProps) {
+  usePacks();
   const router = useRouter();
 
   // Navigation entre les 2 grandes sections :
@@ -417,13 +420,13 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                 <p className="text-xs font-semibold text-neutral-400 mb-2">Répartition des Packs</p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                    Starter : {activeStats.starterCount}
+                    {OFFER_DETAILS.STARTER.badgeName} : {activeStats.starterCount}
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    Silver : {activeStats.silverCount}
+                    {OFFER_DETAILS.SILVER.badgeName} : {activeStats.silverCount}
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 border border-yellow-500/30">
-                    Gold : {activeStats.goldCount}
+                    {OFFER_DETAILS.GOLD.badgeName} : {activeStats.goldCount}
                   </span>
                 </div>
               </div>
@@ -457,7 +460,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                     : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/60"
                 }`}
               >
-                Starter ({activeStats.starterCount})
+                {OFFER_DETAILS.STARTER.badgeName} ({activeStats.starterCount})
               </button>
               <button
                 type="button"
@@ -468,7 +471,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                     : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/60"
                 }`}
               >
-                Silver ({activeStats.silverCount})
+                {OFFER_DETAILS.SILVER.badgeName} ({activeStats.silverCount})
               </button>
               <button
                 type="button"
@@ -479,7 +482,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                     : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/60"
                 }`}
               >
-                Gold ({activeStats.goldCount})
+                {OFFER_DETAILS.GOLD.badgeName} ({activeStats.goldCount})
               </button>
             </div>
 

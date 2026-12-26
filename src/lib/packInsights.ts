@@ -13,15 +13,15 @@ const PACK_STRATEGIES: Record<OfferType, { title: string; actions: string[] }> =
   STARTER: {
     title: "Présence régulière et confiance locale",
     actions: [
-      "1 publication par semaine pour rester visible sans disperser la production.",
-      "Carrousels conseils et maquettes offre pour installer la crédibilité.",
+      "Publications régulières pour rester visible sans disperser la production.",
+      "Reels conseils et maquettes offre pour installer la crédibilité.",
       "Site web et fiche Google comme point de contact principal.",
     ],
   },
   SILVER: {
     title: "Visibilité et prise de contact",
     actions: [
-      "2 publications par semaine, dont des Reels pour élargir la portée.",
+      "Maquettes et Reels réguliers pour élargir la portée.",
       "Voix off pour expliquer l'offre en quelques secondes.",
       "Appels à l'action WhatsApp et prise de rendez-vous sur chaque contenu.",
     ],
@@ -29,8 +29,8 @@ const PACK_STRATEGIES: Record<OfferType, { title: string; actions: string[] }> =
   GOLD: {
     title: "Présence forte et conversion",
     actions: [
-      "3 publications par semaine avec Reels, carrousels et preuves clients.",
-      "Deux voix off par mois pour les offres et les témoignages.",
+      "Publications fréquentes avec Reels, maquettes et preuves clients.",
+      "Voix off pour les offres et les témoignages.",
       "Campagnes sponsorisées sur les vidéos pro pour accélérer les demandes.",
     ],
   },

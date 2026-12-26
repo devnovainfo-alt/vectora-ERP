@@ -1,5 +1,7 @@
 "use client";
 
+import { AgencyPacksSettings } from "./AgencyPacksSettings";
+
 import React, { useState, useEffect, useTransition } from "react";
 import { formatAuditSentence } from "@/lib/auditFormat";
 import { useRouter } from "next/navigation";
@@ -1649,6 +1651,8 @@ export function ParametresClient({
             </div>
           </form>
         </div>
+
+        <AgencyPacksSettings />
 
         {outreachError && (
           <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">

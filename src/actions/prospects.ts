@@ -1,4 +1,5 @@
 "use server";
+import { OFFER_DETAILS } from "@/lib/constants";
 
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
@@ -972,7 +973,7 @@ export async function convertProspectToClient(data: {
         wilaya: prospect.wilaya,
         status: ClientStatus.IN_PREPARATION,
         offerType: data.offerType,
-        hasWebsite: Boolean(data.hasWebsite || data.offerType === "STARTER"),
+        hasWebsite: Boolean(data.hasWebsite || OFFER_DETAILS[data.offerType]?.hasWebsiteIncluded),
         contractStart: data.contractStart ? new Date(data.contractStart) : new Date(),
         contractEnd: data.contractEnd ? new Date(data.contractEnd) : null,
         contractValue: data.contractValue,

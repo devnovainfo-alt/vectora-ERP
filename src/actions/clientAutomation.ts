@@ -9,6 +9,7 @@ import {
   WEEKLY_AUTOMATION_DAYS,
 } from "@/lib/utils";
 import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
+import { loadPackCatalog } from "@/lib/packs-server";
 import { TASK_DELAY_DAYS } from "@/lib/constants";
 import { getWeekEnd, getWeekStart } from "@/lib/taskRules";
 import { createNotificationWithEmail } from "@/actions/notifications";
@@ -29,6 +30,7 @@ const DAY_TO_JS: Record<string, number> = {
  * Appelé par le cron /api/cron/weekly-content et par le bouton manuel.
  */
 export async function dispatchWeeklyClientAutomationAction() {
+  await loadPackCatalog();
   const now = new Date();
   const weekStart = getWeekStart(now);
   const weekEnd = getWeekEnd(now);

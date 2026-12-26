@@ -1,4 +1,5 @@
 "use client";
+import { usePacks } from "@/components/common/PacksProvider";
 
 import React, { useState } from "react";
 import Link from "next/link";
@@ -169,6 +170,7 @@ export const CUSTOM_DELIVERABLES_SUGGESTIONS = [
 ];
 
 export function ClientsClient({ initialClients, salesUsers, userRole, currentUserId, initialSearch = "" }: Props) {
+  usePacks();
   const isCommercial =
     userRole === "SALES_REP" ||
     userRole === "COMMERCIAL" ||
@@ -221,10 +223,10 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
     sector: SECTORS[0] as string,
     wilaya: "Alger",
     offerType: "STARTER" as OfferType,
-    hasWebsite: true,
-    monthlyFee: 9000,
+    hasWebsite: OFFER_DETAILS.STARTER.hasWebsiteIncluded,
+    monthlyFee: OFFER_DETAILS.STARTER.monthlyPrice,
     durationMonths: initialDuration,
-    contractValue: 9000 * initialDuration,
+    contractValue: OFFER_DETAILS.STARTER.monthlyPrice * initialDuration,
     contractStart: initialStart,
     contractEnd: calculateEndDate(initialStart, initialDuration),
     notes: "",
@@ -277,20 +279,14 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
   };
 
   const handleOfferSelect = (newOffer: OfferType) => {
-    let fee = 9000;
+    let fee = OFFER_DETAILS.STARTER.monthlyPrice;
     let websiteOpt = false;
-    if (newOffer === "STARTER") {
-      fee = 9000;
-      websiteOpt = true; // Inclus
-    } else if (newOffer === "SILVER") {
-      fee = 26000;
-      websiteOpt = false;
-    } else if (newOffer === "GOLD") {
-      fee = 36000;
-      websiteOpt = false;
+    if (newOffer !== "CUSTOM") {
+      fee = OFFER_DETAILS[newOffer].monthlyPrice;
+      websiteOpt = OFFER_DETAILS[newOffer].hasWebsiteIncluded;
     } else {
-      fee = form.monthlyFee || 0;
-      websiteOpt = false;
+      fee = form.monthlyFee || OFFER_DETAILS.CUSTOM.monthlyPrice || 0;
+      websiteOpt = OFFER_DETAILS.CUSTOM.hasWebsiteIncluded;
     }
 
     setForm((prev) => ({
@@ -304,16 +300,13 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
 
   const handleWebsiteToggle = (checked: boolean) => {
     setForm((prev) => {
-      let baseFee = 0;
-      if (prev.offerType === "SILVER") baseFee = 26000;
-      else if (prev.offerType === "GOLD") baseFee = 36000;
-      else if (prev.offerType === "STARTER") baseFee = 9000;
-      else baseFee = prev.monthlyFee;
+      const selectedPack = OFFER_DETAILS[prev.offerType as keyof typeof OFFER_DETAILS];
+      const baseFee = prev.offerType !== "CUSTOM" && selectedPack ? selectedPack.monthlyPrice : prev.monthlyFee;
 
       const finalFee =
-        prev.offerType === "SILVER" || prev.offerType === "GOLD"
+        selectedPack?.canAddWebsiteOption
           ? checked
-            ? baseFee + 2000
+            ? baseFee + selectedPack.websiteOptionPrice
             : baseFee
           : prev.monthlyFee;
 
@@ -327,17 +320,14 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
   };
 
   const selectOfferAndOpenForm = (offer: OfferType, withWebsite = false) => {
-    let fee = 9000;
+    let fee = OFFER_DETAILS.STARTER.monthlyPrice;
     let hasWeb = withWebsite;
-    if (offer === "STARTER") {
-      fee = 9000;
-      hasWeb = true;
-    } else if (offer === "SILVER") {
-      fee = withWebsite ? 28000 : 26000;
-    } else if (offer === "GOLD") {
-      fee = withWebsite ? 38000 : 36000;
+    if (offer !== "CUSTOM") {
+      const pack = OFFER_DETAILS[offer];
+      hasWeb = pack.hasWebsiteIncluded || (withWebsite && pack.canAddWebsiteOption);
+      fee = pack.monthlyPrice + (withWebsite && pack.canAddWebsiteOption ? pack.websiteOptionPrice : 0);
     } else {
-      fee = form.monthlyFee > 0 ? form.monthlyFee : 20000;
+      fee = form.monthlyFee > 0 ? form.monthlyFee : OFFER_DETAILS.CUSTOM.monthlyPrice || 20000;
       hasWeb = false;
     }
 
@@ -365,10 +355,10 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
       sector: SECTORS[0] as string,
       wilaya: "Alger",
       offerType: "STARTER" as OfferType,
-      hasWebsite: true,
-      monthlyFee: 9000,
+      hasWebsite: OFFER_DETAILS.STARTER.hasWebsiteIncluded,
+      monthlyFee: OFFER_DETAILS.STARTER.monthlyPrice,
       durationMonths: initialDuration,
-      contractValue: 9000 * initialDuration,
+      contractValue: OFFER_DETAILS.STARTER.monthlyPrice * initialDuration,
       contractStart: initialStart,
       contractEnd: calculateEndDate(initialStart, initialDuration),
       notes: "",
@@ -935,7 +925,7 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
           </div>
 
           {/* OPTION SITE VITRINE (+2 000 DA) - UNIQUEMENT SILVER ET GOLD */}
-          {(form.offerType === "SILVER" || form.offerType === "GOLD") ? (
+          {OFFER_DETAILS[form.offerType as keyof typeof OFFER_DETAILS]?.canAddWebsiteOption ? (
             <div
               onClick={() => handleWebsiteToggle(!form.hasWebsite)}
               className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
@@ -962,7 +952,7 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
                       Ajouter l'option Site Vitrine
                     </span>
                     <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                      +2 000 DA / mois
+                      +{(OFFER_DETAILS[form.offerType as keyof typeof OFFER_DETAILS]?.websiteOptionPrice || 0).toLocaleString("fr-FR")} DA / mois
                     </span>
                   </div>
                   <p className="text-[11px] text-neutral-400 mt-0.5">
@@ -972,14 +962,14 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
               </div>
 
               <span className={`text-xs font-bold font-mono shrink-0 ${form.hasWebsite ? "text-emerald-400" : "text-neutral-500"}`}>
-                {form.hasWebsite ? "+ 2 000 DA" : "+ 0 DA"}
+                {form.hasWebsite ? `+ ${(OFFER_DETAILS[form.offerType as keyof typeof OFFER_DETAILS]?.websiteOptionPrice || 0).toLocaleString("fr-FR")} DA` : "+ 0 DA"}
               </span>
             </div>
-          ) : form.offerType === "STARTER" ? (
+          ) : OFFER_DETAILS[form.offerType as keyof typeof OFFER_DETAILS]?.hasWebsiteIncluded ? (
             <div className="p-2.5 rounded-xl bg-blue-950/20 border border-blue-500/30 flex items-center gap-2 text-xs text-blue-300">
               <Check className="w-4 h-4 text-blue-400 shrink-0" />
               <span>
-                <strong>Site web professionnel inclus :</strong> Ce service est déjà compris dans le pack Starter à 9 000 DA / mois.
+                <strong>Site web professionnel inclus :</strong> Ce service est déjà compris dans {OFFER_DETAILS[form.offerType as keyof typeof OFFER_DETAILS]?.name} à {(OFFER_DETAILS[form.offerType as keyof typeof OFFER_DETAILS]?.monthlyPrice || 0).toLocaleString("fr-FR")} DA / mois.
               </span>
             </div>
           ) : null}
@@ -1006,10 +996,10 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
                     <span>{feat}</span>
                   </span>
                 ))}
-                {form.hasWebsite && (form.offerType === "SILVER" || form.offerType === "GOLD") && (
+                {form.hasWebsite && OFFER_DETAILS[form.offerType as keyof typeof OFFER_DETAILS]?.canAddWebsiteOption && (
                   <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-300 font-bold flex items-center gap-1">
                     <Globe className="w-2.5 h-2.5 text-emerald-400" />
-                    <span>Site vitrine professionnel inclus (+2 000 DA)</span>
+                    <span>Site vitrine professionnel inclus (+{(OFFER_DETAILS[form.offerType as keyof typeof OFFER_DETAILS]?.websiteOptionPrice || 0).toLocaleString("fr-FR")} DA)</span>
                   </span>
                 )}
               </div>
@@ -1149,7 +1139,7 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
         isOpen={offersCatalogOpen}
         onClose={() => setOffersCatalogOpen(false)}
         title="Grille Officielle des Offres & Forfaits Marketing"
-        description="Packs principaux Vectora Digital (Starter, Silver, Gold), option Site Vitrine (+2 000 DA) et prestations sur mesure"
+        description={`Packs principaux Vectora Digital (${OFFER_DETAILS.STARTER.badgeName}, ${OFFER_DETAILS.SILVER.badgeName}, ${OFFER_DETAILS.GOLD.badgeName}) et prestations sur mesure`}
         maxWidth="5xl"
       >
         <div className="space-y-6">
@@ -1173,330 +1163,90 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
               <span className="px-2.5 py-1 rounded-lg bg-neutral-800/80 text-neutral-300 text-[11px] font-medium border border-neutral-700/60">
                 Contrats 6 ou 12 mois
               </span>
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 text-[11px] font-bold border border-emerald-500/30">
-                Option Site Vitrine : +2 000 DA/m
-              </span>
             </div>
           </div>
 
-          {/* 3 Main Cards Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-            {/* 1. STARTER */}
-            <div className="p-5 rounded-2xl modal-offers-starter bg-gradient-to-b from-blue-950/25 via-neutral-900/90 to-neutral-900/90 border border-blue-500/35 hover:border-blue-500/70 transition-all shadow-xl flex flex-col justify-between relative group">
-              <div className="space-y-4">
-                {/* Header Tag & Views */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-3 py-1 rounded-full text-xs font-black bg-blue-500/20 text-blue-300 border border-blue-500/40 uppercase tracking-wider">
-                    Starter
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-neutral-800 text-neutral-300 border border-neutral-700/80 whitespace-nowrap">
-                    50K Vues garanties
-                  </span>
-                </div>
-
-                {/* Price */}
-                <div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-3xl sm:text-4xl font-black text-white modal-offers-price-starter tracking-tight whitespace-nowrap">
-                      9 000
-                    </span>
-                    <span className="text-xs font-semibold text-neutral-400 whitespace-nowrap">
-                      DA / mois
-                    </span>
-                  </div>
-                  <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
-                    Idéal pour lancer une présence en ligne propre, régulière et structurée.
-                  </p>
-                </div>
-
-                {/* Site Web Inclus Badge */}
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 whitespace-nowrap">
-                    <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>Site Web Vitrine Inclus</span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black uppercase whitespace-nowrap">
-                    Offert
-                  </span>
-                </div>
-
-                {/* Deliverables Checklist */}
-                <div className="space-y-2 pt-2 border-t border-neutral-800">
-                  <p className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
-                    Livrables Mensuels & Annuels :
-                  </p>
-                  <ul className="space-y-2 text-xs text-neutral-200">
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                      <span><strong>2 carrousels</strong> graphiques / mois</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                      <span><strong>2 maquettes</strong> réseaux sociaux</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                      <span>SEO de base & référencement</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                      <span>Certification Google My Business</span>
-                    </li>
-                    <li className="flex items-start gap-2.5 text-emerald-400 font-semibold">
-                      <Globe className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                      <span>Site web pro inclus</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                      <span><strong>1 Shooting</strong> pro / an</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                      <span><strong>1 vidéo Pro</strong> de présentation / an</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                      <span>Sponsor de la vidéo pro inclus</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              {/* Action button */}
-              <div className="pt-5 mt-4 border-t border-neutral-800">
-                <button
-                  type="button"
-                  onClick={() => selectOfferAndOpenForm("STARTER", true)}
-                  className="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 flex items-center justify-center gap-1.5 cursor-pointer"
+          {/* Main pack cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch pt-2">
+            {(["STARTER", "SILVER", "GOLD"] as const).map((key) => {
+              const pack = OFFER_DETAILS[key];
+              const lower = key.toLowerCase();
+              return (
+                <div
+                  key={key}
+                  data-pack={key}
+                  className={`p-5 rounded-2xl modal-offers-${lower} bg-neutral-900/90 border transition-all shadow-xl flex flex-col justify-between relative ${pack.popular ? "border-indigo-500 ring-1 ring-indigo-500/40" : "border-neutral-800"}`}
                 >
-                  <span>Choisir le Pack Starter</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* 2. SILVER (LE PLUS POPULAIRE - MIS EN VALEUR) */}
-            <div className="p-5 rounded-2xl modal-offers-silver bg-gradient-to-b from-amber-950/30 via-neutral-900/95 to-neutral-900/95 border-2 border-amber-500/80 shadow-2xl shadow-amber-500/15 flex flex-col justify-between relative group scale-[1.02] z-10">
-              {/* Featured Badge */}
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <span className="px-3 py-0.5 rounded-full text-[10px] font-black tracking-wider bg-gradient-to-r from-amber-500 to-orange-500 text-neutral-950 uppercase shadow-lg shadow-amber-500/30 flex items-center gap-1 whitespace-nowrap">
-                  <Sparkles className="w-3 h-3 text-neutral-950" />
-                  <span>Recommandé • Le Plus Choisi</span>
-                </span>
-              </div>
-
-              <div className="space-y-4 pt-1">
-                {/* Header Tag & Views */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-3 py-1 rounded-full text-xs font-black bg-amber-500/25 text-amber-300 border border-amber-500/50 uppercase tracking-wider">
-                    Silver
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap">
-                    600K Vues garanties
-                  </span>
-                </div>
-
-                {/* Price */}
-                <div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-3xl sm:text-4xl font-black text-amber-300 modal-offers-price-silver tracking-tight whitespace-nowrap">
-                      26 000
-                    </span>
-                    <span className="text-xs font-semibold text-neutral-400 whitespace-nowrap">
-                      DA / mois
-                    </span>
-                  </div>
-                  <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
-                    Forte visibilité & cadence régulière multi-formats sur les réseaux.
-                  </p>
-                </div>
-
-                {/* Option Site Vitrine Box */}
-                <div className="p-3 rounded-xl modal-offers-box-silver bg-amber-500/10 border border-amber-500/30 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 whitespace-nowrap">
-                      <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>Option Site Vitrine :</span>
+                  {pack.popular && (
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                      <span className="px-3 py-0.5 rounded-full text-[10px] font-black tracking-wider bg-gradient-to-r from-blue-600 to-violet-600 text-white uppercase shadow-lg flex items-center gap-1 whitespace-nowrap">
+                        <Sparkles className="w-3 h-3" />
+                        <span>Populaire</span>
+                      </span>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono font-bold text-xs whitespace-nowrap border border-amber-500/30">
-                      +2 000 DA
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-amber-200/90 font-medium">
-                    Soit <strong className="text-white font-bold">28 000 DA / mois</strong> avec site vitrine complet
-                  </p>
-                </div>
-
-                {/* Deliverables Checklist */}
-                <div className="space-y-2 pt-2 border-t border-neutral-800">
-                  <p className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
-                    Livrables Mensuels & Annuels :
-                  </p>
-                  <ul className="space-y-2 text-xs text-neutral-200">
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span><strong>3 carrousels</strong> dynamiques / mois</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span><strong>3 maquettes</strong> graphiques sur mesure</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span><strong>2 vidéos Reels</strong> verticaux optimisés</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span><strong>1 voix off</strong> professionnelle studio</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span>SEO de base & Google My Business</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span><strong>3 Shootings</strong> professionnels / an</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span><strong>3 vidéos Pro</strong> haute définition / an</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span>Sponsor des vidéos pro & sponsoring</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div className="pt-5 mt-4 border-t border-neutral-800 space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => selectOfferAndOpenForm("SILVER", false)}
-                  className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 text-xs font-black transition-all shadow-lg shadow-amber-500/25 flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <span>Choisir Silver (26 000 DA)</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selectOfferAndOpenForm("SILVER", true)}
-                  className="w-full py-1.5 px-2.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-[11px] font-semibold transition-colors flex items-center justify-center gap-1 border border-amber-500/30 cursor-pointer"
-                >
-                  <Globe className="w-3 h-3 text-amber-400" />
-                  <span>Avec Site Vitrine : 28 000 DA</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 3. GOLD (HAUTE VISIBILITÉ & SCALING) */}
-            <div className="p-5 rounded-2xl modal-offers-gold bg-gradient-to-b from-yellow-950/20 via-neutral-900/90 to-neutral-900/90 border border-yellow-500/40 hover:border-yellow-500/70 transition-all shadow-xl flex flex-col justify-between relative group">
-              <div className="space-y-4">
-                {/* Header Tag & Views */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-3 py-1 rounded-full text-xs font-black bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 uppercase tracking-wider flex items-center gap-1">
-                    <Crown className="w-3 h-3 text-yellow-400" />
-                    <span>Gold</span>
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 whitespace-nowrap">
-                    1M Vues garanties
-                  </span>
-                </div>
-
-                {/* Price */}
-                <div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-3xl sm:text-4xl font-black text-yellow-300 modal-offers-price-gold tracking-tight whitespace-nowrap">
-                      36 000
-                    </span>
-                    <span className="text-xs font-semibold text-neutral-400 whitespace-nowrap">
-                      DA / mois
-                    </span>
-                  </div>
-                  <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
-                    Notoriété maximale, cadence vidéo intensive et impact sur le marché.
-                  </p>
-                </div>
-
-                {/* Option Site Vitrine Box */}
-                <div className="p-3 rounded-xl modal-offers-box-gold bg-yellow-500/10 border border-yellow-500/30 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-yellow-200 whitespace-nowrap">
-                      <Globe className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
-                      <span>Option Site Vitrine :</span>
+                  )}
+                  <div className="space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400">{pack.tagline}</span>
+                        {pack.views && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/30 whitespace-nowrap">
+                            {pack.views}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-lg font-bold text-neutral-100 mt-1">{pack.badgeName}</h3>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 font-mono font-bold text-xs whitespace-nowrap border border-yellow-500/30">
-                      +2 000 DA
-                    </span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className={`text-3xl font-black text-white modal-offers-price-${lower} tracking-tight whitespace-nowrap`}>
+                        {pack.monthlyPrice.toLocaleString("fr-FR")}
+                      </span>
+                      <span className="text-xs font-semibold text-neutral-400 whitespace-nowrap">DA / mois</span>
+                    </div>
+                    {pack.hasWebsiteIncluded && (
+                      <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+                        <Globe className="w-3.5 h-3.5 shrink-0" />
+                        <span>Site web professionnel inclus</span>
+                      </div>
+                    )}
+                    {pack.canAddWebsiteOption && (
+                      <div className={`p-2.5 rounded-xl modal-offers-box-${lower} bg-neutral-800/50 border border-neutral-700/60 flex items-center justify-between gap-2 text-xs text-neutral-300`}>
+                        <span className="flex items-center gap-1.5"><Globe className="w-3.5 h-3.5 shrink-0" />Option Site Vitrine</span>
+                        <span className="font-semibold whitespace-nowrap">+{pack.websiteOptionPrice.toLocaleString("fr-FR")} DA / mois</span>
+                      </div>
+                    )}
+                    <ul className="space-y-2 pt-3 border-t border-neutral-800 text-xs text-neutral-200">
+                      {pack.features.map((feature, index) => (
+                        <li key={index} className="flex items-start gap-2.5">
+                          <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <p className="text-[11px] text-yellow-200/90 font-medium">
-                    Soit <strong className="text-white font-bold">38 000 DA / mois</strong> avec site vitrine complet
-                  </p>
+                  <div className="pt-5 mt-4 border-t border-neutral-800 space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => selectOfferAndOpenForm(key, pack.hasWebsiteIncluded)}
+                      className="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>Choisir {pack.name}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    {pack.canAddWebsiteOption && (
+                      <button
+                        type="button"
+                        onClick={() => selectOfferAndOpenForm(key, true)}
+                        className="w-full py-1.5 px-2.5 rounded-lg bg-neutral-800/60 hover:bg-neutral-800 text-neutral-200 text-[11px] font-semibold transition-colors flex items-center justify-center gap-1 border border-neutral-700 cursor-pointer"
+                      >
+                        <Globe className="w-3 h-3" />
+                        <span>Avec Site Vitrine : {(pack.monthlyPrice + pack.websiteOptionPrice).toLocaleString("fr-FR")} DA</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-
-                {/* Deliverables Checklist */}
-                <div className="space-y-2 pt-2 border-t border-neutral-800">
-                  <p className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
-                    Livrables Mensuels & Annuels :
-                  </p>
-                  <ul className="space-y-2 text-xs text-neutral-200">
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                      <span><strong>4 carrousels</strong> haute performance / mois</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                      <span><strong>4 maquettes</strong> graphiques sur mesure</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                      <span><strong>4 vidéos Reels</strong> tendance & créatives</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                      <span><strong>2 voix off</strong> professionnelles studio</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                      <span>SEO de base & Google My Business</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                      <span><strong>5 Shootings</strong> professionnels / an</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                      <span><strong>5 vidéos Pro</strong> prestige / an</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                      <span>Sponsor des vidéos pro & sponsoring ciblé</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div className="pt-5 mt-4 border-t border-neutral-800 space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => selectOfferAndOpenForm("GOLD", false)}
-                  className="w-full py-2.5 px-3 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-neutral-950 text-xs font-black transition-all shadow-md shadow-yellow-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <span>Choisir Gold (36 000 DA)</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selectOfferAndOpenForm("GOLD", true)}
-                  className="w-full py-1.5 px-2.5 rounded-lg bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-300 text-[11px] font-semibold transition-colors flex items-center justify-center gap-1 border border-yellow-500/30 cursor-pointer"
-                >
-                  <Globe className="w-3 h-3 text-yellow-400" />
-                  <span>Avec Site Vitrine : 38 000 DA</span>
-                </button>
-              </div>
-            </div>
+              );
+            })}
           </div>
 
           {/* 4. OFFRES PERSONNALISÉES (Bannière Basse) */}

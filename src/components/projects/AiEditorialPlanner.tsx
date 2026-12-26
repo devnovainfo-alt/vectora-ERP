@@ -1,4 +1,5 @@
 "use client";
+import { usePacks } from "@/components/common/PacksProvider";
 
 import React, { useState, useEffect, useTransition } from "react";
 import {
@@ -72,6 +73,7 @@ export function AiEditorialPlanner({
   users,
   onTaskCreated,
 }: AiEditorialPlannerProps) {
+  usePacks();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

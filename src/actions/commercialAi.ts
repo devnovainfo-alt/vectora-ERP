@@ -1,4 +1,5 @@
 "use server";
+import { OFFER_DETAILS, OFFER_TYPES } from "@/lib/constants";
 
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
@@ -488,10 +489,10 @@ function generateLocalCommercialAdvice(prompt: string): string {
     return `### 💡 Comment désamorcer l'objection "C'est trop cher" :
 
 1. **Recadrer sur le Retour sur Investissement (ROI)** :
-   « *Je comprends tout à fait Monsieur/Madame. Mais laissez-moi vous poser une question : combien vous rapporte en moyenne un nouveau client dans votre activité ? Si notre pack à 35 000 DA vous apporte seulement 2 à 3 nouveaux clients par mois, votre investissement est déjà plus que rentabilisé.* »
+   « *Je comprends tout à fait Monsieur/Madame. Mais laissez-moi vous poser une question : combien vous rapporte en moyenne un nouveau client dans votre activité ? Si notre pack à ${OFFER_DETAILS.SILVER.monthlyPrice.toLocaleString("fr-FR")} DA vous apporte seulement 2 à 3 nouveaux clients par mois, votre investissement est déjà plus que rentabilisé.* »
 
 2. **Décomposer le coût journalier** :
-   « *Le pack Starter revient à environ 1 100 DA par jour. C'est moins que le coût d'un café et d'un déjeuner, pour une présence professionnelle complète avec shooting, carrousels et gestion sur les réseaux sociaux.* »
+   « *Le ${OFFER_DETAILS.STARTER.name} revient à environ ${Math.round(OFFER_DETAILS.STARTER.monthlyPrice / 30).toLocaleString("fr-FR")} DA par jour. C'est moins que le coût d'un café et d'un déjeuner, pour une présence professionnelle complète avec shooting, carrousels et gestion sur les réseaux sociaux.* »
 
 3. **Question de relance** :
    « *Par rapport à quoi trouvez-vous cela élevé ? Avez-vous déjà testé des campagnes sponsorisées ou une agence par le passé ?* »`;
@@ -574,9 +575,7 @@ PROCHAINES ÉCHÉANCES RÉELLES DU COMMERCIAL :
   }
 
 GRILLE TARIFAIRE Vectora Digital (MARCHÉ ALGÉRIEN) :
-1. **Pack STARTER** (35 000 DA/mois) : 4 publications/mois (2 Carrousels + 2 Maquettes graphiques). Idéal pour débuter et poser les bases de la marque.
-2. **Pack SILVER** (65 000 DA/mois) : 8 publications/mois (3 Carrousels + 3 Maquettes + 2 Reels 9:16 dont 1 avec Voix Off). Formule la plus populaire.
-3. **Pack GOLD** (95 000 DA/mois) : 12 publications/mois (4 Carrousels + 4 Maquettes + 4 Reels 9:16 dont 2 Voix Off). Croissance maximale et omniprésence.
+${(["STARTER", "SILVER", "GOLD"] as const).map((id, i) => { const p = OFFER_DETAILS[id]; return `${i + 1}. **${p.name}** (${p.monthlyPrice.toLocaleString("fr-FR")} DA/mois) : ${p.tagline}. ${p.views}. ${p.features.join(", ")}.${p.popular ? " Formule la plus populaire." : ""}`; }).join("\n")}
 
 CONSIGNES DE RÉPONSE :
 - Réponds toujours en français professionnel, percutant et adapté au marché des PME, cliniques et commerces en Algérie.
@@ -705,7 +704,7 @@ Rédige une FICHE STRATÉGIQUE DE FERMETURE (Closing Sheet) pour le commercial q
 STRUCTURE DE LA FICHE :
 1. **Profil & Enjeux Stratégiques du secteur ${sector}** : Quels sont les besoins vitaux de ce type d'entreprise en Algérie.
 2. **Les 3 Questions de Découverte Clés** : Questions puissantes pour révéler la douleur du prospect et ses objectifs.
-3. **L'Offre Idéale Recommandée** : Choisis entre Starter (35 000 DA), Silver (65 000 DA) ou Gold (95 000 DA) avec les arguments précis qui justifient ce tarif.
+3. **L'Offre Idéale Recommandée** : Choisis entre ${(["STARTER", "SILVER", "GOLD"] as const).map((id) => `${OFFER_DETAILS[id].name} (${OFFER_DETAILS[id].monthlyPrice.toLocaleString("fr-FR")} DA)`).join(", ")} avec les arguments précis qui justifient ce tarif.
 4. **Anticipation de la Décision** : Comment verrouiller la signature à la fin de la réunion (modalités de paiement BaridiMob / Virement, date de lancement du shooting).`;
 
   return await callAiEngine(
@@ -725,7 +724,7 @@ export async function generateClientUpsellAction(params: {
   const { clientName, currentOffer, sector } = params;
 
   const nextOffer =
-    currentOffer === "STARTER" ? "SILVER (65 000 DA/mois)" : currentOffer === "SILVER" ? "GOLD (95 000 DA/mois)" : "Pack SUR-MESURE & Campagnes Meta Ads";
+    currentOffer === "STARTER" ? OFFER_TYPES.SILVER : currentOffer === "SILVER" ? OFFER_TYPES.GOLD : "Pack SUR-MESURE & Campagnes Meta Ads";
 
   const systemPrompt = `Tu es le Directeur de Clientèle de l'agence Vectora Digital.
 Un client actuel sous pack "${currentOffer}" (${clientName}, secteur ${sector}) est satisfait de nos prestations.
