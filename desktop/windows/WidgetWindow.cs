@@ -60,6 +60,13 @@ namespace VectoraAgenda
         System.Windows.Forms.NotifyIcon tray;
         HashSet<string> notified = new HashSet<string>();
         bool closed;
+        TodayTasksView tasksView;
+        Grid contentGrid;
+        UniformGrid navigation;
+        TextBlock headerTitle;
+        bool showingTasks;
+        EventWaitHandle tasksShowEvent;
+        EventWaitHandle calendarShowEvent;
 
         public WidgetWindow(string exe)
         {
@@ -109,15 +116,21 @@ namespace VectoraAgenda
             };
             root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             outer.Child = root;
             Content = outer;
 
             BuildHeader();
+            navigation = new UniformGrid { Columns = 2, Margin = new Thickness(12, 10, 12, 0) };
+            Grid.SetRow(navigation, 1);
+            root.Children.Add(navigation);
+            contentGrid = new Grid();
+            Grid.SetRow(contentGrid, 2);
+            root.Children.Add(contentGrid);
             body = new Grid { Margin = new Thickness(12, 10, 12, 6) };
-            Grid.SetRow(body, 1);
-            root.Children.Add(body);
+            contentGrid.Children.Add(body);
             BuildFooter();
             BuildTray();
 
@@ -146,6 +159,14 @@ namespace VectoraAgenda
                 if (savedToken != "") loginMessage = "Votre session a expiré. Veuillez vous reconnecter.";
             }
 
+            showingTasks = Environment.GetCommandLineArgs().Contains("--tasks") ||
+                (!Environment.GetCommandLineArgs().Contains("--calendar") && J.S(settings, "activeView") == "tasks");
+            if (token == "") Store.Delete("tasks-cache.dat");
+            tasksView = new TodayTasksView(this);
+            contentGrid.Children.Add(tasksView.Element);
+            tasksShowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\VectoraAgenda.ShowTasks");
+            calendarShowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\VectoraAgenda.ShowCalendar");
+
             showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowName);
             exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ExitName);
             sessionEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\VectoraAgenda.Session");
@@ -163,7 +184,8 @@ namespace VectoraAgenda
             Loaded += delegate
             {
                 Render();
-                if (token != "") Sync();
+                tasksView.Show();
+                if (token != "") SyncAll();
             };
             Closing += delegate { SaveSettings(); };
             Closed += delegate
@@ -171,6 +193,9 @@ namespace VectoraAgenda
                 closed = true;
                 generation++;
                 timer.Stop();
+                if (tasksView != null) tasksView.Dispose();
+                if (tasksShowEvent != null) tasksShowEvent.Dispose();
+                if (calendarShowEvent != null) calendarShowEvent.Dispose();
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
                 if (showEvent != null) showEvent.Dispose();
                 if (exitEvent != null) exitEvent.Dispose();
@@ -179,8 +204,12 @@ namespace VectoraAgenda
             };
             KeyDown += delegate(object sender, KeyEventArgs e)
             {
-                if (e.Key == System.Windows.Input.Key.F5 && token != "") { Sync(); e.Handled = true; }
-                if (e.Key == System.Windows.Input.Key.Escape && detailId != "") { detailId = ""; Render(); e.Handled = true; }
+                if (e.Key == System.Windows.Input.Key.F5 && token != "") { SyncAll(); e.Handled = true; }
+                if (e.Key == System.Windows.Input.Key.Escape)
+                {
+                    if (showingTasks) { if (tasksView.CloseDetail()) e.Handled = true; }
+                    else if (detailId != "") { detailId = ""; Render(); e.Handled = true; }
+                }
             };
         }
 
@@ -213,6 +242,7 @@ namespace VectoraAgenda
                 }
                 settings["topmost"] = Topmost;
                 settings["scope"] = scope;
+                settings["activeView"] = showingTasks ? "tasks" : "calendar";
                 Store.Save("settings.json", settings, false);
             }
             catch { }
@@ -232,7 +262,8 @@ namespace VectoraAgenda
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var titles = new StackPanel { Background = Brushes.Transparent };
             titles.Children.Add(UI.Text("VECTORA DIGITAL", 10, "#E0E7FF", true));
-            titles.Children.Add(UI.Text("Mon agenda", 21, "#FFFFFF", true));
+            headerTitle = UI.Text(showingTasks ? "Tâches du jour" : "Mon agenda", 21, "#FFFFFF", true);
+            titles.Children.Add(headerTitle);
             grid.Children.Add(titles);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -271,7 +302,7 @@ namespace VectoraAgenda
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             footerText = UI.Line("", 11, Muted, false);
             footer.Children.Add(footerText);
-            var refresh = UI.Button("Actualiser", "Actualiser", delegate { if (token != "") Sync(); }, "Transparent", Blue);
+            var refresh = UI.Button("Actualiser", "Actualiser", delegate { if (token != "") SyncAll(); }, "Transparent", Blue);
             Grid.SetColumn(refresh, 1);
             footer.Children.Add(refresh);
             var menu = UI.Button("Options", "Options", null, "Transparent", "#334155");
@@ -302,7 +333,7 @@ namespace VectoraAgenda
             };
             grip.DragCompleted += delegate { SaveSettings(); if (token != "" && detailId == "") Render(); };
             wrapper.Children.Add(grip);
-            Grid.SetRow(wrapper, 2);
+            Grid.SetRow(wrapper, 3);
             root.Children.Add(wrapper);
         }
 
@@ -315,7 +346,7 @@ namespace VectoraAgenda
             tray.Text = "Vectora Agenda";
             var menu = new System.Windows.Forms.ContextMenuStrip();
             menu.Items.Add("Afficher le widget", null, delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); });
-            menu.Items.Add("Actualiser", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { if (token != "") Sync(); })); });
+            menu.Items.Add("Actualiser", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { if (token != "") SyncAll(); })); });
             menu.Items.Add("Quitter", null, delegate { Dispatcher.BeginInvoke(new Action(Close)); });
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); };
@@ -472,11 +503,14 @@ namespace VectoraAgenda
             if (closed) return;
             if (exitEvent.WaitOne(0)) { Close(); return; }
             if (showEvent.WaitOne(0)) ShowWidget();
+            if (tasksShowEvent.WaitOne(0)) { SwitchView(true); ShowWidget(); }
+            if (calendarShowEvent.WaitOne(0)) { SwitchView(false); ShowWidget(); }
             if (sessionEvent.WaitOne(0))
             {
                 Data session = Store.Load("session.dat", true);
                 string incoming = J.S(session, "token");
                 generation++;
+                sessionRevision++;
                 data = null;
                 cachedViews.Clear();
                 lastAccess = "";
@@ -502,7 +536,8 @@ namespace VectoraAgenda
                     Render();
                 }
             }
-            if (refreshEvent.WaitOne(0) && token != "") Sync();
+            EnsureTasksSession();
+            if (refreshEvent.WaitOne(0) && token != "") SyncAll();
             if (token == "") return;
 
             if (Api.TokenExpiry(token) <= DateTime.UtcNow)
@@ -528,6 +563,7 @@ namespace VectoraAgenda
 
             int interval = offline ? 15 : 60;
             if (!syncing && (DateTime.UtcNow - lastAttempt).TotalSeconds >= interval) Sync();
+            tasksView.Tick();
             CheckNotifications();
         }
 
@@ -553,6 +589,7 @@ namespace VectoraAgenda
                 {
                     Store.Delete("session.dat");
                     Store.Delete("cache.dat");
+                    Store.Delete("tasks-cache.dat");
                 }
             }
             catch (Exception)
@@ -565,11 +602,13 @@ namespace VectoraAgenda
         {
             try { Store.Delete("session.dat"); } catch { }
             try { Store.Delete("cache.dat"); } catch { }
+            try { Store.Delete("tasks-cache.dat"); } catch { }
         }
 
         void SignOut(string message)
         {
             generation++;
+            sessionRevision++;
             token = "";
             data = null;
             cachedViews.Clear();
@@ -652,7 +691,11 @@ namespace VectoraAgenda
                 bool wasOffline = offline;
                 string currentAccess = J.Write(J.Child(response, "access")) + "|" + J.S(J.Child(response, "user"), "role");
                 if (lastAccess != "" && lastAccess != currentAccess)
+                {
                     cachedViews.Clear();
+                    tasksView.Reset(token);
+                    tasksView.Refresh();
+                }
                 lastAccess = currentAccess;
                 data = response;
                 string cacheKey = requestedMonth + "|" + requestedScope;
@@ -696,6 +739,11 @@ namespace VectoraAgenda
         void UpdateFooter()
         {
             if (footerText == null) return;
+            if (showingTasks && token != "" && tasksView != null)
+            {
+                tasksView.FillFooter(footerText);
+                return;
+            }
             if (token == "")
             {
                 footerText.Text = "Vectora ERP";
@@ -746,6 +794,8 @@ namespace VectoraAgenda
         void Render()
         {
             if (closed) return;
+            EnsureTasksSession();
+            UpdateNavigation();
             double offset = agendaScroll == null ? 0 : agendaScroll.VerticalOffset;
             string renderKey = MonthKey() + "|" + Key(selected) + "|" + filter + "|" + view + "|" + scope + "|" + detailId;
             if (renderKey != previousRenderKey) offset = 0;
@@ -839,6 +889,7 @@ namespace VectoraAgenda
                         generation++;
                         ClearPrivateData();
                         token = result.Cookie;
+                        sessionRevision++;
                         linkedDesktop = false;
                         remember = keepSession;
                         data = null;
@@ -1376,5 +1427,98 @@ namespace VectoraAgenda
             if (text.Length > 240) text = text.Substring(0, 240);
             tray.ShowBalloonTip(8000, title, text, System.Windows.Forms.ToolTipIcon.Info);
         }
+        int sessionRevision;
+        int tasksSessionRevision;
+
+        public string SharedServer { get { return server; } }
+        public string SharedToken { get { return token; } }
+        public Data SharedSettings { get { return settings; } }
+        public bool CanPersist
+        {
+            get
+            {
+                if (!remember || token == "") return false;
+                if (linkedDesktop)
+                {
+                    Data shared = Store.Load("session.dat", true);
+                    return J.S(shared, "token") == token && J.S(shared, "server") == server;
+                }
+                return true;
+            }
+        }
+
+        public void SaveSharedSettings() { SaveSettings(); }
+        public void EndSharedSession(string message) { SignOut(message); }
+        public void OpenSharedErp(string path) { OpenErp(path); }
+        public MenuItem SharedMenu(ContextMenu menu, string label, Action action, bool? check)
+        {
+            return Menu(menu, label, action, check);
+        }
+        public void UpdateSharedFooter() { UpdateFooter(); }
+
+        public void CalendarChanged()
+        {
+            if (closed || token == "") return;
+            // Discard any calendar response that started before the task was changed.
+            generation++;
+            cachedViews.Clear();
+            Sync();
+        }
+
+        void EnsureTasksSession()
+        {
+            if (tasksView == null || tasksSessionRevision == sessionRevision) return;
+            tasksSessionRevision = sessionRevision;
+            tasksView.Reset(token);
+            if (token != "") tasksView.Refresh();
+        }
+
+        void SyncAll()
+        {
+            if (token == "") return;
+            EnsureTasksSession();
+            Sync();
+            tasksView.Refresh();
+        }
+
+        void SwitchView(bool tasks)
+        {
+            if (showingTasks == tasks) return;
+            showingTasks = tasks;
+            if (headerTitle != null) headerTitle.Text = tasks ? "Tâches du jour" : "Mon agenda";
+            if (tasks) tasksView.Show();
+            else Render();
+            UpdateNavigation();
+            UpdateFooter();
+            SaveSettings();
+        }
+
+        void UpdateNavigation()
+        {
+            if (navigation == null) return;
+            if (headerTitle != null) headerTitle.Text = showingTasks ? "Tâches du jour" : "Mon agenda";
+            bool signedIn = token != "";
+            navigation.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
+            body.Visibility = !signedIn || !showingTasks ? Visibility.Visible : Visibility.Collapsed;
+            if (tasksView != null)
+                tasksView.Element.Visibility = signedIn && showingTasks ? Visibility.Visible : Visibility.Collapsed;
+
+            navigation.Children.Clear();
+            AddNavigation("Calendrier", false);
+            AddNavigation("Tâches du jour", true);
+        }
+
+        void AddNavigation(string label, bool tasks)
+        {
+            bool active = showingTasks == tasks;
+            var button = UI.Button(label, "Ouvrir : " + label, delegate { SwitchView(tasks); },
+                active ? "#0F172A" : "#E2E8F0", active ? "#FFFFFF" : "#334155");
+            button.FontSize = 13;
+            button.FontWeight = FontWeights.SemiBold;
+            button.Padding = new Thickness(8, 7, 8, 7);
+            button.Margin = tasks ? new Thickness(3, 0, 0, 0) : new Thickness(0, 0, 3, 0);
+            navigation.Children.Add(button);
+        }
+
     }
 }

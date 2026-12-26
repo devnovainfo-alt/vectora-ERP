@@ -63,14 +63,14 @@ export default async function DesktopApplicationPage() {
         <section className="rounded-2xl border border-neutral-800 bg-neutral-900 p-6 space-y-3">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-neutral-100">
             <CalendarDays className="h-5 w-5" />
-            Widget calendrier inclus
+            Widget agenda et tâches inclus
           </h2>
           <p className="text-sm leading-6 text-neutral-300">
-            Cliquez sur <strong>Widget calendrier</strong> dans l&apos;application pour afficher vos tâches,
-            rendez-vous et rappels commerciaux sur le Bureau, avec le même compte.
+            Cliquez sur <strong>Widget agenda et tâches</strong> dans l&apos;application pour afficher votre calendrier,
+            vos tâches du jour, vos rendez-vous et vos rappels commerciaux sur le Bureau, avec le même compte.
           </p>
           <Link href="/widget-bureau" className="inline-block text-sm font-semibold text-blue-400 hover:underline">
-            Télécharger uniquement le widget calendrier
+            Télécharger uniquement le widget agenda et tâches
           </Link>
         </section>
       </div>

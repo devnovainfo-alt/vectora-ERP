@@ -49,9 +49,7 @@ export async function GET(req: Request) {
     const executable = await readFile(
       fullApp
         ? path.join(process.cwd(), "desktop", "erp", "VectoraERP.exe")
-        : app === "tasks"
-          ? path.join(process.cwd(), "desktop", "tasks", "VectoraTasks.exe")
-          : path.join(process.cwd(), "desktop", "windows", "VectoraAgenda.exe")
+        : path.join(process.cwd(), "desktop", "windows", "VectoraAgenda.exe")
     );
     // The installer reads this configuration appended to the Windows executable.
     // No user credentials or session information are included in the download.
@@ -67,9 +65,7 @@ export async function GET(req: Request) {
         "Content-Type": "application/vnd.microsoft.portable-executable",
         "Content-Disposition": fullApp
           ? 'attachment; filename="Installer-Vectora-ERP.exe"'
-          : app === "tasks"
-            ? 'attachment; filename="Installer-Vectora-Taches.exe"'
-            : 'attachment; filename="Installer-Vectora-Agenda.exe"',
+          : 'attachment; filename="Installer-Vectora-Agenda.exe"',
         "Content-Length": String(download.length),
         "X-Content-Type-Options": "nosniff",
       },

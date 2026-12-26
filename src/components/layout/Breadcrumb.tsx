@@ -13,7 +13,7 @@ interface RouteMapItem {
 
 const ROUTE_LABELS: Record<string, RouteMapItem> = {
   "/dashboard": { label: "Tableau de Bord" },
-  "/widget-bureau": { label: "Widget calendrier Windows" },
+  "/widget-bureau": { label: "Widget agenda et tâches Windows" },
   "/application-windows": { label: "Application Windows" },
   "/chat": { label: "Chat Équipe", parent: { label: "Principal", href: "/dashboard" } },
   "/assistant-ia": { label: "Assistant IA", parent: { label: "Principal", href: "/dashboard" } },

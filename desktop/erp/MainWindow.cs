@@ -143,8 +143,9 @@ namespace VectoraERP
             updateButton = StyleUi.Button("Mise à jour disponible", delegate { InstallUpdate(); }, true);
             updateButton.Visibility = Visibility.Collapsed;
             actions.Children.Add(updateButton);
-            actions.Children.Add(StyleUi.Button("Widget calendrier", delegate { OpenWidget(true); }, true));
-            actions.Children.Add(StyleUi.Button("Tâches du jour", delegate { OpenTasksWidget(true); }, false));
+            var widgetButton = StyleUi.Button("Widget agenda et tâches", delegate { OpenWidget(true); }, true);
+            widgetButton.ToolTip = "Ouvrir le calendrier et les tâches du jour";
+            actions.Children.Add(widgetButton);
             Button options = null;
             options = StyleUi.Button("Options", delegate { ShowOptions(options); }, false);
             actions.Children.Add(options);
@@ -269,8 +270,7 @@ namespace VectoraERP
             tray.Text = "Vectora ERP";
             var menu = new System.Windows.Forms.ContextMenuStrip();
             menu.Items.Add("Ouvrir Vectora ERP", null, delegate { Dispatcher.BeginInvoke(new Action(ShowMain)); });
-            menu.Items.Add("Widget calendrier", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { OpenWidget(true); })); });
-            menu.Items.Add("Tâches du jour", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { OpenTasksWidget(true); })); });
+            menu.Items.Add("Widget agenda et tâches", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { OpenWidget(true); })); });
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             menu.Items.Add("Quitter", null, delegate { Dispatcher.BeginInvoke(new Action(Quit)); });
             tray.ContextMenuStrip = menu;
@@ -457,10 +457,37 @@ namespace VectoraERP
                 requestedPath = "";
                 Navigate(path == "" ? "/dashboard" : path);
 
-                if (Json.B(settings, "widgetWasOpen") || Json.B(settings, "openWidget"))
+                bool previousTasksOpen = Json.B(settings, "tasksWidgetWasOpen");
+                settings.Remove("tasksWidgetWasOpen");
+                if (previousTasksOpen && !Json.B(settings, "widgetWasOpen"))
+                {
+                    Data widgetSettings = Files.Load(Path.Combine(Files.WidgetData, "settings.json"), false);
+                    widgetSettings["activeView"] = "tasks";
+                    Files.Save(Path.Combine(Files.WidgetData, "settings.json"), widgetSettings, false);
+                }
+                if (Json.B(settings, "widgetWasOpen") || Json.B(settings, "openWidget") || previousTasksOpen)
                     OpenWidget(false);
-                if (Json.B(settings, "tasksWidgetWasOpen"))
-                    OpenTasksWidget(false);
+                else if (File.Exists(Path.Combine(Files.InstallDir, "VectoraTasks.exe")) ||
+                         Directory.Exists(Path.Combine(
+                             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vectora", "Tasks")))
+                {
+                    // Retire the previous tasks widget even when the combined widget is closed.
+                    await Task.Run(new Action(delegate
+                    {
+                        try
+                        {
+                            using (var migration = Process.Start(new ProcessStartInfo(Files.WidgetExe, "--integrated --migrate-only") {
+                                UseShellExecute = false,
+                                WorkingDirectory = Files.InstallDir
+                            }))
+                            {
+                                if (migration != null) migration.WaitForExit(15000);
+                            }
+                        }
+                        catch { }
+                    }));
+                    if (closed) return;
+                }
 
                 await Task.Run(new Action(delegate
                 {
@@ -747,9 +774,6 @@ namespace VectoraERP
                     if (token != "")
                     {
                         ShareWidgetSession(token);
-                        Data tasksSession = Files.Load(Path.Combine(Files.TasksData, "session.dat"), true);
-                        if (Json.B(tasksSession, "linkedDesktop") ||
-                            (Json.S(tasksSession, "token") == "" && BundledTasksRunning())) ShareTasksSession(token);
                     }
                     else
                     {
@@ -788,126 +812,13 @@ namespace VectoraERP
                 Json.B(existing, "linkedDesktop")) return;
 
             Files.Delete(Path.Combine(Files.WidgetData, "cache.dat"));
+            Files.Delete(Path.Combine(Files.WidgetData, "tasks-cache.dat"));
             Files.Save(path, new Data {
                 { "server", server },
                 { "token", token },
                 { "linkedDesktop", true }
             }, true);
             Program.Signal(@"Local\VectoraAgenda.Session");
-        }
-
-        void ShareTasksSession(string token)
-        {
-            string path = Path.Combine(Files.TasksData, "session.dat");
-            Data existing = Files.Load(path, true);
-            if (Json.S(existing, "server") == server && Json.S(existing, "token") == token &&
-                Json.B(existing, "linkedDesktop")) return;
-            Files.Delete(Path.Combine(Files.TasksData, "cache.dat"));
-            Files.Save(path, new Data {
-                { "server", server },
-                { "token", token },
-                { "linkedDesktop", true }
-            }, true);
-            Program.Signal(@"Local\VectoraTasks.Session");
-        }
-
-        static bool BundledTasksRunning()
-        {
-            bool running = false;
-            foreach (var process in Process.GetProcessesByName("VectoraTasks"))
-            {
-                using (process)
-                {
-                    try
-                    {
-                        if (String.Equals(process.MainModule.FileName, Files.TasksExe, StringComparison.OrdinalIgnoreCase))
-                            running = true;
-                    }
-                    catch (InvalidOperationException) { }
-                    catch (System.ComponentModel.Win32Exception) { }
-                }
-            }
-            return running;
-        }
-
-        bool openingTasks;
-
-        async void OpenTasksWidget(bool explicitOpen)
-        {
-            if (openingTasks || closed) return;
-            openingTasks = true;
-            try
-            {
-                if (core != null)
-                {
-                    for (int i = 0; checkingSession && i < 100; i++) await Task.Delay(50);
-                    await SyncSession(false);
-                    for (int i = 0; checkingSession && i < 100; i++) await Task.Delay(50);
-                }
-                if (closed) return;
-
-                bool bundled = false, standalone = false;
-                foreach (var process in Process.GetProcessesByName("VectoraTasks"))
-                {
-                    using (process)
-                    {
-                        try
-                        {
-                            if (String.Equals(process.MainModule.FileName, Files.TasksExe, StringComparison.OrdinalIgnoreCase))
-                                bundled = true;
-                            else standalone = true;
-                        }
-                        catch (InvalidOperationException) { }
-                        catch (System.ComponentModel.Win32Exception) { }
-                    }
-                }
-
-                if (standalone)
-                {
-                    Program.Signal(@"Local\VectoraTasks.Exit");
-                    await Task.Run(new Action(delegate
-                    {
-                        foreach (var process in Process.GetProcessesByName("VectoraTasks"))
-                        {
-                            using (process)
-                            {
-                                try { process.WaitForExit(8000); } catch { }
-                            }
-                        }
-                    }));
-                    if (closed) return;
-                }
-
-                if (currentToken != "")
-                {
-                    ShareTasksSession(currentToken);
-                }
-                else
-                {
-                    Files.Delete(Path.Combine(Files.TasksData, "session.dat"));
-                    Files.Delete(Path.Combine(Files.TasksData, "cache.dat"));
-                    Program.Signal(@"Local\VectoraTasks.Session");
-                }
-
-                if (bundled)
-                {
-                    if (explicitOpen) Program.Signal(@"Local\VectoraTasks.Show");
-                    Program.Signal(@"Local\VectoraTasks.Refresh");
-                }
-                else
-                {
-                    if (!File.Exists(Files.TasksExe))
-                        Files.Write(Files.TasksExe, Files.WithServer(Files.Resource("VectoraTasks.exe"), server));
-                    Program.Launch(Files.TasksExe, "--integrated");
-                }
-                settings["tasksWidgetWasOpen"] = true;
-                SaveSettings();
-            }
-            catch (Exception ex)
-            {
-                if (!closed) MessageBox.Show(this, "Impossible d'ouvrir le widget des tâches du jour.\n\n" + ex.Message, "Vectora ERP");
-            }
-            finally { openingTasks = false; }
         }
 
         async Task ClearPrivateBrowserData()
@@ -961,7 +872,6 @@ namespace VectoraERP
                 {
                     if (explicitOpen) Program.Signal(@"Local\VectoraAgenda.Show");
                     Program.Signal(@"Local\VectoraAgenda.Refresh");
-                    Program.Signal(@"Local\VectoraTasks.Refresh");
                 }
                 else
                 {
@@ -989,7 +899,7 @@ namespace VectoraERP
             }
             catch (Exception ex)
             {
-                if (!closed) MessageBox.Show(this, "Impossible d'ouvrir le widget calendrier.\n\n" + ex.Message, "Vectora ERP");
+                if (!closed) MessageBox.Show(this, "Impossible d'ouvrir le widget agenda et tâches.\n\n" + ex.Message, "Vectora ERP");
             }
         }
 
@@ -1259,7 +1169,6 @@ namespace VectoraERP
                         {
                             await ClearPrivateBrowserData();
                             Program.Signal(@"Local\VectoraAgenda.Refresh");
-                            Program.Signal(@"Local\VectoraTasks.Refresh");
                             settings["access"] = access;
                             SaveSettings();
                             Navigate("/dashboard");
@@ -1277,7 +1186,6 @@ namespace VectoraERP
                     else
                         await core.ExecuteScriptAsync("window.dispatchEvent(new Event('vectora-desktop-reconnect'));");
                     Program.Signal(@"Local\VectoraAgenda.Refresh");
-                    Program.Signal(@"Local\VectoraTasks.Refresh");
                 }
                 else if (overlay.Visibility != Visibility.Visible && statusText.Text == "Hors connexion")
                     statusText.Text = "Connecté à " + origin.Host;
@@ -1327,7 +1235,6 @@ namespace VectoraERP
             if (core == null) return;
             CheckConnection(true);
             Program.Signal(@"Local\VectoraAgenda.Refresh");
-            Program.Signal(@"Local\VectoraTasks.Refresh");
             try
             {
                 await core.ExecuteScriptAsync("window.dispatchEvent(new Event('vectora-desktop-sync'));");
@@ -1439,21 +1346,6 @@ namespace VectoraERP
                 using (process) { if (IsBundledWidget(process)) open = true; }
             }
             settings["widgetWasOpen"] = open;
-            bool tasksOpen = false;
-            foreach (var process in Process.GetProcessesByName("VectoraTasks"))
-            {
-                using (process)
-                {
-                    try
-                    {
-                        if (String.Equals(process.MainModule.FileName, Files.TasksExe, StringComparison.OrdinalIgnoreCase))
-                            tasksOpen = true;
-                    }
-                    catch (InvalidOperationException) { }
-                    catch (System.ComponentModel.Win32Exception) { }
-                }
-            }
-            if (!openingTasks) settings["tasksWidgetWasOpen"] = tasksOpen;
         }
 
         int ticks;
@@ -1490,7 +1382,6 @@ namespace VectoraERP
             {
                 changePending = false;
                 Program.Signal(@"Local\VectoraAgenda.Refresh");
-                Program.Signal(@"Local\VectoraTasks.Refresh");
             }
 
             if ((DateTime.UtcNow - started).TotalSeconds >= 3)
