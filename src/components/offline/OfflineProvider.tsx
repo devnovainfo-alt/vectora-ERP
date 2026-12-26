@@ -62,6 +62,22 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (pathname === "/login") {
+      try {
+        localStorage.removeItem("vectora_push_categories");
+        localStorage.removeItem("vectora_reminders_disabled");
+        localStorage.removeItem("vectora_reminders_shown");
+      } catch {
+        // Local storage may be unavailable.
+      }
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistration("/").then(async (registration) => {
+          if (!registration) return;
+          const subscription = await registration.pushManager?.getSubscription();
+          if (subscription) await subscription.unsubscribe();
+          const notifications = await registration.getNotifications();
+          notifications.forEach((notification) => notification.close());
+        }).catch(() => undefined);
+      }
       clearOfflineOutbox().catch(() => undefined);
       if ("caches" in window) caches.delete(CACHE_NAME).catch(() => undefined);
     }

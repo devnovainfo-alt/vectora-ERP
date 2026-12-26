@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { queuePushNotifications } from "@/lib/webPush";
 import { OFFER_DETAILS } from "@/lib/constants";
 import { loadPackCatalog } from "@/lib/packs-server";
 import { getWeeklyPublicationCollaborators } from "@/lib/directionAccess";
@@ -272,15 +273,15 @@ export async function scheduleWeeklyPublications(
   } finally {
     try {
       if (counts.size) {
-        await prisma.notification.createMany({
-          data: [...counts.entries()].map(([userId, count]) => ({
-            userId,
-            title: "📅 Publications de la semaine programmées",
-            message: `${count} publication(s) client ont été programmées pour la semaine du ${week.key.split("-").reverse().join("/")}.`,
-            type: "TASK",
-            link: "/rendez-vous",
-          })),
-        });
+        const publicationNotifications = [...counts.entries()].map(([userId, count]) => ({
+          userId,
+          title: "📅 Publications de la semaine programmées",
+          message: `${count} publication(s) client ont été programmées pour la semaine du ${week.key.split("-").reverse().join("/")}.`,
+          type: "TASK",
+          link: "/rendez-vous",
+        }));
+        await prisma.notification.createMany({ data: publicationNotifications });
+        await queuePushNotifications(publicationNotifications);
       }
     } catch (error) {
       console.error("Erreur de notification des publications hebdomadaires :", error);

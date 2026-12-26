@@ -574,6 +574,7 @@ model ProjectTask {
   status         TaskStatus   @default(TODO)
   priority       TaskPriority @default(MEDIUM)
   dueDate        DateTime?
+  dueTime        String?      // HH:mm, heure d'Algérie
   timeSpentHours Float        @default(0)
   orderIndex     Int          @default(0) // Position verticale dans la colonne Kanban
 

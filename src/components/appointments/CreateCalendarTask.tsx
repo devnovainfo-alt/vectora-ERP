@@ -33,6 +33,7 @@ export function CreateCalendarTask({
   const [description, setDescription] = useState("");
   const [contact, setContact] = useState<TaskContact | null>(null);
   const [date, setDate] = useState(initialDate);
+  const [time, setTime] = useState("");
   const [domain, setDomain] = useState<Domain>(domains[0] || "TECH");
   const [priority, setPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
@@ -54,6 +55,7 @@ export function CreateCalendarTask({
         title,
         description,
         dueDate: date,
+        ...(time ? { dueTime: time } : {}),
         domain,
         priority,
         assigneeIds,
@@ -96,6 +98,13 @@ export function CreateCalendarTask({
             <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} className={fieldClass} />
           </label>
         </div>
+        <label className="block space-y-1 text-xs font-medium text-neutral-300">
+          <span>Heure de la tâche (facultative)</span>
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={fieldClass} />
+          <span className="block text-[11px] font-normal text-neutral-400">
+            Rappel 30 minutes avant. Sans heure indiquée, la tâche est prévue à 09:00 (heure d&apos;Algérie).
+          </span>
+        </label>
         <label className="block space-y-1 text-xs font-medium text-neutral-300">
           <span>Priorité</span>
           <select value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={fieldClass}>
