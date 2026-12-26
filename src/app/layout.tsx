@@ -4,6 +4,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/common/ThemeProvider";
 import { ThemeSwitcherModal } from "@/components/common/ThemeSwitcherModal";
 import { ThemeFloatingButton } from "@/components/common/ThemeFloatingButton";
+import { OfflineProvider } from "@/components/offline/OfflineProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -102,7 +103,7 @@ export default function RootLayout({
         <ThemeProvider>
           <ThemeSwitcherModal />
           <ThemeFloatingButton />
-          {children}
+          <OfflineProvider>{children}</OfflineProvider>
         </ThemeProvider>
       </body>
     </html>

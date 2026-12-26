@@ -29,6 +29,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   experimental: {
+    useOffline: true,
     serverActions: {
       allowedOrigins: ["erp.boostera.digital", "boostera.digital", "www.boostera.digital", "zidane-dev.dz", "www.zidane-dev.dz"],
     },
@@ -38,6 +39,14 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
+      },
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
       },
     ];
   },
