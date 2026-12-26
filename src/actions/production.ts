@@ -7,6 +7,7 @@ import {
   scheduleTaskCalendarCancellation,
 } from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
+import { isValidTaskTime } from "@/lib/taskTime";
 import { createAuditLog } from "@/lib/audit";
 import { Prisma, TaskStatus, TaskPriority } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -160,10 +161,14 @@ export async function createTaskAction(data: {
   status?: TaskStatus;
   priority?: TaskPriority;
   dueDate?: string;
+  dueTime?: string;
   timeSpentHours?: number;
   domain?: "TECH" | "COMMERCIAL";
 }) {
   const user = await requireAuth();
+  if (data.dueTime && !isValidTaskTime(data.dueTime)) {
+    throw new Error("Choisissez une heure valide.");
+  }
   const assignment = data.assigneeIds !== undefined
     ? await validateTaskAssignees(data.assigneeIds)
     : { assigneeId: data.assigneeId || null, additionalAssigneeIds: [] as string[] };
@@ -253,6 +258,7 @@ export async function createTaskAction(data: {
       dueDate: data.dueDate
         ? new Date(data.dueDate)
         : new Date(Date.now() + TASK_DELAY_DAYS * 86400000),
+      ...(data.dueTime ? { dueTime: data.dueTime } : {}),
       timeSpentHours: Number(data.timeSpentHours) || 0,
       orderIndex: (lastTask?.orderIndex ?? 0) + 1,
       domain: data.domain || "TECH",

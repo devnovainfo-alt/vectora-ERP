@@ -49,6 +49,7 @@ export function CalendarTaskDetails({
   const [priority, setPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [date, setDate] = useState(toLocalDateString(task.dueDate || task.createdAt));
+  const [time, setTime] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -82,6 +83,7 @@ export function CalendarTaskDetails({
     setPriority(details.priority);
     setAssigneeIds(details.assignees.map((a) => a.id));
     setDate(currentDate);
+    setTime(details.dueTime || "");
     setError(null);
     setMessage(null);
     setMode(next);
@@ -104,13 +106,14 @@ export function CalendarTaskDetails({
       const result = await updateCalendarTaskAction(
         task.id,
         mode === "reschedule"
-          ? { dueDate: date }
+          ? { dueDate: date, ...(time !== details.dueTime ? { dueTime: time } : {}) }
           : {
               title: title.trim(),
               ...(description !== details.description ? { description } : {}),
               priority,
               ...(!sameTaskAssignees(assigneeIds, details.assignees.map((a) => a.id)) ? { assigneeIds } : {}),
               ...(date !== currentDate ? { dueDate: date } : {}),
+              ...(time !== details.dueTime ? { dueTime: time } : {}),
             }
       );
       if (!result.success) {
@@ -184,6 +187,7 @@ export function CalendarTaskDetails({
             <p>
               <span className="text-neutral-400">Date : </span>
               {formatDate(currentDate)}
+              {details?.dueTime ? ` à ${details.dueTime}` : ""}
             </p>
             {details ? (
               <>
@@ -291,6 +295,14 @@ export function CalendarTaskDetails({
                 onChange={(e) => setDate(e.target.value)}
                 className={fieldClass}
               />
+            </label>
+
+            <label className="block space-y-1 text-xs font-medium text-neutral-300">
+              <span>Heure de la tâche (facultative)</span>
+              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={fieldClass} />
+              <span className="block text-[11px] font-normal text-neutral-400">
+                Rappel 30 minutes avant. Sans heure indiquée, la tâche est prévue à 09:00 (heure d&apos;Algérie).
+              </span>
             </label>
 
             {mode === "reschedule" && (

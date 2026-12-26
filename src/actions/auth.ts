@@ -1,6 +1,22 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { cookies } from "next/headers";
+import { getPushSubscriptions, removePushSubscription } from "@/lib/webPush";
+
+async function clearDevicePushSubscription(keepUserId?: string) {
+  const store = await cookies();
+  const id = store.get("vectora_push_device")?.value;
+  if (!id) return;
+  try {
+    const [subscription] = await getPushSubscriptions({ _id: id });
+    if (keepUserId && subscription?.userId === keepUserId) return;
+    if (subscription) await removePushSubscription(id);
+    store.delete("vectora_push_device");
+  } catch (error) {
+    console.warn("Impossible de désactiver les notifications push de cet appareil :", error);
+  }
+}
 import { verifyPassword, signToken, setSessionCookie, clearSessionCookie, getCurrentUser } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import { redirect } from "next/navigation";
@@ -113,6 +129,7 @@ export async function loginAction(formData: FormData): Promise<LoginResult | voi
     rememberMe
   );
 
+  await clearDevicePushSubscription(user.id);
   await setSessionCookie(token, rememberMe);
 
   await createAuditLog({
@@ -135,6 +152,7 @@ export async function logoutAction() {
     });
   }
 
+  await clearDevicePushSubscription();
   await clearSessionCookie();
   redirect("/login");
 }

@@ -3,6 +3,7 @@
 import fs from "fs";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { queuePushNotifications, type PushInput } from "@/lib/webPush";
 import { scheduleTaskCalendarSync } from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
@@ -558,17 +559,23 @@ export async function sendWeeklyContentNotificationAction(params: {
 
     let sentCount = 0;
     const targetLink = params.projectId ? `/projets/${params.projectId}` : `/abonnements/${client.id}`;
-    for (const recipient of validRecipients) {
-      await prisma.notification.create({
-        data: {
-          userId: recipient.id,
-          title: notificationTitle,
-          message: notificationMessage,
-          type: "CONTENT_AI",
-          link: targetLink,
-        },
-      });
-      sentCount++;
+    const pushNotifications: PushInput[] = [];
+    try {
+      for (const recipient of validRecipients) {
+        const created = await prisma.notification.create({
+          data: {
+            userId: recipient.id,
+            title: notificationTitle,
+            message: notificationMessage,
+            type: "CONTENT_AI",
+            link: targetLink,
+          },
+        });
+        pushNotifications.push(created);
+        sentCount++;
+      }
+    } finally {
+      await queuePushNotifications(pushNotifications);
     }
 
     try {

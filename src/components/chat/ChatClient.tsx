@@ -142,6 +142,8 @@ function playChatNotificationSound() {
  */
 function showDesktopNotification(senderName: string, content: string, contextLabel?: string) {
   try {
+    const pushCategories = localStorage.getItem("vectora_push_categories");
+    if (pushCategories && JSON.parse(pushCategories).includes("chat")) return;
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
       const title = contextLabel ? `💬 ${senderName} (${contextLabel})` : `💬 Message de ${senderName}`;
       new Notification(title, {
