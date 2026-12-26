@@ -174,7 +174,7 @@ export async function syncDailyAbsences(options: {
 
   // 1. Collaborateurs actifs
   const activeEmployees = await prisma.employee.findMany({
-    where: { isActive: true },
+    where: { isActive: true, user: { is: { id: { not: "" } } } },
     select: { id: true, firstName: true, lastName: true, hireDate: true },
   });
 
@@ -370,7 +370,7 @@ export async function calculateAndSyncPayroll(monthParam?: number, yearParam?: n
 
   // 1. Tous les collaborateurs actifs
   const employees = await prisma.employee.findMany({
-    where: { isActive: true },
+    where: { isActive: true, user: { is: { id: { not: "" } } } },
   });
 
   let syncedCount = 0;
