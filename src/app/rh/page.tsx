@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getRhDataAction } from "@/actions/rh";
 import { getTeamsDataAction } from "@/actions/teams";
 import { RhClient } from "@/components/rh/RhClient";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function RhPage({
   searchParams,
@@ -13,6 +14,7 @@ export default async function RhPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  await enforceDirectionPage("RH");
 
   // Restrictions RBAC
   if (

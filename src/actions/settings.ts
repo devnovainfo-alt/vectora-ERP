@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { Role, CommissionRuleType, AttendanceStatus, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { syncDailyAbsences } from "./attendance";
+import type { SettingsTabKey } from "@/lib/settings-routes";
 import {
   DEFAULT_NOTIFICATION_ROUTING_EMAILS,
   NOTIFICATION_CATEGORY_LABELS,
@@ -12,130 +12,123 @@ import {
   type NotificationCategory,
 } from "@/lib/notification-routing";
 
-export async function getSettingsDataAction() {
+const AGENCY_CONFIG = {
+  name: "Vectora Digital Agency",
+  address: "Kouba, Alger, Algérie",
+  phone: "+213 (0) 550 00 00 00",
+  email: "contact@boostera.dz",
+  currency: "DA (Dinar Algérien)",
+  defaultVatRate: 0,
+  baridiMobRip: "00799999002233445521",
+};
+
+const NOTIFICATION_ROUTING_DEFAULTS = {
+  defaultEmails: DEFAULT_NOTIFICATION_ROUTING_EMAILS,
+  roleDefaults: ROLE_NOTIFICATION_DEFAULTS,
+  categoryLabels: NOTIFICATION_CATEGORY_LABELS,
+};
+
+const USER_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  phone: true,
+  isActive: true,
+  createdAt: true,
+} as const;
+
+function emptySettingsData() {
+  return {
+    users: [] as Array<{
+      id: string;
+      name: string;
+      email: string;
+      role: Role;
+      phone: string | null;
+      isActive: boolean;
+      createdAt: Date;
+    }>,
+    registrationRequests: [] as Array<{
+      id: string;
+      name: string;
+      email: string;
+      phone: string | null;
+      role: Role;
+      status: string;
+      emailVerified: boolean;
+      createdAt: string;
+      employee: {
+        firstName: string;
+        lastName: string;
+        position: string;
+        department: string;
+      } | null;
+    }>,
+    commissionRules: [] as Array<Record<string, unknown>>,
+    auditLogs: [] as Array<Record<string, unknown>>,
+    attendances: [] as Array<Record<string, unknown>>,
+    employees: [] as Array<{
+      id: string;
+      firstName: string;
+      lastName: string;
+      position: string;
+      department: string;
+    }>,
+    attendanceStats: {
+      totalRecorded: 0,
+      todayCount: 0,
+      todayCompleted: 0,
+      todayLates: 0,
+      todayAbsents: 0,
+    },
+    agencyConfig: AGENCY_CONFIG,
+    notificationRoutings: [] as Array<{
+      id: string;
+      label: string;
+      email: string;
+      role: Role | null;
+      categories: string[];
+      isActive: boolean;
+      createdAt: string | null;
+    }>,
+    notificationRoutingDefaults: NOTIFICATION_ROUTING_DEFAULTS,
+    directionAccessConfigs: [] as Array<{
+      id: string;
+      profileId: string;
+      pageKeys: string[];
+      canAttend: boolean;
+      attendeeIds: string[];
+    }>,
+  };
+}
+
+export async function getSettingsDataAction(section: SettingsTabKey = "ATTENDANCE") {
   const user = await getCurrentUser();
   if (!user || (user.role !== "ADMIN" && user.role !== "SALES_DIRECTOR")) {
     throw new Error("Accès réservé à la Direction et aux Administrateurs");
   }
 
-  // Auto-sync absences for active collaborators without pointage
-  try {
-    await syncDailyAbsences({ daysBack: 7, includeToday: true });
-  } catch (err) {
-    console.error("Erreur auto-sync absences:", err);
-  }
+  const data = emptySettingsData();
 
-  // 1. Users
-  const users = await prisma.user.findMany({
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      phone: true,
-      isActive: true,
-      createdAt: true,
-    },
-    orderBy: { createdAt: "desc" },
-  });
-
-  // 1b. Registration Requests (demandes d'inscription en attente)
-  const registrationRequests = await prisma.user.findMany({
-    where: {
-      status: { in: ["PENDING", "EMAIL_UNVERIFIED"] },
-    },
-    include: {
-      employee: true,
-    },
-    orderBy: { createdAt: "desc" },
-  });
-
-  // 2. Commission Rules
-  const commissionRules = await prisma.commissionRule.findMany({
-    orderBy: { createdAt: "asc" },
-  });
-
-  // 3. Audit Logs (Recent 50)
-  const auditLogs = await prisma.auditLog.findMany({
-    include: {
-      user: {
-        select: { id: true, name: true, email: true },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
-
-  // 4. Global Attendances for the Administrator
-  const attendances = await prisma.attendance.findMany({
-    include: {
-      employee: {
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          position: true,
-          department: true,
-          phone: true,
-          email: true,
-        },
-      },
-    },
-    orderBy: [{ date: "desc" }, { clockIn: "desc" }],
-    take: 200,
-  });
-
-  // 5. Active Employees list
-  const employees = await prisma.employee.findMany({
-    where: { isActive: true },
-    select: {
-      id: true,
-      firstName: true,
-      lastName: true,
-      position: true,
-      department: true,
-    },
-    orderBy: { lastName: "asc" },
-  });
-
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-  const todayAttendances = attendances.filter(
-    (a) => new Date(a.date).toDateString() === today.toDateString()
-  );
-
-  const todayPresent = todayAttendances.filter(
-    (a) => (a.status === "PRESENT" || a.status === "LATE") && a.clockIn !== null
-  ).length;
-  const todayCompleted = todayAttendances.filter((a) => a.clockOut !== null).length;
-  const todayLates = todayAttendances.filter((a) => a.status === "LATE").length;
-  const isTodayWeekend = [5, 6].includes(now.getDay());
-  const todayAbsents = isTodayWeekend ? 0 : todayAttendances.filter((a) => a.status === "ABSENT").length;
-
-  let notificationRoutings: any[] = [];
-  try {
-    notificationRoutings = await (prisma as any).notificationEmailRouting.findMany({
+  if (section === "USERS" || section === "DIRECTION") {
+    data.users = await prisma.user.findMany({
+      select: USER_SELECT,
       orderBy: { createdAt: "desc" },
     });
-  } catch (err) {
-    console.warn("NotificationEmailRouting table unavailable:", err);
-    notificationRoutings = [];
   }
 
-  let directionAccessConfigs: any[] = [];
-  try {
-    directionAccessConfigs = await (prisma as any).directionAccessConfig.findMany({
+  if (section === "USERS") {
+    const registrationRequests = await prisma.user.findMany({
+      where: {
+        status: { in: ["PENDING", "EMAIL_UNVERIFIED"] },
+      },
+      include: {
+        employee: true,
+      },
       orderBy: { createdAt: "desc" },
     });
-  } catch (err) {
-    console.warn("DirectionAccessConfig unavailable:", err);
-    directionAccessConfigs = [];
-  }
-
-  return {
-    users,
-    registrationRequests: registrationRequests.map((r) => ({
+    data.registrationRequests = registrationRequests.map((r) => ({
       id: r.id,
       name: r.name,
       email: r.email,
@@ -152,16 +145,81 @@ export async function getSettingsDataAction() {
             department: r.employee.department,
           }
         : null,
-    })),
-    commissionRules: commissionRules.map((cr) => ({
+    }));
+  }
+
+  if (section === "COMMISSIONS") {
+    const commissionRules = await prisma.commissionRule.findMany({
+      orderBy: { createdAt: "asc" },
+    });
+    data.commissionRules = commissionRules.map((cr) => ({
       ...cr,
       ratePercentage: Number(cr.ratePercentage),
-    })),
-    auditLogs: auditLogs.map((log) => ({
+    }));
+  }
+
+  if (section === "AUDIT") {
+    const auditLogs = await prisma.auditLog.findMany({
+      include: {
+        user: {
+          select: { id: true, name: true, email: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    data.auditLogs = auditLogs.map((log) => ({
       ...log,
       details: log.details ? log.details : null,
-    })),
-    attendances: attendances.map((a) => {
+    }));
+  }
+
+  if (section === "ATTENDANCE") {
+    const [attendances, employees] = await Promise.all([
+      prisma.attendance.findMany({
+        include: {
+          employee: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              position: true,
+              department: true,
+              phone: true,
+              email: true,
+            },
+          },
+        },
+        orderBy: [{ date: "desc" }, { clockIn: "desc" }],
+        take: 200,
+      }),
+      prisma.employee.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          position: true,
+          department: true,
+        },
+        orderBy: { lastName: "asc" },
+      }),
+    ]);
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayAttendances = attendances.filter(
+      (a) => new Date(a.date).toDateString() === today.toDateString()
+    );
+    const todayPresent = todayAttendances.filter(
+      (a) => (a.status === "PRESENT" || a.status === "LATE") && a.clockIn !== null
+    ).length;
+    const todayCompleted = todayAttendances.filter((a) => a.clockOut !== null).length;
+    const todayLates = todayAttendances.filter((a) => a.status === "LATE").length;
+    const isTodayWeekend = [5, 6].includes(now.getDay());
+    const todayAbsents = isTodayWeekend ? 0 : todayAttendances.filter((a) => a.status === "ABSENT").length;
+
+    data.attendances = attendances.map((a) => {
       let durationMinutes = 0;
       if (a.clockIn && a.clockOut) {
         durationMinutes = Math.max(
@@ -186,25 +244,28 @@ export async function getSettingsDataAction() {
         durationMinutes,
         employee: a.employee,
       };
-    }),
-    employees,
-    attendanceStats: {
+    });
+    data.employees = employees;
+    data.attendanceStats = {
       totalRecorded: attendances.length,
       todayCount: todayPresent,
       todayCompleted,
       todayLates,
       todayAbsents,
-    },
-    agencyConfig: {
-      name: "Vectora Digital Agency",
-      address: "Kouba, Alger, Algérie",
-      phone: "+213 (0) 550 00 00 00",
-      email: "contact@boostera.dz",
-      currency: "DA (Dinar Algérien)",
-      defaultVatRate: 0,
-      baridiMobRip: "00799999002233445521",
-    },
-    notificationRoutings: (notificationRoutings || []).map((r: any) => ({
+    };
+  }
+
+  if (section === "NOTIFICATIONS") {
+    let notificationRoutings: any[] = [];
+    try {
+      notificationRoutings = await (prisma as any).notificationEmailRouting.findMany({
+        orderBy: { createdAt: "desc" },
+      });
+    } catch (err) {
+      console.warn("NotificationEmailRouting table unavailable:", err);
+      notificationRoutings = [];
+    }
+    data.notificationRoutings = (notificationRoutings || []).map((r: any) => ({
       id: r.id,
       label: r.label || "",
       email: r.email,
@@ -212,20 +273,29 @@ export async function getSettingsDataAction() {
       categories: Array.isArray(r.categories) ? r.categories : [],
       isActive: !!r.isActive,
       createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
-    })),
-    notificationRoutingDefaults: {
-      defaultEmails: DEFAULT_NOTIFICATION_ROUTING_EMAILS,
-      roleDefaults: ROLE_NOTIFICATION_DEFAULTS,
-      categoryLabels: NOTIFICATION_CATEGORY_LABELS,
-    },
-    directionAccessConfigs: (directionAccessConfigs || []).map((c: any) => ({
+    }));
+  }
+
+  if (section === "DIRECTION") {
+    let directionAccessConfigs: any[] = [];
+    try {
+      directionAccessConfigs = await (prisma as any).directionAccessConfig.findMany({
+        orderBy: { createdAt: "desc" },
+      });
+    } catch (err) {
+      console.warn("DirectionAccessConfig unavailable:", err);
+      directionAccessConfigs = [];
+    }
+    data.directionAccessConfigs = (directionAccessConfigs || []).map((c: any) => ({
       id: c.id,
       profileId: c.profileId,
       pageKeys: Array.isArray(c.pageKeys) ? c.pageKeys : [],
       canAttend: !!c.canAttend,
       attendeeIds: Array.isArray(c.attendeeIds) ? c.attendeeIds : [],
-    })),
-  };
+    }));
+  }
+
+  return data;
 }
 
 export async function adminSaveAttendanceAction(data: {
@@ -617,7 +687,12 @@ export async function saveDirectionAccessConfigAction(data: {
   if (!data.profileId) throw new Error("Profil requis");
 
   const payload = {
-    pageKeys: Array.from(new Set((data.pageKeys || []).filter(Boolean))),
+    pageKeys: Array.from(
+      new Set([
+        ...(data.pageKeys || []).filter((key) => Boolean(key) && key !== "__DIRECTION_CATALOG_V2__"),
+        "__DIRECTION_CATALOG_V2__",
+      ])
+    ),
     canAttend: !!data.canAttend,
     attendeeIds: Array.from(new Set((data.attendeeIds || []).filter(Boolean))),
   };

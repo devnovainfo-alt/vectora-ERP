@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { CRM_PAGE_OPTIONS } from "@/lib/constants";
-import type { DirectionPageKey } from "@/lib/directionAccessShared";
+import { directionPageAllowed, type DirectionPageKey } from "@/lib/directionAccessShared";
 
 export type { DirectionPageKey };
 
@@ -37,7 +37,7 @@ export async function getAllowedDirectionHrefs(user: { id: string; role: string 
   if (user.role === "ADMIN") return null;
   const access = await getDirectionAccess(user.id);
   if (!access.configured) return null;
-  return CRM_PAGE_OPTIONS.filter((page) => access.pageKeys.includes(page.key)).map((page) => page.href);
+  return CRM_PAGE_OPTIONS.filter((page) => directionPageAllowed(page.key, access.pageKeys)).map((page) => page.href);
 }
 
 export async function enforceDirectionPage(pageKey: DirectionPageKey) {
@@ -46,9 +46,11 @@ export async function enforceDirectionPage(pageKey: DirectionPageKey) {
   if (user.role === "ADMIN") return user;
 
   const access = await getDirectionAccess(user.id);
-  if (access.configured && !access.pageKeys.includes(pageKey)) {
-    const fallback = CRM_PAGE_OPTIONS.find((page) => access.pageKeys.includes(page.key))?.href || "/dashboard";
-    redirect(fallback);
+  if (access.configured && !directionPageAllowed(pageKey, access.pageKeys)) {
+    const fallback =
+      CRM_PAGE_OPTIONS.find((page) => directionPageAllowed(page.key, access.pageKeys) && page.key !== pageKey)?.href ||
+      "/dashboard";
+    redirect(fallback === CRM_PAGE_OPTIONS.find((page) => page.key === pageKey)?.href ? "/dashboard" : fallback);
   }
   return user;
 }

@@ -3,8 +3,10 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getDocuments } from "@/actions/documents";
 import { DocumentsExplorerView } from "@/components/documents/DocumentsExplorerView";
 import { prisma } from "@/lib/prisma";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function DocumentsPage() {
+  await enforceDirectionPage("DOCUMENTS");
   const data = await getDocuments();
 
   const clients = await prisma.client.findMany({

@@ -1,18 +1,13 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getDashboardMetrics } from "@/actions/dashboard";
-import { getCurrentUser } from "@/lib/auth";
-import { redirect } from "next/navigation";
 import { CommercialDashboard } from "@/components/dashboard/CommercialDashboard";
 import { TechnicianDashboard } from "@/components/dashboard/TechnicianDashboard";
 import { ExecutiveDashboard } from "@/components/dashboard/ExecutiveDashboard";
-import { getAllowedDirectionHrefs } from "@/lib/directionAccess";
+import { enforceDirectionPage, getAllowedDirectionHrefs } from "@/lib/directionAccess";
 
 export default async function DashboardPage() {
-  const user = await getCurrentUser();
-  if (!user) {
-    redirect("/login");
-  }
+  const user = await enforceDirectionPage("DASHBOARD");
 
   let metrics;
   try {

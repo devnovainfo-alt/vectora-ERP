@@ -2,10 +2,10 @@ import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { prisma } from "@/lib/prisma";
 import { AbonnementsListView } from "@/components/abonnements/AbonnementsListView";
-import { requireAuth } from "@/lib/auth";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function AbonnementsPage() {
-  await requireAuth();
+  await enforceDirectionPage("ABONNEMENTS");
 
   // Récupérer les clients qui ont un abonnement / offre mensuelle
   const clients = await prisma.client.findMany({

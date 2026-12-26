@@ -655,18 +655,72 @@ export const ONE_CLICK_DELIVERABLES = [
 ] as const;
 
 /** Pages proposées dans la configuration d'accès "Direction principale". */
-export const CRM_PAGE_OPTIONS = [
-  { key: "BASE_PROSPECTS", label: "Base Prospects", href: "/base-prospects" },
-  { key: "PROSPECTION", label: "Prospection", href: "/prospection" },
-  { key: "APPELS", label: "Appels", href: "/appels" },
-  { key: "RENDEZ_VOUS", label: "Rendez-vous", href: "/rendez-vous" },
-  { key: "RELANCES", label: "Relances", href: "/relances" },
-  { key: "CLIENTS", label: "Clients", href: "/clients" },
-  { key: "PROJETS", label: "Projets Web & Mobile", href: "/projets" },
-  { key: "PRODUCTION", label: "Production / Kanban", href: "/production" },
-  { key: "CALENDRIER_TACHES", label: "Calendrier Tâches", href: "/calendrier-technicien" },
-  { key: "GOOGLE_MAPS", label: "Import Google Maps", href: "/direction/google-maps" },
+export const DIRECTION_CATALOG_MARKER = "__DIRECTION_CATALOG_V2__";
+
+export const LEGACY_DIRECTION_PAGE_KEYS = [
+  "BASE_PROSPECTS",
+  "PROSPECTION",
+  "APPELS",
+  "RENDEZ_VOUS",
+  "RELANCES",
+  "CLIENTS",
+  "PROJETS",
+  "PRODUCTION",
+  "CALENDRIER_TACHES",
+  "GOOGLE_MAPS",
 ] as const;
+
+export const CRM_PAGE_OPTIONS = [
+  { key: "DASHBOARD", label: "Dashboard", href: "/dashboard", group: "Principal" },
+  { key: "BASE_PROSPECTS", label: "Base Prospects", href: "/base-prospects", group: "Opérations" },
+  { key: "PROSPECTION", label: "Prospection", href: "/prospection", group: "Opérations" },
+  { key: "APPELS", label: "Appels", href: "/appels", group: "Opérations" },
+  { key: "RENDEZ_VOUS", label: "Rendez-vous", href: "/rendez-vous", group: "Opérations" },
+  { key: "RELANCES", label: "Relances", href: "/relances", group: "Opérations" },
+  { key: "GOOGLE_MAPS", label: "Import Google Maps", href: "/direction/google-maps", group: "Opérations" },
+  { key: "PROJETS", label: "Projets Web & Mobile", href: "/projets", group: "Projets" },
+  { key: "PRODUCTION", label: "Production / Kanban", href: "/production", group: "Production & Clients" },
+  { key: "CALENDRIER_TACHES", label: "Calendrier Tâches", href: "/calendrier-technicien", group: "Production & Clients" },
+  { key: "PRODUCTION_COMMERCIALE", label: "Production Commerciale", href: "/production-commerciale", group: "Production & Clients" },
+  { key: "CALENDRIER_COMMERCIAL", label: "Calendrier Commercial", href: "/calendrier-commercial", group: "Production & Clients" },
+  { key: "CLIENTS", label: "Clients", href: "/clients", group: "Production & Clients" },
+  { key: "ABONNEMENTS", label: "Abonnements", href: "/abonnements", group: "Production & Clients" },
+  { key: "DOCUMENTS", label: "Documents", href: "/documents", group: "Production & Clients" },
+  { key: "COLLABORATEURS", label: "Collaborateurs", href: "/collaborateurs", group: "Gestion" },
+  { key: "RH", label: "Ressources Humaines", href: "/rh", group: "Gestion" },
+  { key: "EQUIPES", label: "Équipes", href: "/equipes", group: "Gestion" },
+  { key: "FINANCE", label: "Finance & Trésorerie", href: "/finance", group: "Finance & Achats" },
+  { key: "FACTURATION", label: "Facturation", href: "/facturation", group: "Finance & Achats" },
+  { key: "RENTABILITE", label: "Rentabilité", href: "/rentabilite", group: "Finance & Achats" },
+  { key: "FOURNISSEURS", label: "Fournisseurs", href: "/fournisseurs", group: "Finance & Achats" },
+  { key: "ACHATS", label: "Achats & Commandes", href: "/achats", group: "Finance & Achats" },
+  { key: "REPORTING", label: "Reporting & KPIs", href: "/reporting", group: "Analytique" },
+  { key: "ACTIVITES", label: "Activités Collaborateurs", href: "/activites", group: "Analytique" },
+  { key: "POINTAGES", label: "Pointages & Émargement", href: "/parametres/pointages", group: "Paramètres" },
+  { key: "ROLES_PERMISSIONS", label: "Rôles & Permissions", href: "/parametres/roles-permissions", group: "Paramètres" },
+  { key: "DIRECTION", label: "Direction principale", href: "/parametres/direction", group: "Paramètres" },
+  { key: "COMMISSIONS", label: "Barèmes Commissions", href: "/parametres/commissions", group: "Paramètres" },
+  { key: "NOTIFICATIONS", label: "Notifications & Emails", href: "/parametres/notifications", group: "Paramètres" },
+  { key: "AGENCE", label: "Configuration Agence", href: "/parametres/agence", group: "Paramètres" },
+  { key: "AUDIT", label: "Journal d'Audit", href: "/parametres/audit", group: "Paramètres" },
+  { key: "SAUVEGARDES", label: "Sauvegardes DB", href: "/parametres/sauvegardes", group: "Paramètres" },
+  { key: "MISES_A_JOUR", label: "Mises à jour", href: "/parametres/mises-a-jour", group: "Paramètres" },
+  { key: "STOCKS", label: "Stocks", href: "/stocks", group: "Pages retirées" },
+  { key: "CHAT", label: "Chat", href: "/chat", group: "Pages retirées" },
+  { key: "ASSISTANT_IA", label: "Assistant IA", href: "/assistant-ia", group: "Pages retirées" },
+] as const;
+
+export const SETTINGS_DIRECTION_PAGE_KEYS: Record<string, (typeof CRM_PAGE_OPTIONS)[number]["key"]> = {
+  pointages: "POINTAGES",
+  "roles-permissions": "ROLES_PERMISSIONS",
+  direction: "DIRECTION",
+  commissions: "COMMISSIONS",
+  notifications: "NOTIFICATIONS",
+  agence: "AGENCE",
+  audit: "AUDIT",
+  sauvegardes: "SAUVEGARDES",
+  "mises-a-jour": "MISES_A_JOUR",
+};
 
 export function getTaskPart(task: { title: string; description?: string | null }): "PART_1" | "PART_2" {
   const content = `${task.title} ${task.description || ""}`.toLowerCase();

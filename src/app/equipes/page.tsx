@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getTeamsDataAction } from "@/actions/teams";
 import { TeamsClient } from "@/components/teams/TeamsClient";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function EquipesPage({
   searchParams,
@@ -12,6 +13,7 @@ export default async function EquipesPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  await enforceDirectionPage("EQUIPES");
 
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const monthParam = resolvedSearchParams?.month ? parseInt(resolvedSearchParams.month, 10) : undefined;

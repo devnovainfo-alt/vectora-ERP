@@ -7,6 +7,7 @@ import {
   getCollaboratorsListAction,
 } from "@/actions/users-management";
 import { CollaborateursClient } from "@/components/collaborateurs/CollaborateursClient";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function CollaborateursPage({
   searchParams,
@@ -15,6 +16,7 @@ export default async function CollaborateursPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  await enforceDirectionPage("COLLABORATEURS");
 
   if (user.role !== "ADMIN" && user.role !== "SALES_DIRECTOR") {
     redirect("/dashboard");

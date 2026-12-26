@@ -5,10 +5,12 @@ import { redirect } from "next/navigation";
 import { getInvoicesAction } from "@/actions/invoices";
 import { prisma } from "@/lib/prisma";
 import { FacturationClient } from "@/components/facturation/FacturationClient";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function FacturationPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  await enforceDirectionPage("FACTURATION");
 
   // Restrictions RBAC
   if (user.role === "SALES_REP" || user.role === "DEVELOPER" || user.role === "DESIGNER" || user.role === "VIDEO_EDITOR") {

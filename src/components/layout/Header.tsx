@@ -445,6 +445,7 @@ export function Header({ userName, userRole, allowedHrefs = null }: HeaderProps)
                 <div className="space-y-0.5 border-b border-neutral-800/60 pb-2">
                   <Link
                     href="/parametres/agence"
+                    prefetch={false}
                     onClick={() => setShowUserMenu(false)}
                     className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >
@@ -453,6 +454,7 @@ export function Header({ userName, userRole, allowedHrefs = null }: HeaderProps)
                   </Link>
                   <Link
                     href="/parametres/audit"
+                    prefetch={false}
                     onClick={() => setShowUserMenu(false)}
                     className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >
@@ -461,6 +463,7 @@ export function Header({ userName, userRole, allowedHrefs = null }: HeaderProps)
                   </Link>
                   <Link
                     href="/parametres/sauvegardes"
+                    prefetch={false}
                     onClick={() => setShowUserMenu(false)}
                     className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
                   >

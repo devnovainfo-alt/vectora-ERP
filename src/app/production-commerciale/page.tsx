@@ -3,14 +3,10 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getProductionKanban, getProductionTaskTemplates } from "@/actions/production";
 import { ProductionKanbanView } from "@/components/production/ProductionKanbanView";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function ProductionCommercialePage() {
-  const user = await getCurrentUser();
-  if (!user) {
-    redirect("/login");
-  }
+  const user = await enforceDirectionPage("PRODUCTION_COMMERCIALE");
 
   const [data, templates] = await Promise.all([
     getProductionKanban({ domain: "COMMERCIAL" }),

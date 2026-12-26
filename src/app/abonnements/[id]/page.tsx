@@ -3,14 +3,14 @@ import { AppShell } from "@/components/layout/AppShell";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { AbonnementDetailView } from "@/components/abonnements/AbonnementDetailView";
-import { requireAuth } from "@/lib/auth";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
 export default async function AbonnementDetailPage({ params }: PageProps) {
-  await requireAuth();
+  await enforceDirectionPage("ABONNEMENTS");
   const { id } = await params;
 
   let client = await prisma.client.findUnique({

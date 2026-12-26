@@ -4,10 +4,12 @@ import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getFinanceOverviewAction } from "@/actions/finance";
 import { FinanceClient } from "@/components/finance/FinanceClient";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function FinancePage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  await enforceDirectionPage("FINANCE");
 
   // Restrictions RBAC
   if (

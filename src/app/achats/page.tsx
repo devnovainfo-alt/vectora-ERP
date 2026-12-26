@@ -4,10 +4,12 @@ import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getPurchasesAndExpensesAction } from "@/actions/purchases";
 import { AchatsClient } from "@/components/purchases/AchatsClient";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function AchatsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  await enforceDirectionPage("ACHATS");
 
   // Restrictions RBAC
   if (user.role === "SALES_REP") {

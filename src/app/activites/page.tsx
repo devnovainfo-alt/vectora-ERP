@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getActivitiesDataAction } from "@/actions/activities";
 import { ActivitiesClient } from "@/components/activities/ActivitiesClient";
 import { AppShell } from "@/components/layout/AppShell";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export const metadata = {
   title: "Activités & Performance Équipe | Vectora Digital CRM",
@@ -15,6 +16,7 @@ export default async function ActivitesPage() {
   if (!user) {
     redirect("/login");
   }
+  await enforceDirectionPage("ACTIVITES");
 
   // Preload initial data for Today
   const initialData = await getActivitiesDataAction({

@@ -489,6 +489,7 @@ export function Sidebar({
                       <Link
                         key={item.href}
                         href={item.href}
+                        prefetch={item.href.startsWith("/parametres") ? false : undefined}
                         scroll={false}
                         data-active={active ? "true" : undefined}
                         onClick={() => {
@@ -543,6 +544,7 @@ export function Sidebar({
         <div className="sidebar-footer p-3 border-t border-neutral-800/60">
           <Link
             href="/parametres/roles-permissions"
+            prefetch={false}
             className="sidebar-user-card flex items-center gap-3 p-2 rounded-xl bg-neutral-900/60 border border-neutral-800/60 hover:border-cyan-500/30 transition-all duration-200 group"
           >
             <div className="sidebar-user-avatar w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500 to-violet-600 text-white border border-white/10 flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform shadow-sm shadow-blue-500/20">

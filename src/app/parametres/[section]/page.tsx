@@ -1,10 +1,11 @@
 import React from "react";
 import { notFound, redirect } from "next/navigation";
-import { AppShell } from "@/components/layout/AppShell";
 import { getCurrentUser } from "@/lib/auth";
 import { getSettingsDataAction } from "@/actions/settings";
 import { ParametresClient } from "@/components/settings/ParametresClient";
 import { SETTINGS_BY_SLUG } from "@/lib/settings-routes";
+import { SETTINGS_DIRECTION_PAGE_KEYS } from "@/lib/constants";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function ParametresSectionPage({
   params,
@@ -25,27 +26,30 @@ export default async function ParametresSectionPage({
     notFound();
   }
 
-  const data = await getSettingsDataAction();
+  const directionKey = SETTINGS_DIRECTION_PAGE_KEYS[section];
+  if (directionKey) {
+    await enforceDirectionPage(directionKey);
+  }
+
+  const data = await getSettingsDataAction(meta.tab);
 
   return (
-    <AppShell>
-      <ParametresClient
-        users={data.users as any}
-        commissionRules={data.commissionRules as any}
-        auditLogs={data.auditLogs as any}
-        agencyConfig={data.agencyConfig}
-        attendances={data.attendances as any}
-        employees={data.employees}
-        attendanceStats={data.attendanceStats}
-        registrationRequests={data.registrationRequests as any}
-        initialTab={meta.tab}
-        standalone
-        sectionTitle={meta.title}
-        sectionDescription={meta.description}
-        notificationRoutings={(data as any).notificationRoutings || []}
-        notificationRoutingDefaults={(data as any).notificationRoutingDefaults}
-        directionAccessConfigs={(data as any).directionAccessConfigs || []}
-      />
-    </AppShell>
+    <ParametresClient
+      users={data.users as any}
+      commissionRules={data.commissionRules as any}
+      auditLogs={data.auditLogs as any}
+      agencyConfig={data.agencyConfig}
+      attendances={data.attendances as any}
+      employees={data.employees as any}
+      attendanceStats={data.attendanceStats}
+      registrationRequests={data.registrationRequests as any}
+      initialTab={meta.tab}
+      standalone
+      sectionTitle={meta.title}
+      sectionDescription={meta.description}
+      notificationRoutings={(data as any).notificationRoutings || []}
+      notificationRoutingDefaults={(data as any).notificationRoutingDefaults}
+      directionAccessConfigs={(data as any).directionAccessConfigs || []}
+    />
   );
 }

@@ -61,6 +61,7 @@ import { SystemUpdatesTab } from "./SystemUpdatesTab";
 import { DatabaseBackupTab } from "./DatabaseBackupTab";
 import { Button } from "@/components/ui/Button";
 import { CRM_PAGE_OPTIONS } from "@/lib/constants";
+import { visibleDirectionPageKeys } from "@/lib/directionAccessShared";
 
 type NotificationCategoryKey =
   | "APPOINTMENT"
@@ -493,7 +494,7 @@ export function ParametresClient({
   useEffect(() => {
     const cfg = (directionAccessConfigs || []).find((c: any) => c.profileId === directionProfileId);
     setDirectionForm({
-      pageKeys: cfg?.pageKeys || [],
+      pageKeys: cfg ? visibleDirectionPageKeys(cfg.pageKeys || []) : [],
       canAttend: !!cfg?.canAttend,
       attendeeIds: cfg?.attendeeIds || [],
     });
@@ -1824,26 +1825,33 @@ export function ParametresClient({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-neutral-300">Pages CRM autorisées</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-xl bg-neutral-950/60 border border-neutral-800">
-                  {CRM_PAGE_OPTIONS.map((p) => {
-                    const checked = directionForm.pageKeys.includes(p.key);
-                    return (
-                      <label key={p.key} className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                              ? Array.from(new Set([...directionForm.pageKeys, p.key]))
-                              : directionForm.pageKeys.filter((k) => k !== p.key);
-                            setDirectionForm({ ...directionForm, pageKeys: next });
-                          }}
-                          className="accent-indigo-500"
-                        />
-                        <span>{p.label}</span>
-                      </label>
-                    );
-                  })}
+                <div className="max-h-[28rem] overflow-y-auto space-y-3 p-3 rounded-xl bg-neutral-950/60 border border-neutral-800">
+                  {Array.from(new Set(CRM_PAGE_OPTIONS.map((page) => page.group))).map((group) => (
+                    <div key={group} className="space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">{group}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {CRM_PAGE_OPTIONS.filter((page) => page.group === group).map((p) => {
+                          const checked = directionForm.pageKeys.includes(p.key);
+                          return (
+                            <label key={p.key} className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const next = e.target.checked
+                                    ? Array.from(new Set([...directionForm.pageKeys, p.key]))
+                                    : directionForm.pageKeys.filter((k) => k !== p.key);
+                                  setDirectionForm({ ...directionForm, pageKeys: next });
+                                }}
+                                className="accent-indigo-500"
+                              />
+                              <span>{p.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 

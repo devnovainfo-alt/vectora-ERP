@@ -4,10 +4,12 @@ import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getProfitabilityMetricsAction } from "@/actions/profitability";
 import { RentabiliteClient } from "@/components/profitability/RentabiliteClient";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function RentabilitePage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  await enforceDirectionPage("RENTABILITE");
 
   // Restrictions RBAC
   if (

@@ -1,10 +1,8 @@
 import { UnavailableModule } from "@/components/common/UnavailableModule";
-import { getCurrentUser } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { enforceDirectionPage } from "@/lib/directionAccess";
 
 export default async function StocksPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  await enforceDirectionPage("STOCKS");
 
   return (
     <UnavailableModule
