@@ -40,7 +40,7 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
   "/rentabilite": { label: "Rentabilité", parent: { label: "Finance & Achats", href: "/finance" } },
 
   // RH & Collaborateurs
-  "/collaborateurs": { label: "Collaborateurs & Inscriptions", parent: { label: "Gestion", href: "/dashboard" } },
+  "/collaborateurs": { label: "Collaborateurs, rôles et permissions", parent: { label: "Gestion", href: "/dashboard" } },
   "/rh": { label: "Ressources Humaines & Paie", parent: { label: "Gestion", href: "/dashboard" } },
   "/equipes": { label: "Équipes & Départements", parent: { label: "RH", href: "/rh" } },
   "/activites": { label: "Activités Collaborateurs", parent: { label: "RH", href: "/rh" } },
@@ -54,7 +54,6 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
   "/reporting": { label: "Rapports & Statistiques", parent: { label: "Analytique", href: "/dashboard" } },
   "/parametres": { label: "Paramètres Système", parent: { label: "Paramètres", href: "/parametres/pointages" } },
   "/parametres/pointages": { label: "Pointages & Émargement", parent: { label: "Paramètres", href: "/parametres/pointages" } },
-  "/parametres/roles-permissions": { label: "Rôles & Permissions", parent: { label: "Paramètres", href: "/parametres/pointages" } },
   "/parametres/direction": { label: "Direction principale", parent: { label: "Paramètres", href: "/parametres/pointages" } },
   "/parametres/commissions": { label: "Barèmes de Commissions", parent: { label: "Paramètres", href: "/parametres/pointages" } },
   "/parametres/agence": { label: "Configuration Agence", parent: { label: "Paramètres", href: "/parametres/pointages" } },

@@ -111,7 +111,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     groupTitle: "GESTION",
     gradient: "from-indigo-500/20 to-violet-500/20",
     items: [
-      { label: "Collaborateurs", href: "/collaborateurs", icon: UserCheck, accentColor: "text-indigo-400" },
+      { label: "Collaborateurs & rôles", href: "/collaborateurs", icon: UserCheck, accentColor: "text-indigo-400" },
       { label: "Ressources Humaines", href: "/rh", icon: Briefcase, accentColor: "text-purple-400" },
       { label: "Équipes", href: "/equipes", icon: Layers, accentColor: "text-violet-400" },
     ],
@@ -140,7 +140,6 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-neutral-500/10 to-neutral-600/10",
     items: [
       { label: "Pointages & Émargement", href: "/parametres/pointages", icon: Clock, accentColor: "text-emerald-400" },
-      { label: "Rôles & Permissions", href: "/parametres/roles-permissions", icon: Users, badge: "RBAC", accentColor: "text-blue-400" },
       { label: "Direction principale", href: "/parametres/direction", icon: ShieldCheck, accentColor: "text-amber-400" },
       { label: "Barèmes Commissions", href: "/parametres/commissions", icon: Percent, accentColor: "text-purple-400" },
       { label: "Configuration Agence", href: "/parametres/agence", icon: Building2, accentColor: "text-indigo-400" },
@@ -548,7 +547,7 @@ export function Sidebar({
         {/* Footer: User Identity Card */}
         <div className="sidebar-footer p-3 border-t border-neutral-800/60">
           <Link
-            href="/parametres/roles-permissions"
+            href="/collaborateurs"
             prefetch={false}
             className="sidebar-user-card flex items-center gap-3 p-2 rounded-xl bg-neutral-900/60 border border-neutral-800/60 hover:border-cyan-500/30 transition-all duration-200 group"
           >

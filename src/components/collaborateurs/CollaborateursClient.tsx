@@ -30,6 +30,7 @@ import {
   Send,
   Target,
   Pencil,
+  Trash2,
 } from "lucide-react";
 import {
   approveRegistrationRequestAction,
@@ -41,7 +42,9 @@ import {
   updateUserRoleAction,
   getCollaboratorDetailAction,
   updateCollaboratorProfileAction,
+  deleteCollaboratorAction,
 } from "@/actions/users-management";
+import { createUserAction } from "@/actions/settings";
 import { AdminMonthlyGoalsModal } from "@/components/goals/AdminMonthlyGoalsModal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -201,6 +204,13 @@ export function CollaborateursClient({
     department: "COMMERCIAL" as DepartmentType,
     newPassword: "",
   });
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [showCreateUser, setShowCreateUser] = useState(false);
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPhone, setNewUserPhone] = useState("");
+  const [newUserRole, setNewUserRole] = useState<Role>("SALES_REP");
 
   // Email change modal state
   const [emailChangeData, setEmailChangeData] = useState<{
@@ -509,10 +519,10 @@ export function CollaborateursClient({
             <span className="text-xs text-neutral-400">Gestion des Comptes</span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-neutral-100 mt-1 flex items-center gap-2">
-            Gestion des Collaborateurs & Inscriptions
+            Collaborateurs, rôles et permissions
           </h1>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Validation des demandes d'accès, habilitations RBAC, sécurité des comptes et modifications d'e-mail.
+            Comptes, rôles, permissions, demandes d'accès et suppression des collaborateurs.
           </p>
         </div>
 
@@ -526,6 +536,16 @@ export function CollaborateursClient({
             >
               <Target className="w-3.5 h-3.5" />
               <span>Fixer Objectifs Mensuels</span>
+            </Button>
+          )}
+          {isExactAdmin && (
+            <Button
+              size="sm"
+              onClick={() => setShowCreateUser(true)}
+              className="gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Créer un utilisateur</span>
             </Button>
           )}
           <Button
@@ -950,6 +970,19 @@ export function CollaborateursClient({
                               title={c.status === "SUSPENDED" ? "Réactiver le compte" : "Suspendre le compte"}
                             >
                               {c.status === "SUSPENDED" ? "Activer" : "Suspendre"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteTarget({ id: c.id, name: c.name });
+                                setDeletePassword("");
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-[11px] font-medium transition-colors cursor-pointer"
+                              title="Supprimer ce collaborateur"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Supprimer</span>
                             </button>
                           </div>
                         </td>
@@ -1529,6 +1562,106 @@ export function CollaborateursClient({
           </div>
         </div>
       )}
+      {showCreateUser && (
+        <div
+          onClick={() => setShowCreateUser(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              startTransition(async () => {
+                try {
+                  await createUserAction({
+                    name: newUserName,
+                    email: newUserEmail,
+                    phone: newUserPhone,
+                    role: newUserRole,
+                  });
+                  setShowCreateUser(false);
+                  setNewUserName("");
+                  setNewUserEmail("");
+                  setNewUserPhone("");
+                  setNewUserRole("SALES_REP");
+                  showFeedback("Utilisateur créé.");
+                  router.refresh();
+                } catch (err: any) {
+                  showFeedback(err?.message || "Impossible de créer l'utilisateur.", "error");
+                }
+              });
+            }}
+            className="cursor-default bg-neutral-900 border border-neutral-800 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-3"
+          >
+            <h3 className="text-sm font-bold text-neutral-100">Créer un utilisateur</h3>
+            <Input value={newUserName} onChange={(e) => setNewUserName(e.target.value)} placeholder="Nom" />
+            <Input value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} placeholder="E-mail" />
+            <Input value={newUserPhone} onChange={(e) => setNewUserPhone(e.target.value)} placeholder="Téléphone" />
+            <select
+              value={newUserRole}
+              onChange={(e) => setNewUserRole(e.target.value as Role)}
+              className="w-full h-9 px-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100"
+            >
+              {ROLES_LIST.map((item) => (
+                <option key={item.role} value={item.role}>{item.label}</option>
+              ))}
+            </select>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" size="sm" variant="outline" onClick={() => setShowCreateUser(false)}>Annuler</Button>
+              <Button type="submit" size="sm" disabled={isPending}>Créer</Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          onClick={() => setDeleteTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              startTransition(async () => {
+                try {
+                  await deleteCollaboratorAction(deleteTarget.id, deletePassword);
+                  setCollaborators((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+                  setDeleteTarget(null);
+                  setDeletePassword("");
+                  showFeedback("Collaborateur supprimé. Ses clients, prospects et son historique sont conservés.");
+                  router.refresh();
+                } catch (err: any) {
+                  showFeedback(err?.message || "Suppression impossible.", "error");
+                }
+              });
+            }}
+            className="cursor-default bg-neutral-900 border border-rose-500/30 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-3"
+          >
+            <h3 className="text-sm font-bold text-neutral-100">Supprimer {deleteTarget.name}</h3>
+            <p className="text-xs text-neutral-400">
+              Le compte sera retiré. Ses clients, ses prospects et son historique restent dans le CRM.
+            </p>
+            <label className="block text-xs text-neutral-300">
+              Confirmez avec votre mot de passe
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                autoComplete="current-password"
+                className="mt-1 w-full h-9 px-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" size="sm" variant="outline" onClick={() => setDeleteTarget(null)}>Annuler</Button>
+              <Button type="submit" size="sm" disabled={isPending || !deletePassword.trim()} className="bg-rose-600 hover:bg-rose-500 text-white">
+                Supprimer
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {isExactAdmin && (
         <AdminMonthlyGoalsModal
           isOpen={goalModalState.isOpen}

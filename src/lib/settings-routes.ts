@@ -25,13 +25,6 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     description: "Registre quotidien des présences, retards, absences et exports de pointage.",
   },
   {
-    slug: "roles-permissions",
-    tab: "USERS",
-    label: "Rôles & Permissions",
-    title: "Rôles, Utilisateurs & Permissions",
-    description: "Administration des comptes RBAC, accès collaborateurs et validation des inscriptions.",
-  },
-  {
     slug: "direction",
     tab: "DIRECTION",
     label: "Direction principale",
@@ -85,6 +78,7 @@ export const SETTINGS_SLUG_BY_TAB: Record<SettingsTabKey, string> = Object.fromE
 
 export function getSettingsHrefByTab(tab?: string | null): string {
   const key = (tab || "ATTENDANCE").toUpperCase() as SettingsTabKey;
+  if (key === "USERS") return "/collaborateurs";
   const slug = SETTINGS_SLUG_BY_TAB[key] || "pointages";
   return `/parametres/${slug}`;
 }

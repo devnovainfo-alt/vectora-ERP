@@ -664,7 +664,7 @@ export const QUICK_ACCESS_OPTIONS = [
   { key: "NEW_CLIENT", label: "Nouveau Client", href: "/clients", group: "Création", description: "Créer un dossier client signé" },
   { key: "NEW_INVOICE", label: "Nouvelle Facture", href: "/facturation", group: "Création", description: "Émettre une facture ou devis" },
   { key: "NEW_PROJECT", label: "Nouveau Projet Tech", href: "/projets", group: "Création", description: "Lancer un projet Web ou Mobile" },
-  { key: "CREATE_USER", label: "Créer un Utilisateur", href: "/parametres/roles-permissions", group: "Création", description: "Ajouter un collaborateur ou accès" },
+  { key: "CREATE_USER", label: "Créer un Utilisateur", href: "/collaborateurs", group: "Création", description: "Ajouter un collaborateur ou accès" },
   { key: "DASHBOARD", label: "Dashboard", href: "/dashboard", group: "Navigation", description: "Ouvrir le tableau de bord" },
   { key: "BASE_PROSPECTS", label: "Base Prospects", href: "/base-prospects", group: "Navigation", description: "Consulter la base prospects" },
   { key: "PROSPECTION", label: "Prospection", href: "/prospection", group: "Navigation", description: "Ouvrir le pipeline de prospection" },
@@ -725,7 +725,7 @@ export const CRM_PAGE_OPTIONS = [
   { key: "REPORTING", label: "Reporting & KPIs", href: "/reporting", group: "Analytique" },
   { key: "ACTIVITES", label: "Activités Collaborateurs", href: "/activites", group: "Analytique" },
   { key: "POINTAGES", label: "Pointages & Émargement", href: "/parametres/pointages", group: "Paramètres" },
-  { key: "ROLES_PERMISSIONS", label: "Rôles & Permissions", href: "/parametres/roles-permissions", group: "Paramètres" },
+  { key: "ROLES_PERMISSIONS", label: "Rôles & Permissions", href: "/collaborateurs", group: "Gestion" },
   { key: "DIRECTION", label: "Direction principale", href: "/parametres/direction", group: "Paramètres" },
   { key: "COMMISSIONS", label: "Barèmes Commissions", href: "/parametres/commissions", group: "Paramètres" },
   { key: "AGENCE", label: "Configuration Agence", href: "/parametres/agence", group: "Paramètres" },
@@ -739,7 +739,6 @@ export const CRM_PAGE_OPTIONS = [
 
 export const SETTINGS_DIRECTION_PAGE_KEYS: Record<string, (typeof CRM_PAGE_OPTIONS)[number]["key"]> = {
   pointages: "POINTAGES",
-  "roles-permissions": "ROLES_PERMISSIONS",
   direction: "DIRECTION",
   commissions: "COMMISSIONS",
   agence: "AGENCE",
