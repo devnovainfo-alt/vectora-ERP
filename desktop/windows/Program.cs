@@ -419,7 +419,7 @@ namespace VectoraAgenda
                 }
 
                 bool installed = String.Equals(current, Path.GetFullPath(Store.InstalledExe), StringComparison.OrdinalIgnoreCase);
-                if (!installed && !args.Contains("--portable"))
+                if (!installed && !args.Contains("--portable") && !args.Contains("--integrated"))
                 {
                     var installer = new InstallerWindow(current);
                     app.MainWindow = installer;

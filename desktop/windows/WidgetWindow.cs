@@ -54,6 +54,9 @@ namespace VectoraAgenda
         DateTime lastAttempt = DateTime.MinValue;
         EventWaitHandle showEvent;
         EventWaitHandle exitEvent;
+        EventWaitHandle sessionEvent;
+        EventWaitHandle refreshEvent;
+        bool linkedDesktop;
         System.Windows.Forms.NotifyIcon tray;
         HashSet<string> notified = new HashSet<string>();
         bool closed;
@@ -123,6 +126,7 @@ namespace VectoraAgenda
             if (savedToken != "" && J.S(session, "server") == server && Api.TokenExpiry(savedToken) > DateTime.UtcNow)
             {
                 token = savedToken;
+                linkedDesktop = J.B(session, "linkedDesktop");
                 Data cached = Store.Load("cache.dat", true);
                 if (J.S(cached, "server") == server && J.S(J.Child(cached, "data"), "scope") == scope)
                 {
@@ -144,6 +148,8 @@ namespace VectoraAgenda
 
             showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowName);
             exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ExitName);
+            sessionEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\VectoraAgenda.Session");
+            refreshEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\VectoraAgenda.Refresh");
 
             timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             timer.Tick += delegate { Tick(); };
@@ -168,6 +174,8 @@ namespace VectoraAgenda
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
                 if (showEvent != null) showEvent.Dispose();
                 if (exitEvent != null) exitEvent.Dispose();
+                if (sessionEvent != null) sessionEvent.Dispose();
+                if (refreshEvent != null) refreshEvent.Dispose();
             };
             KeyDown += delegate(object sender, KeyEventArgs e)
             {
@@ -441,6 +449,16 @@ namespace VectoraAgenda
                 path = "/dashboard";
             try
             {
+                string currentExe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                string desktopExe = Path.Combine(Path.GetDirectoryName(currentExe), "VectoraERP.exe");
+                if (Environment.GetCommandLineArgs().Contains("--integrated") && File.Exists(desktopExe))
+                {
+                    Process.Start(new ProcessStartInfo(desktopExe, "--open \"" + path + "\"") {
+                        UseShellExecute = false,
+                        WorkingDirectory = Path.GetDirectoryName(desktopExe)
+                    });
+                    return;
+                }
                 Process.Start(new ProcessStartInfo(Store.NormalizeServer(server) + path) { UseShellExecute = true });
             }
             catch (Exception ex)
@@ -454,6 +472,37 @@ namespace VectoraAgenda
             if (closed) return;
             if (exitEvent.WaitOne(0)) { Close(); return; }
             if (showEvent.WaitOne(0)) ShowWidget();
+            if (sessionEvent.WaitOne(0))
+            {
+                Data session = Store.Load("session.dat", true);
+                string incoming = J.S(session, "token");
+                generation++;
+                data = null;
+                cachedViews.Clear();
+                lastAccess = "";
+                detailId = "";
+                notified.Clear();
+                offline = false;
+                pendingSync = false;
+                if (incoming != "" && J.S(session, "server") == server && Api.TokenExpiry(incoming) > DateTime.UtcNow)
+                {
+                    token = incoming;
+                    remember = true;
+                    linkedDesktop = J.B(session, "linkedDesktop");
+                    loginMessage = "";
+                    syncMessage = "";
+                    Render();
+                    Sync();
+                }
+                else
+                {
+                    token = "";
+                    linkedDesktop = false;
+                    loginMessage = "Connectez-vous à Vectora ERP pour afficher votre agenda.";
+                    Render();
+                }
+            }
+            if (refreshEvent.WaitOne(0) && token != "") Sync();
             if (token == "") return;
 
             if (Api.TokenExpiry(token) <= DateTime.UtcNow)
@@ -486,9 +535,17 @@ namespace VectoraAgenda
         {
             try
             {
+                // The desktop application may have changed the shared session
+                // while this widget was synchronizing.
+                if (linkedDesktop)
+                {
+                    Data shared = Store.Load("session.dat", true);
+                    if (J.S(shared, "token") != token || J.S(shared, "server") != server)
+                        return;
+                }
                 if (remember && token != "")
                 {
-                    Store.Save("session.dat", J.Map("server", server, "token", token), true);
+                    Store.Save("session.dat", J.Map("server", server, "token", token, "linkedDesktop", linkedDesktop), true);
                     if (data != null) Store.Save("cache.dat", J.Map("server", server, "data", data), true);
                     else Store.Delete("cache.dat");
                 }
@@ -782,6 +839,7 @@ namespace VectoraAgenda
                         generation++;
                         ClearPrivateData();
                         token = result.Cookie;
+                        linkedDesktop = false;
                         remember = keepSession;
                         data = null;
                         offline = false;

@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/common/ThemeProvider";
 import { ThemeSwitcherModal } from "@/components/common/ThemeSwitcherModal";
 import { ThemeFloatingButton } from "@/components/common/ThemeFloatingButton";
 import { OfflineProvider } from "@/components/offline/OfflineProvider";
+import { DesktopBridge } from "@/components/offline/DesktopBridge";
 import { MobileUpdateWatcher } from "@/components/mobile/MobileUpdateWatcher";
 
 const geistSans = Geist({
@@ -106,6 +107,7 @@ export default function RootLayout({
           <ThemeFloatingButton />
           <OfflineProvider>
             <MobileUpdateWatcher />
+            <DesktopBridge />
             {children}
           </OfflineProvider>
         </ThemeProvider>
