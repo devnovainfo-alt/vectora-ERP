@@ -198,11 +198,13 @@ export async function createAppointmentAction(data: {
   const user = await requireAuth();
   const { getMeetingRules, filterMeetingUsers } = await import("@/lib/directionAccess");
   const meetingRules = await getMeetingRules(user.id);
-  if (!meetingRules.canCreate) {
+  const { getUnifiedCalendarAccess } = await import("@/lib/unifiedCalendarAccess");
+  const calendarAccess = await getUnifiedCalendarAccess(user);
+  if (!calendarAccess.any && !meetingRules.canCreate) {
     throw new Error("Ce profil n'est pas autorisé à assister aux réunions.");
   }
   const assignedUserId = data.assignedUserId || user.id;
-  if (data.assignedUserId) {
+  if (data.assignedUserId || calendarAccess.any) {
     const assignee = await prisma.user.findFirst({
       where: { id: assignedUserId, isActive: true },
       select: { id: true },
