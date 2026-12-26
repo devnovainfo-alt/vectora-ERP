@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { scheduleTaskCalendarSync } from "@/lib/taskCalendarSync";
 import { TaskPriority } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import {
@@ -116,6 +117,7 @@ export async function dispatchWeeklyClientAutomationAction() {
         });
 
         publicationsCreated += 1;
+        await scheduleTaskCalendarSync(task.id);
 
         const recipients = await prisma.user.findMany({
           where: {
