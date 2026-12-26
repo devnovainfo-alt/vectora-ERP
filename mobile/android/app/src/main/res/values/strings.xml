@@ -4,4 +4,6 @@
     <string name="title_activity_main">Vectora ERP</string>
     <string name="package_name">digital.vectora.erp</string>
     <string name="custom_url_scheme">digital.vectora.erp</string>
+    <string name="vectora_widget_name">Vectora Agenda</string>
+    <string name="vectora_widget_description">Votre calendrier, vos rendez-vous, vos rappels et vos tâches du jour.</string>
 </resources>

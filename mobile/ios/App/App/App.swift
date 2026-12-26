@@ -10,7 +10,9 @@ struct CapacitorApp: App {
             CapacitorView()
                 .ignoresSafeArea()
                 .onOpenURL { url in
-                    SceneDelegateProxy.shared.handle(openURL: url)
+                    if !VectoraBridgeViewController.handle(url) {
+                        SceneDelegateProxy.shared.handle(openURL: url)
+                    }
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     SceneDelegateProxy.shared.handle(userActivity: activity)

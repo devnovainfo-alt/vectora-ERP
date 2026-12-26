@@ -62,6 +62,10 @@ export async function POST(req: Request) {
       return desktopJson({ error: "Paramètres invalides." }, 400);
     }
 
+    if (body.userId !== undefined && body.userId !== user.id) {
+      return desktopJson({ error: "Le compte connecté a changé. Veuillez actualiser le widget." }, 409);
+    }
+
     const { allowed, where } = await todayTaskWhere(user, body.scope, true);
     const task = allowed
       ? await prisma.projectTask.findFirst({

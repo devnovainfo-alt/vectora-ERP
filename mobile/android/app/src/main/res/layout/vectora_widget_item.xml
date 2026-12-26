@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/vw_item"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@drawable/vectora_widget_item"
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp"
+    android:paddingEnd="6dp">
+    <TextView
+        android:id="@+id/vw_item_color"
+        android:layout_width="3dp"
+        android:layout_height="30dp"
+        android:background="#2563EB" />
+    <TextView
+        android:id="@+id/vw_item_check"
+        android:layout_width="36dp"
+        android:layout_height="38dp"
+        android:gravity="center"
+        android:textSize="20sp"
+        android:textColor="#4F46E5" />
+    <LinearLayout
+        android:id="@+id/vw_item_content"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingStart="6dp">
+        <TextView
+            android:id="@+id/vw_item_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#0F172A"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:maxLines="2"
+            android:ellipsize="end" />
+        <TextView
+            android:id="@+id/vw_item_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#64748B"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
+</LinearLayout>

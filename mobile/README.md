@@ -61,6 +61,17 @@ A physical iPhone build needs an Apple Developer team. This repository does not 
 
 Until those accounts exist, Android can be installed from the debug or release APK, and iOS can be run in the simulator.
 
+## Calendar and today's tasks widget
+
+After signing in, tap **Mon agenda** in the mobile app. The widget has **Calendrier** and **Tâches du jour** tabs, uses the current ERP session and permissions, and keeps the last synchronized data for offline viewing. The same widget is available at `/widget-mobile`. The in-app widget works with the existing mobile apps after the website is deployed.
+
+The home-screen widget requires a new Android or iOS build:
+
+- Android: open **Mon agenda**, tap the phone icon, then **Ajouter à l'écran d'accueil**. You can also long-press the home screen, choose **Widgets**, and add **Vectora Agenda**.
+- iOS: long-press the home screen, add a widget, and choose **Vectora ERP** → **Vectora Agenda**. Interactive controls require iOS 17 or later; on iOS 16, tapping the widget opens the full widget in the app.
+
+For iOS signing, enable the App Group `group.digital.vectora.erp` and the shared Keychain group for both the App and VectoraAgendaWidget targets in your Apple Developer team. Both targets use the entitlements files included in this project.
+
 ## Optional native update URLs
 
 Set these on the ERP host when a new binary exists:
