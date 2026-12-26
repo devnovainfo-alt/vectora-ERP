@@ -11,6 +11,7 @@ import {
 } from "@/lib/webPushClient";
 import { PUSH_CATEGORIES, type PushCategory } from "@/lib/pushCategories";
 import { REMINDERS_DISABLED_KEY } from "@/components/layout/CalendarReminders";
+import { DesktopPushNotificationControls, desktopNotificationDevice } from "@/components/layout/DesktopPushNotificationControls";
 
 export const PUSH_STORAGE_KEY = "vectora_push_categories";
 
@@ -51,7 +52,15 @@ function supported() {
   return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
+const subscribeDesktop = () => () => {};
+
 export function PushNotificationControls() {
+  const desktopDevice = React.useSyncExternalStore(subscribeDesktop, desktopNotificationDevice, () => null);
+  if (desktopDevice) return <DesktopPushNotificationControls device={desktopDevice} />;
+  return <BrowserPushNotificationControls />;
+}
+
+function BrowserPushNotificationControls() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [available, setAvailable] = useState(true);

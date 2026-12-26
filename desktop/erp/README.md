@@ -18,6 +18,8 @@ The application supports Windows 10 and Windows 11 and installs for the current 
 - Immutable application files are cached on the computer, and links available to the user are prefetched to speed up navigation.
 - Previously visited pages remain available offline through the ERP's existing offline mode. Queued changes synchronize when the connection returns.
 - **Widget agenda et tâches** opens the included widget with the calendar and today's tasks, using the same account.
+- Windows notifications show new tasks, appointments, reminders, messages, and other ERP notifications for the signed-in user. Clicking a notification opens the corresponding page. Notifications are enabled by default and can be disabled or tested from **Options**. The notification panel in the ERP also lets the user choose which categories to receive.
+- When notifications are enabled, closing the main window keeps the application in the notification area by default. Use **Quitter** in the notification area menu to exit completely, or change this behavior in **Options**. Notifications received while the application is closed or offline are delivered when it reconnects, for up to 24 hours.
 - Signing out of the desktop application also signs out the linked widget and clears cached private data.
 - The application checks for updates after startup and periodically afterwards. Updates are verified with SHA-256 before installation.
 - **Options** contains settings for starting with Windows, opening the widget automatically, and keeping the application in the notification area.
