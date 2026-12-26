@@ -28,6 +28,58 @@ function formatUtcForGoogle(date: Date): string {
   return date.toISOString().replace(/-|:|\.\d+/g, "");
 }
 
+function escapeIcsText(value: string) {
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+export function buildAppointmentInviteIcs(params: {
+  appointmentId: string;
+  title: string;
+  startTime: Date | string;
+  endTime: Date | string;
+  location?: string | null;
+  description?: string | null;
+  attendees: string[];
+  organizerEmail: string;
+  method: "REQUEST" | "CANCEL";
+  sequence: number;
+}) {
+  const startStr = formatUtcForGoogle(new Date(params.startTime));
+  const endStr = formatUtcForGoogle(new Date(params.endTime));
+  const nowStr = formatUtcForGoogle(new Date());
+  const attendees = Array.from(new Set(params.attendees.map((email) => email.trim().toLowerCase()).filter(Boolean)));
+
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Vectora Digital CRM//FR",
+    "CALSCALE:GREGORIAN",
+    `METHOD:${params.method}`,
+    "BEGIN:VEVENT",
+    `UID:rdv-${params.appointmentId}@vectora.crm`,
+    `DTSTAMP:${nowStr}`,
+    `DTSTART:${startStr}`,
+    `DTEND:${endStr}`,
+    `SUMMARY:${escapeIcsText(params.title)}`,
+    params.location ? `LOCATION:${escapeIcsText(params.location)}` : "",
+    params.description ? `DESCRIPTION:${escapeIcsText(params.description)}` : "",
+    `ORGANIZER:mailto:${params.organizerEmail}`,
+    ...attendees.map(
+      (email) => `ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${email}`
+    ),
+    `SEQUENCE:${params.sequence}`,
+    params.method === "CANCEL" ? "STATUS:CANCELLED" : "STATUS:CONFIRMED",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ]
+    .filter(Boolean)
+    .join("\r\n");
+}
+
 /**
  * Construit l'URL officielle Google Calendar (Google Agenda)
  * Permet l'ajout en 1 clic ou l'ouverture automatique avec invités pré-remplis
