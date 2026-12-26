@@ -1922,6 +1922,12 @@ html.glass .remarks-sidebar,
   box-shadow: -18px 0 40px rgba(79, 124, 255, 0.12);
 }
 
+html.glass .remarks-sidebar-inline,
+[data-theme="glass"] .remarks-sidebar-inline {
+  border-color: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 16px 36px rgba(79, 124, 255, 0.1);
+}
+
 html.light:not(.glass) .remarks-sidebar {
   background: #ffffff;
   border-left-color: #dbe3f0;
