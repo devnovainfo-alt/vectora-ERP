@@ -25,6 +25,13 @@ import {
 import { formatCurrency } from "@/lib/utils";
 import { OfferType, ClientStatus } from "@prisma/client";
 import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
+import { OFFER_DETAILS } from "@/lib/constants";
+import {
+  marketingStrategy,
+  monthProduction,
+  technicianDeliverableCount,
+  technicianDeliverableValue,
+} from "@/lib/packInsights";
 import { updateClientStatusAction } from "@/actions/clients";
 import { Button } from "@/components/ui/Button";
 
@@ -62,6 +69,11 @@ export const CLIENT_STATUS_BADGES: Record<
     color: "bg-neutral-800 text-neutral-400 border-neutral-700",
     icon: XCircle,
   },
+  PENDING_PAYMENT: {
+    label: "En attente paiement",
+    color: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    icon: Clock,
+  },
 };
 
 export function AbonnementsListView({ clients, users }: AbonnementsListViewProps) {
@@ -75,7 +87,8 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedPack, setSelectedPack] = useState<"ALL" | OfferType>("ALL");
   const [selectedSpecialFilter, setSelectedSpecialFilter] = useState<"ALL" | "SUSPENDED" | "CONTENTIOUS">("ALL");
-  const [showPackGrid, setShowPackGrid] = useState(false);
+  const [showPackGrid, setShowPackGrid] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "IN_PREPARATION">("ALL");
 
   const [updatingClientId, setUpdatingClientId] = useState<string | null>(null);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
@@ -92,7 +105,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
   const specialClients = useMemo(() => {
     return clients.filter((c) => {
       const st = c.status;
-      return st === "SUSPENDED" || st === "CONTENTIOUS" || st === "TERMINATED";
+      return st === "SUSPENDED" || st === "CONTENTIOUS" || st === "TERMINATED" || st === "PENDING_PAYMENT";
     });
   }, [clients]);
 
@@ -116,6 +129,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
     let customCount = 0;
     let activeOnlyCount = 0;
     let prepOnlyCount = 0;
+    let technicianValue = 0;
 
     activeAndPrepClients.forEach((c) => {
       const fee = Number(c.monthlyFee) || 0;
@@ -123,6 +137,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
       const oType = (c.offerType as OfferType) || "STARTER";
       const q = WEEKLY_QUOTAS_BY_OFFER[oType] || WEEKLY_QUOTAS_BY_OFFER.STARTER;
       totalMonthlyPosts += q.monthly;
+      technicianValue += technicianDeliverableValue(oType);
 
       if (oType === "STARTER") starterCount++;
       else if (oType === "SILVER") silverCount++;
@@ -136,6 +151,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
     return {
       totalMRR,
       totalMonthlyPosts,
+      technicianValue,
       totalCount: activeAndPrepClients.length,
       starterCount,
       silverCount,
@@ -164,6 +180,11 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
   const filteredActiveClients = useMemo(() => {
     return activeAndPrepClients.filter((c) => {
       const matchesPack = selectedPack === "ALL" || c.offerType === selectedPack;
+      const status = c.status || "ACTIVE";
+      const matchesStatus =
+        statusFilter === "ALL" ||
+        (statusFilter === "ACTIVE" && status !== "IN_PREPARATION") ||
+        (statusFilter === "IN_PREPARATION" && status === "IN_PREPARATION");
       const term = searchTerm.toLowerCase().trim();
       const matchesSearch =
         !term ||
@@ -172,9 +193,9 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
         c.sector?.toLowerCase().includes(term) ||
         c.wilaya?.toLowerCase().includes(term);
 
-      return matchesPack && matchesSearch;
+      return matchesPack && matchesSearch && matchesStatus;
     });
-  }, [activeAndPrepClients, selectedPack, searchTerm]);
+  }, [activeAndPrepClients, selectedPack, searchTerm, statusFilter]);
 
   // Filtrage des clients pour la "Partie Spéciale"
   const filteredSpecialClients = useMemo(() => {
@@ -245,7 +266,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                 </span>
               </h1>
               <p className="text-xs text-neutral-400">
-                Suivi des packs récurrents de l'agence (Starter, Silver, Gold), quotas de publication et Studio Éditorial IA.
+                Suivi des packs, valeur des livrables techniciens, avancement du mois et stratégies marketing.
               </p>
             </div>
           </div>
@@ -336,7 +357,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
       {activeSection === "ACTIVE_PREP" && (
         <div className="space-y-6">
           {/* KPI STATS CARDS (ACTIFS & PRÉPARATION) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {/* Total Clients Abonnés Actifs */}
             <div className="p-4 rounded-2xl bg-neutral-900/60 border border-neutral-800/80 flex items-center justify-between">
               <div>
@@ -377,6 +398,19 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                 <p className="text-[11px] text-blue-400/80 mt-0.5">Posts à livrer ce mois</p>
               </div>
               <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+                <Layers className="w-5 h-5" />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-neutral-900/60 border border-neutral-800/80 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-neutral-400">Valeur techniciens</p>
+                <h3 className="text-2xl font-black text-cyan-300 mt-1">
+                  {formatCurrency(activeStats.technicianValue)}
+                </h3>
+                <p className="text-[11px] text-cyan-400/80 mt-0.5">Livrables du mois, tarifs catalogue</p>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 flex items-center justify-center">
                 <Layers className="w-5 h-5" />
               </div>
             </div>
@@ -429,7 +463,22 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
             </div>
 
             {showPackGrid && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-neutral-800/80 animate-fadeIn">
+              <div className="space-y-3 pt-2 border-t border-neutral-800/80 animate-fadeIn">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {(["STARTER", "SILVER", "GOLD"] as OfferType[]).map((offer) => {
+                  const strategy = marketingStrategy(offer);
+                  return (
+                    <div key={offer} className="rounded-xl border border-neutral-800 bg-neutral-950/50 p-3 space-y-1.5">
+                      <p className="text-xs font-bold text-neutral-100">Stratégie {OFFER_DETAILS[offer].badgeName}</p>
+                      <p className="text-[11px] text-purple-300">{strategy.title}</p>
+                      {strategy.actions.map((action) => (
+                        <p key={action} className="text-[11px] text-neutral-400">{action}</p>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* STARTER */}
               <div className="p-4 rounded-xl bg-neutral-950/70 border border-blue-500/30 space-y-2.5 flex flex-col justify-between">
                 <div>
@@ -457,9 +506,20 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                     </li>
                   </ul>
                 </div>
-                <div className="pt-2 border-t border-neutral-800/80 flex items-center justify-between">
-                  <span className="text-[11px] text-neutral-400">Portée cible</span>
-                  <span className="text-xs font-black text-blue-300">50K vues</span>
+                <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Tarif client</span>
+                    <span className="text-xs font-black text-emerald-300">{formatCurrency(OFFER_DETAILS.STARTER.monthlyPrice)} / mois</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Valeur techniciens</span>
+                    <span className="text-xs font-black text-cyan-300">{formatCurrency(technicianDeliverableValue("STARTER"))}</span>
+                  </div>
+                  <p className="text-[11px] text-neutral-400">{technicianDeliverableCount("STARTER")} livrables · {marketingStrategy("STARTER").title}</p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Portée cible</span>
+                    <span className="text-xs font-black text-blue-300">50K vues</span>
+                  </div>
                 </div>
               </div>
 
@@ -490,9 +550,20 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                     </li>
                   </ul>
                 </div>
-                <div className="pt-2 border-t border-neutral-800/80 flex items-center justify-between">
-                  <span className="text-[11px] text-neutral-400">Portée cible</span>
-                  <span className="text-xs font-black text-amber-300">600K vues</span>
+                <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Tarif client</span>
+                    <span className="text-xs font-black text-emerald-300">{formatCurrency(OFFER_DETAILS.SILVER.monthlyPrice)} / mois</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Valeur techniciens</span>
+                    <span className="text-xs font-black text-cyan-300">{formatCurrency(technicianDeliverableValue("SILVER"))}</span>
+                  </div>
+                  <p className="text-[11px] text-neutral-400">{technicianDeliverableCount("SILVER")} livrables · {marketingStrategy("SILVER").title}</p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Portée cible</span>
+                    <span className="text-xs font-black text-amber-300">600K vues</span>
+                  </div>
                 </div>
               </div>
 
@@ -523,12 +594,24 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                     </li>
                   </ul>
                 </div>
-                <div className="pt-2 border-t border-neutral-800/80 flex items-center justify-between">
-                  <span className="text-[11px] text-neutral-400">Portée cible</span>
-                  <span className="text-xs font-black text-yellow-300">1M vues</span>
+                <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Tarif client</span>
+                    <span className="text-xs font-black text-emerald-300">{formatCurrency(OFFER_DETAILS.GOLD.monthlyPrice)} / mois</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Valeur techniciens</span>
+                    <span className="text-xs font-black text-cyan-300">{formatCurrency(technicianDeliverableValue("GOLD"))}</span>
+                  </div>
+                  <p className="text-[11px] text-neutral-400">{technicianDeliverableCount("GOLD")} livrables · {marketingStrategy("GOLD").title}</p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Portée cible</span>
+                    <span className="text-xs font-black text-yellow-300">1M vues</span>
+                  </div>
                 </div>
               </div>
             </div>
+              </div>
             )}
           </div>
 
@@ -582,6 +665,25 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
               </button>
             </div>
 
+            <div className="flex items-center gap-1.5">
+              {([
+                ["ALL", "Tous"],
+                ["ACTIVE", "Actifs"],
+                ["IN_PREPARATION", "En préparation"],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setStatusFilter(key)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                    statusFilter === key ? "bg-neutral-100 text-neutral-900" : "text-neutral-400 border border-neutral-800"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             {/* Barre de Recherche */}
             <div className="relative w-full sm:w-72">
               <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -609,6 +711,9 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                 const statusBadge = CLIENT_STATUS_BADGES[clientStatus] || CLIENT_STATUS_BADGES.ACTIVE;
                 const StatusIcon = statusBadge.icon;
                 const displayName = client.brandName || client.companyName;
+                const monthTasks = (client.projects || []).flatMap((project: any) => project.tasks || []);
+                const production = monthProduction(monthTasks, quota.monthly);
+                const strategy = marketingStrategy(offer, client.sector);
 
                 return (
                   <div
@@ -677,13 +782,29 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                           <span className="text-emerald-400 font-mono font-bold">
                             {formatCurrency(Number(client.monthlyFee) || 0)} / mois
                           </span>
+                          <span>•</span>
+                          <span className="text-cyan-300 font-mono font-bold">
+                            Techniciens {formatCurrency(technicianDeliverableValue(offer))}
+                          </span>
                         </div>
+                        <p className="text-[11px] text-neutral-400 mt-1.5">
+                          Production du mois : {production.done}/{production.quota} livrés
+                          {production.technicians.length > 0 ? ` · ${production.technicians.join(", ")}` : " · aucun technicien assigné"}
+                        </p>
+                        <p className="text-[11px] text-purple-300 mt-1">{strategy.title}. {strategy.sectorLine}</p>
                       </div>
                     </div>
 
                     {/* Actions & Bouton Studio IA */}
-                    <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
-                      {/* Sélecteur de mise en suspension ou contentieux */}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 self-end md:self-auto">
+                      <button
+                        type="button"
+                        disabled={updatingClientId === client.id}
+                        onClick={() => handleUpdateClientStatus(client.id, "SUSPENDED", displayName)}
+                        className="px-3 py-2 rounded-xl text-xs font-semibold border border-amber-500/40 text-amber-300 cursor-pointer disabled:opacity-50"
+                      >
+                        Suspendre
+                      </button>
                       <Link
                         href={`/abonnements/${client.id}`}
                         className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/20 flex items-center gap-1.5 transition-all cursor-pointer"
@@ -717,7 +838,7 @@ export function AbonnementsListView({ clients, users }: AbonnementsListViewProps
                   Partie Spéciale : Abonnements Suspendus & Contentieux
                 </h3>
                 <p className="text-xs text-neutral-300 mt-0.5">
-                  Ces dossiers sont volontairement isolés de la file active de production en raison d'impayés, de litiges juridiques ou d'une demande de suspension temporaire.
+                  Ces dossiers sont isolés de la file active : suspension, attente de paiement, litige ou résiliation. La production et les quotas restent gelés tant que le dossier n'est pas réactivé.
                 </p>
               </div>
             </div>
