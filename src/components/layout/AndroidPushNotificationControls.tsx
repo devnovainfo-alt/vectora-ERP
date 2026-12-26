@@ -133,7 +133,7 @@ export function AndroidPushNotificationControls({ updateRequired = false }: { up
       {updateRequired && (
         <div className="space-y-2 text-[11px] text-neutral-300">
           <p>Installez la nouvelle version de l&apos;application Android pour recevoir les notifications.</p>
-          {download && <a href={download} className="inline-block font-semibold text-cyan-400 underline">Télécharger la nouvelle version</a>}
+          <a href={download || "/widget-bureau#android"} className="inline-block font-semibold text-cyan-400 underline">Télécharger la nouvelle version</a>
         </div>
       )}
 
