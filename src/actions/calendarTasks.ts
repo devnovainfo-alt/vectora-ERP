@@ -220,3 +220,61 @@ export async function updateCalendarTaskAction(
     };
   }
 }
+
+export async function deleteCalendarTaskAction(id: string) {
+  try {
+    const user = await requireAuth();
+    const task = await prisma.projectTask.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        domain: true,
+        projectId: true,
+        project: { select: { clientId: true } },
+      },
+    });
+    if (!task) return { success: false as const, error: "Tâche introuvable." };
+
+    const allowed =
+      user.role === "ADMIN" ||
+      (user.role === "SALES_REP"
+        ? task.domain === "COMMERCIAL"
+        : (await userCanOpenDirectionPage(user, "CALENDRIER_TACHES")) ||
+          (task.domain === "COMMERCIAL" &&
+            (await userCanOpenDirectionPage(user, "CALENDRIER_COMMERCIAL"))));
+    if (!allowed) {
+      return { success: false as const, error: "Vous n'êtes pas autorisé à supprimer cette tâche." };
+    }
+
+    await prisma.projectTask.delete({ where: { id } });
+
+    await createAuditLog({
+      userId: user.id,
+      action: "DELETE_TASK",
+      module: "PRODUCTION",
+      entityId: id,
+      details: { title: task.title, projectId: task.projectId },
+    });
+
+    for (const path of [
+      "/rendez-vous",
+      "/calendrier-technicien",
+      "/calendrier-commercial",
+      "/production",
+      "/production-commerciale",
+      "/projets",
+      `/projets/${task.projectId}`,
+      "/abonnements",
+      `/abonnements/${task.project.clientId}`,
+      "/dashboard",
+    ]) {
+      revalidatePath(path);
+    }
+
+    return { success: true as const };
+  } catch (error) {
+    console.error("Error deleting calendar task:", error);
+    return { success: false as const, error: "Impossible de supprimer la tâche." };
+  }
+}

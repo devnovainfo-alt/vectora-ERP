@@ -55,6 +55,7 @@ import {
 } from "@/actions/production";
 import { toLocalDateString, formatDate, formatDateTime } from "@/lib/utils";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
+import { DeleteCalendarTask } from "@/components/appointments/DeleteCalendarTask";
 import { getTaskAssigneeIds, getTaskAssigneeNames, sameTaskAssignees } from "@/lib/taskAssignees";
 
 function calendarPlacementDate(
@@ -1923,7 +1924,7 @@ export function TechnicianCalendarClient({
             </div>
 
             {/* Bottom Actions */}
-            <div className="flex items-center justify-between pt-2 border-t border-neutral-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-800">
               <Link
                 href={`/production`}
                 className="text-xs text-emerald-400 hover:underline flex items-center gap-1"
@@ -1939,6 +1940,23 @@ export function TechnicianCalendarClient({
               >
                 Fermer
               </Button>
+              <div className="w-full flex justify-end">
+                <DeleteCalendarTask
+                  key={selectedTask.id}
+                  taskId={selectedTask.id}
+                  title={selectedTask.title}
+                  disabled={isUpdating}
+                  onDeletingChange={setIsUpdating}
+                  onDeleted={() => {
+                    const id = selectedTask.id;
+                    setTasks((prev) => prev.filter((task) => task.id !== id));
+                    setSelectedTask((prev) => (prev?.id === id ? null : prev));
+                    setIsUpdating(false);
+                    setFeedback({ type: "success", text: "La tâche a été supprimée." });
+                    router.refresh();
+                  }}
+                />
+              </div>
             </div>
           </div>
         </Modal>

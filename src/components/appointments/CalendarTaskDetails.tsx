@@ -10,6 +10,7 @@ import {
 import { updateTaskStatusAction } from "@/actions/production";
 import { formatDate, toLocalDateString } from "@/lib/utils";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
+import { DeleteCalendarTask } from "@/components/appointments/DeleteCalendarTask";
 import { sameTaskAssignees } from "@/lib/taskAssignees";
 
 type Details = Extract<Awaited<ReturnType<typeof getCalendarTaskDetails>>, { success: true }>["task"];
@@ -33,9 +34,11 @@ function addDays(date: string, days: number) {
 export function CalendarTaskDetails({
   task,
   onChange,
+  onDelete,
 }: {
   task: { id: string; title: string; status: string; dueDate: string | null; createdAt: string };
   onChange: (changes: { title?: string; status?: string; dueDate?: string | null }) => void;
+  onDelete?: () => void;
 }) {
   const [details, setDetails] = useState<Details | null>(null);
   const [users, setUsers] = useState<Collaborator[]>([]);
@@ -219,6 +222,15 @@ export function CalendarTaskDetails({
               <CalendarClock className="w-3.5 h-3.5" />
               Reporter la date
             </button>
+            {onDelete && (
+              <DeleteCalendarTask
+                taskId={task.id}
+                title={details?.title || task.title}
+                disabled={!details || saving}
+                onDeleted={onDelete}
+                onDeletingChange={setSaving}
+              />
+            )}
           </div>
         </>
       ) : (
