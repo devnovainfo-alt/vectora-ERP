@@ -37,6 +37,12 @@ import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { OfferType, TaskStatus, TaskPriority, ClientStatus } from "@prisma/client";
 import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
+import {
+  marketingStrategy,
+  monthProduction,
+  technicianDeliverableCount,
+  technicianDeliverableValue,
+} from "@/lib/packInsights";
 import { AiEditorialPlanner } from "@/components/projects/AiEditorialPlanner";
 import { createTaskAction, updateTaskStatusAction } from "@/actions/production";
 import { updateClientStatusAction } from "@/actions/clients";
@@ -74,6 +80,8 @@ export function AbonnementDetailView({ client, users }: AbonnementDetailViewProp
   const allTasks: any[] = (client.projects || []).flatMap((p: any) =>
     (p.tasks || []).map((t: any) => ({ ...t, project: p }))
   );
+  const production = monthProduction(allTasks, quota.monthly);
+  const strategy = marketingStrategy(offerType, client.sector);
 
   // Formulaire nouvelle tâche manuelle
   const [taskForm, setTaskForm] = useState({
@@ -392,7 +400,30 @@ export function AbonnementDetailView({ client, users }: AbonnementDetailViewProp
                 {quota.weekly} pub{quota.weekly > 1 ? "s" : ""} / sem ({quota.monthly} / mois)
               </span>
             </div>
+
+            <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col">
+              <span className="text-[10px] text-neutral-400 uppercase font-semibold">
+                Valeur techniciens
+              </span>
+              <span className="text-base font-extrabold text-cyan-300 font-mono mt-0.5">
+                {formatCurrency(technicianDeliverableValue(offerType))}
+              </span>
+              <span className="text-[10px] text-neutral-500 mt-0.5">
+                {technicianDeliverableCount(offerType)} livrables · {production.done}/{production.quota} livrés
+              </span>
+            </div>
           </div>
+        </div>
+
+        <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3 space-y-1">
+          <p className="text-xs font-bold text-purple-200">Stratégie marketing · {strategy.title}</p>
+          <p className="text-[11px] text-neutral-300">{strategy.sectorLine}</p>
+          {strategy.actions.map((action) => (
+            <p key={action} className="text-[11px] text-neutral-400">{action}</p>
+          ))}
+          <p className="text-[11px] text-neutral-400">
+            Techniciens du mois : {production.technicians.length > 0 ? production.technicians.join(", ") : "aucun technicien assigné"}
+          </p>
         </div>
       </div>
 
