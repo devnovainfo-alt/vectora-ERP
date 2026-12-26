@@ -40,6 +40,25 @@ export async function getAllowedDirectionHrefs(user: { id: string; role: string 
   return CRM_PAGE_OPTIONS.filter((page) => directionPageAllowed(page.key, access.pageKeys)).map((page) => page.href);
 }
 
+const COMMERCIAL_ROLES = new Set(["SALES_REP", "COMMERCIAL"]);
+const TECHNICIAN_ROLES = new Set(["TECH_LEAD", "DEVELOPER", "DESIGNER", "VIDEO_EDITOR", "TECHNICIEN", "TECHNICIAN"]);
+
+function roleDefaultAllowsPage(role: string, pageKey: DirectionPageKey): boolean {
+  if (pageKey === "CALENDRIER_TACHES") return !COMMERCIAL_ROLES.has(role);
+  if (pageKey === "RENDEZ_VOUS") return !TECHNICIAN_ROLES.has(role);
+  return true;
+}
+
+export async function userCanOpenDirectionPage(
+  user: { id: string; role: string },
+  pageKey: DirectionPageKey
+): Promise<boolean> {
+  if (user.role === "ADMIN") return true;
+  const access = await getDirectionAccess(user.id);
+  if (access.configured) return directionPageAllowed(pageKey, access.pageKeys);
+  return roleDefaultAllowsPage(user.role, pageKey);
+}
+
 export async function enforceDirectionPage(pageKey: DirectionPageKey) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");

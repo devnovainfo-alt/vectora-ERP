@@ -200,6 +200,12 @@ interface Props {
   initialMonth?: number;
   initialYear?: number;
   domain?: "TECH" | "COMMERCIAL";
+  appointments?: {
+    id: string;
+    title: string;
+    startTime: string;
+    clientName: string | null;
+  }[];
 }
 
 export function TechnicianCalendarClient({
@@ -210,6 +216,7 @@ export function TechnicianCalendarClient({
   initialMonth,
   initialYear,
   domain = "TECH",
+  appointments = [],
 }: Props) {
   const isCommercial = domain === "COMMERCIAL";
   const router = useRouter();
@@ -437,6 +444,7 @@ export function TechnicianCalendarClient({
       isCurrentMonth: boolean;
       isToday: boolean;
       tasks: TechnicianCalendarTask[];
+      appointments: { id: string; title: string; startTime: string; clientName: string | null }[];
     }[] = [];
 
     const todayStr = toLocalDateString(new Date());
@@ -452,6 +460,7 @@ export function TechnicianCalendarClient({
         isCurrentMonth: false,
         isToday: dateStr === todayStr,
         tasks: filteredTasks.filter((t) => calendarPlacementDate(t, currentYear, currentMonth).dateStr === dateStr),
+        appointments: appointments.filter((appointment) => toLocalDateString(appointment.startTime) === dateStr),
       });
     }
 
@@ -465,6 +474,7 @@ export function TechnicianCalendarClient({
         isCurrentMonth: true,
         isToday: dateStr === todayStr,
         tasks: filteredTasks.filter((t) => calendarPlacementDate(t, currentYear, currentMonth).dateStr === dateStr),
+        appointments: appointments.filter((appointment) => toLocalDateString(appointment.startTime) === dateStr),
       });
     }
 
@@ -479,11 +489,12 @@ export function TechnicianCalendarClient({
         isCurrentMonth: false,
         isToday: dateStr === todayStr,
         tasks: filteredTasks.filter((t) => calendarPlacementDate(t, currentYear, currentMonth).dateStr === dateStr),
+        appointments: appointments.filter((appointment) => toLocalDateString(appointment.startTime) === dateStr),
       });
     }
 
     return days;
-  }, [currentYear, currentMonth, filteredTasks]);
+  }, [currentYear, currentMonth, filteredTasks, appointments]);
 
   // Tasks for selected day
   const selectedDayTasks = useMemo(() => {
@@ -493,6 +504,13 @@ export function TechnicianCalendarClient({
       return tDate === selectedDayStr;
     });
   }, [selectedDayStr, filteredTasks, currentYear, currentMonth]);
+
+  const selectedDayAppointments = useMemo(() => {
+    if (!selectedDayStr) return [];
+    return appointments
+      .filter((appointment) => toLocalDateString(appointment.startTime) === selectedDayStr)
+      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+  }, [appointments, selectedDayStr]);
 
   // Handle status update
   const handleUpdateStatus = async (taskId: string, newStatus: TaskStatus) => {
@@ -1311,6 +1329,21 @@ export function TechnicianCalendarClient({
                         +{dayItem.tasks.length - 3} de plus...
                       </div>
                     )}
+
+                    {dayItem.appointments.slice(0, 2).map((appointment) => (
+                      <div
+                        key={appointment.id}
+                        className="px-1.5 py-1 rounded-md text-[10px] font-medium border bg-violet-500/15 text-violet-200 border-violet-500/30 truncate"
+                        title={`${appointment.title}${appointment.clientName ? ` — ${appointment.clientName}` : ""}`}
+                      >
+                        RDV · {appointment.title}
+                      </div>
+                    ))}
+                    {dayItem.appointments.length > 2 && (
+                      <div className="text-[9px] font-bold text-violet-300 text-center">
+                        +{dayItem.appointments.length - 2} RDV
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -1383,6 +1416,20 @@ export function TechnicianCalendarClient({
               </button>
             </div>
           </div>
+
+          {selectedDayAppointments.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-violet-300">Rendez-vous ({selectedDayAppointments.length})</p>
+              {selectedDayAppointments.map((appointment) => (
+                <div key={appointment.id} className="px-3 py-2 rounded-xl bg-violet-500/10 border border-violet-500/20 text-xs text-violet-100">
+                  <span className="font-semibold">
+                    {new Date(appointment.startTime).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · {appointment.title}
+                  </span>
+                  {appointment.clientName && <span className="text-violet-300/80"> — {appointment.clientName}</span>}
+                </div>
+              ))}
+            </div>
+          )}
 
           {selectedDayTasks.length === 0 ? (
             <div className="py-6 text-center text-xs text-neutral-500">

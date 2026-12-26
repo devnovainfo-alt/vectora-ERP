@@ -1,7 +1,8 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { enforceDirectionPage } from "@/lib/directionAccess";
+import { enforceDirectionPage, userCanOpenDirectionPage } from "@/lib/directionAccess";
 import { getTechnicianCalendarData } from "@/actions/production";
+import { getAppointments } from "@/actions/appointments";
 import { TechnicianCalendarClient } from "@/components/production/TechnicianCalendarClient";
 
 export const metadata = {
@@ -14,13 +15,15 @@ export default async function TechnicianCalendarPage({
 }: {
   searchParams: Promise<{ month?: string; year?: string }>;
 }) {
-  await enforceDirectionPage("CALENDRIER_TACHES");
+  const user = await enforceDirectionPage("CALENDRIER_TACHES");
 
   const params = await searchParams;
   const month = params.month ? parseInt(params.month, 10) : undefined;
   const year = params.year ? parseInt(params.year, 10) : undefined;
 
   const data = await getTechnicianCalendarData({ month, year, domain: "TECH" });
+  const canMixAppointments = await userCanOpenDirectionPage(user, "RENDEZ_VOUS");
+  const appointments = canMixAppointments ? await getAppointments() : [];
 
   return (
     <AppShell>
@@ -32,6 +35,12 @@ export default async function TechnicianCalendarPage({
         initialMonth={data.month}
         initialYear={data.year}
         domain="TECH"
+        appointments={appointments.map((appointment) => ({
+          id: appointment.id,
+          title: appointment.title,
+          startTime: new Date(appointment.startTime).toISOString(),
+          clientName: appointment.client?.companyName || appointment.prospect?.companyName || null,
+        }))}
       />
     </AppShell>
   );
