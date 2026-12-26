@@ -63,7 +63,14 @@ export async function getAllowedDirectionHrefs(user: { id: string; role: string 
   if (user.role === "ADMIN") return null;
   const access = await getDirectionAccess(user.id);
   if (!access.configured) return null;
-  return CRM_PAGE_OPTIONS.filter((page) => directionPageAllowed(page.key, access.pageKeys)).map((page) => page.href);
+  const hrefs: string[] = CRM_PAGE_OPTIONS.filter((page) => directionPageAllowed(page.key, access.pageKeys)).map((page) => page.href);
+  if (
+    (hrefs.includes("/calendrier-technicien") || hrefs.includes("/calendrier-commercial")) &&
+    !hrefs.includes("/rendez-vous")
+  ) {
+    hrefs.push("/rendez-vous");
+  }
+  return hrefs;
 }
 
 const COMMERCIAL_ROLES = new Set(["SALES_REP", "COMMERCIAL"]);

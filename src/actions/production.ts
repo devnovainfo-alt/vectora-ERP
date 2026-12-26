@@ -19,7 +19,7 @@ import { getStoredEditorialPlan, saveEditorialPlanToNotes, getMonthKey } from "@
 import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
 import { ONE_CLICK_DELIVERABLES, COMMERCIAL_ONE_CLICK_TASKS, TASK_DELAY_DAYS } from "@/lib/constants";
 import { isTaskLate, toDateInputValue } from "@/lib/taskRules";
-import { userCanOpenDirectionPage } from "@/lib/directionAccess";
+import { getUnifiedCalendarAccess } from "@/lib/unifiedCalendarAccess";
 import { getTaskAssigneeIds, sameTaskAssignees, taskAssignedTo } from "@/lib/taskAssignees";
 import { notifyAdditionalTaskAssignees, validateTaskAssignees } from "@/lib/taskAssigneesServer";
 
@@ -900,211 +900,22 @@ export async function syncSubscriptionTasksForClients(clientId?: string) {
   }
 }
 
-/**
- * Récupère l'ensemble des tâches de production pour le calendrier mensuel du rôle technicien.
- * Rassemble toutes les tâches du mois dans les packs signés (actifs ou en préparation)
- * et les projets en production.
- */
-export async function getTechnicianCalendarData(params?: {
-  month?: number;
-  year?: number;
-  domain?: "TECH" | "COMMERCIAL";
-}) {
+/** Tâches techniques et commerciales visibles dans le calendrier unifié. */
+export async function getAppointmentCalendarTasks() {
   const user = await requireAuth();
+  const access = await getUnifiedCalendarAccess(user);
+  if (!access.technical && !access.commercial) return [];
 
-  // Synchronisation des conteneurs d'abonnements et purge d'anciennes tâches automatiques
-  try {
-    await syncSubscriptionTasksForClients();
-  } catch (syncErr) {
-    console.error("Auto-sync subscription tasks error:", syncErr);
-  }
-
-  // Notification hebdomadaire automatique : en début de semaine (Dimanche ou Lundi),
-  // rappeler à l'équipe de remplir manuellement les thèmes et sujets de chaque client
-  const now = new Date();
-  if ([0, 1].includes(now.getDay())) {
-    try {
-      await dispatchWeeklyThemesReminderNotifications();
-    } catch (notifErr) {
-      console.warn("Erreur notification début de semaine:", notifErr);
-    }
-  }
-  const targetYear = params?.year || now.getFullYear();
-  const targetMonth = params?.month || now.getMonth() + 1;
-
-  // Calcul du premier et dernier jour du mois demandé
-  const startOfMonth = new Date(Date.UTC(targetYear, targetMonth - 1, 1, 0, 0, 0, 0));
-  const endOfMonth = new Date(Date.UTC(targetYear, targetMonth, 0, 23, 59, 59, 999));
-
-  // Récupérer les tâches liées aux clients ayant un pack signé (ACTIVE, IN_PREPARATION)
-  // ou aux projets en cours de réalisation
-  const domainFilter = params?.domain === "COMMERCIAL"
-    ? { domain: "COMMERCIAL" }
-    : params?.domain === "TECH"
-      ? { domain: { not: "COMMERCIAL" } }
-      : {};
+  const domainFilter =
+    access.technical && access.commercial
+      ? {}
+      : access.commercial
+        ? { domain: "COMMERCIAL" }
+        : { domain: { not: "COMMERCIAL" } };
 
   const tasks = await prisma.projectTask.findMany({
     where: {
       ...domainFilter,
-      OR: [
-        // 1. Tâches dont la date d'échéance tombe dans le mois sélectionné
-        {
-          dueDate: {
-            gte: startOfMonth,
-            lte: endOfMonth,
-          },
-        },
-        // 2. Tâches créées dans le mois sans date d'échéance explicite
-        {
-          dueDate: null,
-          createdAt: {
-            gte: startOfMonth,
-            lte: endOfMonth,
-          },
-        },
-        // 3. Tâches actives non terminées dans un pack actif ou en préparation
-        {
-          status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
-          project: {
-            client: {
-              status: { in: ["ACTIVE", "IN_PREPARATION"] },
-            },
-          },
-        },
-      ],
-      project: {
-        OR: [
-          {
-            client: {
-              status: { in: ["ACTIVE", "IN_PREPARATION"] },
-            },
-          },
-          {
-            status: {
-              in: [
-                "IN_PRODUCTION",
-                "PLANNING",
-                "NEW_REQUEST",
-                "CLIENT_VALIDATION",
-                "REVISION",
-              ],
-            },
-          },
-        ],
-      },
-    },
-    include: {
-      assignee: {
-        select: {
-          id: true,
-          name: true,
-          role: true,
-        },
-      },
-      project: {
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          status: true,
-          client: {
-            select: {
-              id: true,
-              companyName: true,
-              brandName: true,
-              sector: true,
-              offerType: true,
-              status: true,
-              phone: true,
-            },
-          },
-        },
-      },
-    },
-    orderBy: [
-      { dueDate: "asc" },
-      { priority: "desc" },
-      { createdAt: "desc" },
-    ],
-  });
-
-  const serializedTasks = tasks.map((t) => ({
-    ...t,
-    timeSpentHours: Number(t.timeSpentHours || 0),
-    dueDate: t.dueDate ? t.dueDate.toISOString() : null,
-    createdAt: t.createdAt.toISOString(),
-    updatedAt: t.updatedAt.toISOString(),
-  }));
-
-  // Liste des techniciens / utilisateurs pour attribution et filtrage
-  const users = await prisma.user.findMany({
-    where: { isActive: true },
-    select: {
-      id: true,
-      name: true,
-      role: true,
-    },
-    orderBy: { name: "asc" },
-  });
-
-  // Liste des clients actifs & en préparation avec leurs projets et thèmes éditoriaux
-  const monthKey = getMonthKey(new Date(targetYear, targetMonth - 1, 15));
-  const rawActiveClients = await prisma.client.findMany({
-    where: {
-      status: { in: ["ACTIVE", "IN_PREPARATION"] },
-    },
-    select: {
-      id: true,
-      companyName: true,
-      brandName: true,
-      offerType: true,
-      status: true,
-      notes: true,
-      projects: {
-        select: {
-          id: true,
-          name: true,
-          code: true,
-        },
-      },
-    },
-    orderBy: { companyName: "asc" },
-  });
-
-  const activeClients = rawActiveClients.map((client) => {
-    const plan = getStoredEditorialPlan(client.notes, monthKey);
-    return {
-      id: client.id,
-      companyName: client.companyName,
-      brandName: client.brandName,
-      offerType: client.offerType,
-      status: client.status,
-      projects: client.projects,
-      themes: plan?.themes || [],
-      publications: plan?.publications || [],
-    };
-  });
-
-  return {
-    tasks: serializedTasks,
-    users,
-    activeClients,
-    currentUserId: user.id,
-    currentUserRole: user.role,
-    month: targetMonth,
-    year: targetYear,
-  };
-}
-
-/** Tâches commerciales affichées dans le calendrier unique du rôle commercial. */
-export async function getCommercialAppointmentCalendarTasks() {
-  const user = await requireAuth();
-  if (user.role !== "SALES_REP") return [];
-
-  const tasks = await prisma.projectTask.findMany({
-    where: {
-      domain: "COMMERCIAL",
       project: {
         OR: [
           { client: { status: { in: ["ACTIVE", "IN_PREPARATION"] } } },
@@ -1120,6 +931,7 @@ export async function getCommercialAppointmentCalendarTasks() {
       id: true,
       title: true,
       status: true,
+      domain: true,
       dueDate: true,
       createdAt: true,
       project: {
@@ -1135,51 +947,7 @@ export async function getCommercialAppointmentCalendarTasks() {
     id: task.id,
     title: task.title,
     status: task.status,
-    dueDate: task.dueDate ? task.dueDate.toISOString() : null,
-    createdAt: task.createdAt.toISOString(),
-    clientId: task.project.client?.id || null,
-    clientName: task.project.client?.companyName || null,
-  }));
-}
-
-/** Tâches du calendrier technicien, pour les profils qui ont aussi accès au calendrier des rendez-vous. */
-export async function getAppointmentCalendarTasks() {
-  const user = await requireAuth();
-  if (!(await userCanOpenDirectionPage(user, "CALENDRIER_TACHES"))) return [];
-
-  const tasks = await prisma.projectTask.findMany({
-    where: {
-      domain: { not: "COMMERCIAL" },
-      project: {
-        OR: [
-          { client: { status: { in: ["ACTIVE", "IN_PREPARATION"] } } },
-          {
-            status: {
-              in: ["IN_PRODUCTION", "PLANNING", "NEW_REQUEST", "CLIENT_VALIDATION", "REVISION"],
-            },
-          },
-        ],
-      },
-    },
-    select: {
-      id: true,
-      title: true,
-      status: true,
-      dueDate: true,
-      createdAt: true,
-      project: {
-        select: {
-          client: { select: { id: true, companyName: true } },
-        },
-      },
-    },
-    orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
-  });
-
-  return tasks.map((task) => ({
-    id: task.id,
-    title: task.title,
-    status: task.status,
+    domain: task.domain === "COMMERCIAL" ? "COMMERCIAL" : "TECH",
     dueDate: task.dueDate ? task.dueDate.toISOString() : null,
     createdAt: task.createdAt.toISOString(),
     clientId: task.project.client?.id || null,

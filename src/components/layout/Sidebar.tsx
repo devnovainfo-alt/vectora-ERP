@@ -24,9 +24,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
-  Activity,
-  CalendarDays,
-  ChevronDown,
+  Activity,  ChevronDown,
   X,
   MapPin,
   ShieldCheck,
@@ -91,9 +89,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-emerald-500/20 to-cyan-500/20",
     items: [
       { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
-      { label: "Calendrier Tâches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
       { label: "Production Commerciale", href: "/production-commerciale", icon: Kanban, accentColor: "text-emerald-400" },
-      { label: "Calendrier Commercial", href: "/calendrier-commercial", icon: CalendarDays, accentColor: "text-blue-400" },
       { label: "Clients", href: "/clients", icon: Users, accentColor: "text-cyan-400" },
       { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
       { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
@@ -198,7 +194,7 @@ const TECHNICIAN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-emerald-500/20 to-blue-500/20",
     items: [
       { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
-      { label: "Calendrier Tâches", href: "/calendrier-technicien", icon: CalendarDays, badge: "Mois", accentColor: "text-blue-400" },
+      { label: "Rendez-vous", href: "/rendez-vous", icon: Calendar, accentColor: "text-violet-400" },
       { label: "Abonnements", href: "/abonnements", icon: Repeat, accentColor: "text-violet-400" },
       { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
       { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ", accentColor: "text-emerald-400" },
@@ -320,9 +316,10 @@ export function Sidebar({
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
-        if (item.href === "/rendez-vous" && isCommercial) {
+        if (item.href === "/rendez-vous") {
           return (
             hrefAllowedByDirection("/rendez-vous", allowedHrefs) ||
+            hrefAllowedByDirection("/calendrier-technicien", allowedHrefs) ||
             hrefAllowedByDirection("/calendrier-commercial", allowedHrefs)
           );
         }

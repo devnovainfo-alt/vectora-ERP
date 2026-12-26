@@ -575,7 +575,7 @@ export async function dispatchWeeklyThemesReminderNotifications() {
       title,
       message,
       type: "WEEKLY_THEMES_REMINDER",
-      link: "/calendrier-technicien",
+      link: "/rendez-vous",
     }));
 
     await createManyNotificationsWithEmail(notificationsData);

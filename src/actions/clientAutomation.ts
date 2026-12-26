@@ -132,7 +132,7 @@ export async function dispatchWeeklyClientAutomationAction() {
             title: "📅 Publication hebdomadaire programmée",
             message: `Une publication automatique a été créée pour ${client.companyName} (${weekKey}).`,
             type: "TASK",
-            link: `/calendrier-technicien`,
+            link: `/rendez-vous`,
           }).catch(() => {});
         }
       }
@@ -184,7 +184,7 @@ export async function dispatchWeeklyClientAutomationAction() {
   revalidatePath("/clients");
   revalidatePath("/relances");
   revalidatePath("/production");
-  revalidatePath("/calendrier-technicien");
+  revalidatePath("/rendez-vous");
 
   return {
     success: true,

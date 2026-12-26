@@ -3,6 +3,7 @@
 import { TaskPriority, TaskStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { createTaskAction } from "@/actions/production";
 import {
   getTaskCalendarSnapshot,
   scheduleTaskCalendarCancellation,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
-import { userCanOpenDirectionPage } from "@/lib/directionAccess";
+import { canManageUnifiedCalendarTask } from "@/lib/unifiedCalendarAccess";
 import { getTaskAssigneeIds, sameTaskAssignees, type TaskAssignment } from "@/lib/taskAssignees";
 import { notifyAdditionalTaskAssignees, validateTaskAssignees } from "@/lib/taskAssigneesServer";
 
@@ -47,11 +48,8 @@ async function getAccessibleTask(id: string) {
   });
   if (!task) throw new Error("Tâche introuvable.");
 
-  const allowed =
-    user.role === "SALES_REP"
-      ? task.domain === "COMMERCIAL"
-      : await userCanOpenDirectionPage(user, "CALENDRIER_TACHES");
-  if (!allowed && user.role !== "ADMIN") {
+  const allowed = await canManageUnifiedCalendarTask(user, task.domain);
+  if (!allowed) {
     throw new Error("Vous n'êtes pas autorisé à modifier cette tâche.");
   }
   return { user, task };
@@ -244,13 +242,7 @@ export async function deleteCalendarTaskAction(id: string) {
     });
     if (!task) return { success: false as const, error: "Tâche introuvable." };
 
-    const allowed =
-      user.role === "ADMIN" ||
-      (user.role === "SALES_REP"
-        ? task.domain === "COMMERCIAL"
-        : (await userCanOpenDirectionPage(user, "CALENDRIER_TACHES")) ||
-          (task.domain === "COMMERCIAL" &&
-            (await userCanOpenDirectionPage(user, "CALENDRIER_COMMERCIAL"))));
+    const allowed = await canManageUnifiedCalendarTask(user, task.domain);
     if (!allowed) {
       return { success: false as const, error: "Vous n'êtes pas autorisé à supprimer cette tâche." };
     }
@@ -289,18 +281,58 @@ export async function deleteCalendarTaskAction(id: string) {
   }
 }
 
+export async function createUnifiedCalendarTaskAction(data: {
+  clientId: string;
+  title: string;
+  description?: string;
+  dueDate: string;
+  domain: "TECH" | "COMMERCIAL";
+  priority?: TaskPriority;
+  assigneeIds?: string[];
+}) {
+  try {
+    const user = await requireAuth();
+    if (data.domain !== "TECH" && data.domain !== "COMMERCIAL") {
+      return { success: false as const, error: "Choisissez le type de tâche." };
+    }
+    if (!(await canManageUnifiedCalendarTask(user, data.domain))) {
+      return { success: false as const, error: "Vous n'êtes pas autorisé à créer ce type de tâche." };
+    }
+    if (!data.title?.trim()) return { success: false as const, error: "Indiquez le titre de la tâche." };
+    if (!data.clientId) return { success: false as const, error: "Choisissez un client." };
+    const date = new Date(`${data.dueDate}T00:00:00.000Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(data.dueDate) ||
+      Number.isNaN(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== data.dueDate
+    ) {
+      return { success: false as const, error: "Choisissez une date valide." };
+    }
+
+    const result = await createTaskAction({
+      clientId: data.clientId,
+      title: data.title.trim(),
+      description: data.description,
+      dueDate: data.dueDate,
+      domain: data.domain,
+      priority: data.priority,
+      assigneeIds: data.assigneeIds || [],
+    });
+    return { success: true as const, id: result.task.id };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Impossible de créer la tâche.",
+    };
+  }
+}
+
 export async function sendCalendarTaskInviteAction(id: string) {
   try {
     const user = await requireAuth();
     const task = await prisma.projectTask.findUnique({ where: { id }, select: { dueDate: true, domain: true } });
     if (!task) return { success: false as const, error: "Tâche introuvable." };
-    const allowed =
-      user.role === "ADMIN" ||
-      (user.role === "SALES_REP"
-        ? task.domain === "COMMERCIAL"
-        : (await userCanOpenDirectionPage(user, "CALENDRIER_TACHES")) ||
-          (task.domain === "COMMERCIAL" &&
-            (await userCanOpenDirectionPage(user, "CALENDRIER_COMMERCIAL"))));
+    const allowed = await canManageUnifiedCalendarTask(user, task.domain);
     if (!allowed) {
       return { success: false as const, error: "Vous n'êtes pas autorisé à envoyer cette tâche à Google Agenda." };
     }
