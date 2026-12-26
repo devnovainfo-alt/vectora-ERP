@@ -11,6 +11,10 @@ import {
   planClientPublications,
   type WeeklyPublication,
 } from "@/lib/weeklyPublications";
+import {
+  loadSubscriptionChecklist,
+  persistChecklistMatches,
+} from "@/lib/subscriptionChecklistServer";
 
 const COLLECTION = "WeeklyPublicationRuns";
 const LOCK_MS = 5 * 60 * 1000;
@@ -137,14 +141,20 @@ export async function scheduleWeeklyPublications(
         if (previous?.plan) {
           planned = JSON.parse(previous.plan);
         } else {
-          const existing = await prisma.projectTask.findMany({
-            where: {
-              project: { clientId: client.id },
-              domain: { not: "COMMERCIAL" },
-              dueDate: { gte: week.start, lt: week.end },
-            },
-            select: { title: true },
+          const checklist = await loadSubscriptionChecklist(client.id, week.key.slice(0, 7));
+          const weekSlots = checklist.data.items.filter(
+            (item) => item.category === "publication" && item.weekIndex === week.weekIndex
+          );
+          // Use the monthly checklist so tasks created or moved from the client record
+          // are not duplicated by the Sunday scheduler.
+          const existing = weekSlots.flatMap((item) => {
+            if (!item.task) return [];
+            const title =
+              item.format === "REEL_9_16" ? "Reel" :
+              item.format === "CAROUSEL" ? "Carrousel" : "Maquette";
+            return [{ title }];
           });
+          await persistChecklistMatches(client.id, checklist.data.items);
           const publications = planClientPublications(
             client,
             OFFER_DETAILS[client.offerType]?.name || client.offerType,
@@ -248,6 +258,10 @@ export async function scheduleWeeklyPublications(
           if (assigneeId) counts.set(assigneeId, (counts.get(assigneeId) || 0) + 1);
         }
 
+        if (planned.length) {
+          const checklist = await loadSubscriptionChecklist(client.id, week.key.slice(0, 7));
+          await persistChecklistMatches(client.id, checklist.data.items);
+        }
         await saveRun(runId, { week: week.key, clientId: client.id, status: "done" });
         summary.clientsProcessed++;
       } catch (error) {
