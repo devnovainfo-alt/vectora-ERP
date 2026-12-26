@@ -1116,13 +1116,13 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
 
       {/* Main Header Card with Monthly Contract Focus */}
       <div className="bg-neutral-900/80 border border-neutral-800 rounded-3xl p-6 md:p-8 shadow-2xl space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col gap-4">
           <div className="flex items-start gap-4">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white font-extrabold text-2xl shadow-lg shadow-blue-500/20 shrink-0">
               {clientData.companyName.charAt(0).toUpperCase()}
             </div>
             <div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <h1 className="text-2xl font-bold text-neutral-100">{clientData.companyName}</h1>
                 <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusConfig.color}`}>
                   {statusConfig.label}

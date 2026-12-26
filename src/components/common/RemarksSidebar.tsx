@@ -39,7 +39,11 @@ export const RemarksSidebar = forwardRef<RemarksSidebarHandle, RemarksSidebarPro
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.body.dataset.remarksOpen = "true";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      delete document.body.dataset.remarksOpen;
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -64,7 +68,7 @@ export const RemarksSidebar = forwardRef<RemarksSidebarHandle, RemarksSidebarPro
 
   return (
     <aside
-      className="remarks-sidebar fixed top-0 right-0 z-[80] flex h-dvh w-full max-w-[380px] flex-col border-l border-neutral-800 bg-neutral-950 shadow-2xl"
+      className="remarks-sidebar fixed top-16 right-0 z-[15] flex h-[calc(100dvh-4rem)] w-full max-w-[380px] flex-col border-l border-neutral-800 bg-neutral-950 shadow-2xl"
       aria-label={`Remarques de ${recordName}`}
     >
       <div className="flex items-start justify-between gap-3 border-b border-neutral-800 px-4 py-4">
