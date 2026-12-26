@@ -30,8 +30,6 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
   "/abonnements": { label: "Abonnements", parent: { label: "Production & Clients", href: "/clients" } },
   "/production": { label: "Kanban Production", parent: { label: "Production & Clients", href: "/production" } },
   "/production-commerciale": { label: "Production Commerciale", parent: { label: "Production & Clients", href: "/production-commerciale" } },
-  "/calendrier-technicien": { label: "Calendrier Tâches", parent: { label: "Production & Clients", href: "/calendrier-technicien" } },
-  "/calendrier-commercial": { label: "Calendrier Commercial", parent: { label: "Production & Clients", href: "/calendrier-commercial" } },
   "/documents": { label: "Documents & Fichiers", parent: { label: "Production & Clients", href: "/documents" } },
 
   // Finance

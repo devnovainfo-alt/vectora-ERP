@@ -71,7 +71,7 @@ export function TechnicianDashboard({ metrics, userName }: TechnicianDashboardPr
 
         {/* Quick Actions */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link href="/calendrier-technicien">
+          <Link href="/rendez-vous">
             <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/25 cursor-pointer">
               <Calendar className="w-3.5 h-3.5" />
               <span>Calendrier Tâches</span>

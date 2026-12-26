@@ -38,6 +38,7 @@ import {
 } from "@/actions/appointments";
 import { createTaskAction } from "@/actions/production";
 import { CalendarTaskDetails } from "@/components/appointments/CalendarTaskDetails";
+import { CreateCalendarTask } from "@/components/appointments/CreateCalendarTask";
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
 import { convertProspectToClient, searchProspectPickerAction } from "@/actions/prospects";
 import {
@@ -102,6 +103,7 @@ const getCommercialBadgeStyle = (name?: string, id?: string) => {
 interface CalendarTaskItem {
   id: string;
   title: string;
+  domain?: string;
   status: string;
   dueDate: string | null;
   createdAt: string;
@@ -158,6 +160,7 @@ interface Props {
   isAdmin?: boolean;
   isCommercial?: boolean;
   calendarTasks?: CalendarTaskItem[];
+  calendarTaskDomains?: ("TECH" | "COMMERCIAL")[];
 }
 
 const MONTH_NAMES = [
@@ -211,8 +214,13 @@ export function AppointmentsClient({
   isAdmin = false,
   isCommercial = false,
   calendarTasks = [],
+  calendarTaskDomains = [],
 }: Props) {
-  const showCalendarTasks = canManageCalendarTasks || isAdmin || isCommercial;
+  const showCalendarTasks = calendarTaskDomains.length > 0 || canManageCalendarTasks || isAdmin;
+  const [newCalendarTaskDate, setNewCalendarTaskDate] = useState<string | null>(null);
+  const appointmentTaskDomain = calendarTaskDomains.includes(isCommercial ? "COMMERCIAL" : "TECH")
+    ? (isCommercial ? "COMMERCIAL" : "TECH")
+    : calendarTaskDomains[0];
   const [tasks, setTasks] = useState<CalendarTaskItem[]>(calendarTasks);
   const [selectedTask, setSelectedTask] = useState<CalendarTaskItem | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
@@ -1000,7 +1008,7 @@ export function AppointmentsClient({
         dueDate: due,
         assigneeIds: taskAssigneeIds,
         description: `Tâche ajoutée depuis le rendez-vous « ${selectedAppointment.title} ».`,
-        domain: isCommercial ? "COMMERCIAL" : "TECH",
+        domain: appointmentTaskDomain || (isCommercial ? "COMMERCIAL" : "TECH"),
       });
       if (result.success && result.task) {
         const created = result.task;
@@ -1008,6 +1016,7 @@ export function AppointmentsClient({
           {
             id: created.id,
             title: created.title,
+            domain: created.domain,
             status: created.status,
             dueDate: created.dueDate ? new Date(created.dueDate).toISOString() : null,
             createdAt: new Date(created.createdAt).toISOString(),
@@ -1035,15 +1044,13 @@ export function AppointmentsClient({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex items-center gap-2">
-              {isCommercial ? "Calendrier commercial" : "Gestion & Organisation des Rendez-vous"}
+              {"Gestion & Organisation des Rendez-vous"}
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 font-semibold">
                 {filteredAppointments.length} RDV {selectedCommercialId === "ALL" ? "au total" : "filtré(s)"}
               </span>
             </h1>
             <p className="text-xs text-neutral-400 mt-1">
-              {isCommercial
-                ? "Rendez-vous, relances et tâches commerciales dans un seul calendrier."
-                : "Agenda commercial interactif : visualisez, planifiez et convertissez vos prospects en clients officiels"}
+              {"Rendez-vous et tâches de production et commerciales réunis dans un seul calendrier."}
             </p>
           </div>
 
@@ -1082,6 +1089,17 @@ export function AppointmentsClient({
               </Link>
             </div>
 
+            {calendarTaskDomains.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setNewCalendarTaskDate(toLocalDateString(new Date()))}
+                className="gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nouvelle tâche</span>
+              </Button>
+            )}
             {canCreateMeeting ? (
             <Button
               size="sm"
@@ -1584,10 +1602,14 @@ export function AppointmentsClient({
                           e.stopPropagation();
                           setSelectedTask(task);
                         }}
-                        className="w-full text-left px-1.5 py-1 rounded-md text-[10px] font-medium border bg-cyan-500/15 text-cyan-200 border-cyan-500/30 truncate cursor-pointer"
+                        className={`w-full text-left px-1.5 py-1 rounded-md text-[10px] font-medium border truncate cursor-pointer ${
+                          task.domain === "COMMERCIAL"
+                            ? "bg-amber-500/15 text-amber-200 border-amber-500/30"
+                            : "bg-cyan-500/15 text-cyan-200 border-cyan-500/30"
+                        }`}
                         title={`${task.title}${task.clientName ? ` — ${task.clientName}` : ""}`}
                       >
-                        Tâche · {task.title}
+                        {task.domain === "COMMERCIAL" ? "Commercial" : "Tâche"} · {task.title}
                       </button>
                     ))}
                     {dayItem.tasks.length > 2 && (
@@ -1629,6 +1651,35 @@ export function AppointmentsClient({
             </div>
           </div>
         </div>
+      )}
+
+      {viewMode === "list" && showCalendarTasks && tasks.length > 0 && (
+        <details className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-neutral-100">
+            Tâches ({tasks.length})
+          </summary>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 mt-3">
+            {tasks.map((task) => (
+              <button
+                key={task.id}
+                type="button"
+                onClick={() => setSelectedTask(task)}
+                className={`w-full text-left px-3 py-2 rounded-xl border text-xs cursor-pointer ${
+                  task.domain === "COMMERCIAL"
+                    ? "bg-amber-500/10 border-amber-500/30 text-amber-100"
+                    : "bg-cyan-500/10 border-cyan-500/30 text-cyan-100"
+                }`}
+              >
+                <span className="block font-semibold">{task.title}</span>
+                <span className="block mt-0.5 opacity-80">
+                  {task.domain === "COMMERCIAL" ? "Tâche commerciale" : "Tâche de production"}
+                  {" · "}{formatDate(calendarTaskDate(task))}
+                  {task.clientName ? ` · ${task.clientName}` : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+        </details>
       )}
 
       {/* 2. VUE LISTE DETAILLEE */}
@@ -1835,6 +1886,21 @@ export function AppointmentsClient({
               )}
             </div>
 
+            <div className="flex flex-wrap gap-2">
+            {calendarTaskDomains.length > 0 && selectedDayDateStr && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setNewCalendarTaskDate(selectedDayDateStr);
+                  setDayDetailsModalOpen(false);
+                }}
+                className="gap-1.5 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nouvelle tâche ce jour</span>
+              </Button>
+            )}
             {canCreateMeeting && (
             <Button
               size="sm"
@@ -1850,6 +1916,7 @@ export function AppointmentsClient({
               <span>Nouveau RDV ce jour</span>
             </Button>
             )}
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -1866,7 +1933,9 @@ export function AppointmentsClient({
                 >
                   <span className="font-semibold">{task.title}</span>
                   {task.clientName && <span className="text-cyan-300/80"> — {task.clientName}</span>}
-                  <span className="block text-[10px] text-cyan-300/70 mt-0.5">{task.status}</span>
+                  <span className="block text-[10px] text-cyan-300/70 mt-0.5">
+                    {task.domain === "COMMERCIAL" ? "Tâche commerciale" : "Tâche de production"} · {task.status}
+                  </span>
                 </button>
               ))
             )}
@@ -2700,6 +2769,21 @@ export function AppointmentsClient({
           />
         )}
       </Modal>
+
+      {newCalendarTaskDate && calendarTaskDomains.length > 0 && (
+        <CreateCalendarTask
+          initialDate={newCalendarTaskDate}
+          domains={calendarTaskDomains}
+          clients={clientsList}
+          users={salesUsers}
+          onClose={() => setNewCalendarTaskDate(null)}
+          onCreated={(date) => {
+            setNewCalendarTaskDate(null);
+            setCurrentDate(new Date(`${date}T12:00:00`));
+            router.refresh();
+          }}
+        />
+      )}
 
       {/* MODAL 2: NOUVEAU RENDEZ-VOUS */}
       <Modal

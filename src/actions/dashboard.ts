@@ -591,7 +591,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
         title: "🔔 Début de semaine : Saisie des Thèmes & Sujets",
         subtitle: `Pensez à remplir manuellement les thèmes et publications pour vos ${activeClients} clients sous contrat`,
         severity: "INFO",
-        link: "/calendrier-technicien",
+        link: "/rendez-vous",
       });
     }
 

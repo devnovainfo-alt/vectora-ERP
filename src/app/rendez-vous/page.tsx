@@ -4,34 +4,19 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getAppointments, getPostAppointmentFollowUpsCount } from "@/actions/appointments";
 import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
-import {
-  enforceDirectionPage,
-  getDirectionAccess,
-  getMeetingRules,
-  userCanOpenDirectionPage,
-} from "@/lib/directionAccess";
-import { directionPageAllowed } from "@/lib/directionAccessShared";
+import { getMeetingRules } from "@/lib/directionAccess";
+import { getUnifiedCalendarAccess } from "@/lib/unifiedCalendarAccess";
 import { getCurrentUser } from "@/lib/auth";
-import { getAppointmentCalendarTasks, getCommercialAppointmentCalendarTasks } from "@/actions/production";
+import { getAppointmentCalendarTasks } from "@/actions/production";
 import { searchProspectPickerAction } from "@/actions/prospects";
 
 export default async function RendezVousPage() {
-  const currentUser = await getCurrentUser();
-  if (!currentUser) redirect("/login");
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
 
-  let user = currentUser;
-  if (currentUser.role === "SALES_REP") {
-    const access = await getDirectionAccess(currentUser.id);
-    const allowed =
-      !access.configured ||
-      directionPageAllowed("RENDEZ_VOUS", access.pageKeys) ||
-      directionPageAllowed("CALENDRIER_COMMERCIAL", access.pageKeys);
-    if (!allowed) redirect("/dashboard");
-  } else {
-    user = await enforceDirectionPage("RENDEZ_VOUS");
-  }
+  const access = await getUnifiedCalendarAccess(user);
+  if (!access.any) redirect("/dashboard");
 
-  const canMixTaskCalendar = await userCanOpenDirectionPage(user, "CALENDRIER_TACHES");
   const [
     appointments,
     postAppointmentFollowUpsCount,
@@ -41,9 +26,9 @@ export default async function RendezVousPage() {
     meetingRules,
     calendarTasks,
   ] = await Promise.all([
-    getAppointments(),
+    access.appointments ? getAppointments() : getAppointments({ userId: user.id }),
     getPostAppointmentFollowUpsCount(),
-    searchProspectPickerAction("", 60),
+    access.appointments ? searchProspectPickerAction("", 60) : Promise.resolve({ items: [], total: 0 }),
     prisma.client.findMany({
       select: { id: true, companyName: true, phone: true },
       orderBy: { companyName: "asc" },
@@ -54,11 +39,7 @@ export default async function RendezVousPage() {
       orderBy: { name: "asc" },
     }),
     getMeetingRules(user.id),
-    user.role === "SALES_REP"
-      ? getCommercialAppointmentCalendarTasks()
-      : canMixTaskCalendar
-        ? getAppointmentCalendarTasks()
-        : Promise.resolve([]),
+    getAppointmentCalendarTasks(),
   ]);
 
   return (
@@ -71,8 +52,12 @@ export default async function RendezVousPage() {
         clientsList={clientsList}
         salesUsers={salesUsers}
         currentUserId={user.id}
-        canCreateMeeting={meetingRules.canCreate}
-        canManageCalendarTasks={canMixTaskCalendar || user.role === "SALES_REP"}
+        canCreateMeeting={access.appointments && meetingRules.canCreate}
+        canManageCalendarTasks={access.technical || access.commercial}
+        calendarTaskDomains={[
+          ...(access.technical ? ["TECH" as const] : []),
+          ...(access.commercial ? ["COMMERCIAL" as const] : []),
+        ]}
         isAdmin={user.role === "ADMIN"}
         isCommercial={user.role === "SALES_REP"}
         calendarTasks={calendarTasks}
