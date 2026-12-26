@@ -33,10 +33,10 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Desktop clients need an HTTP status instead of a redirect to the login page.
-  if (pathname === "/api/desktop/login") {
+  if (pathname === "/api/desktop/login" || pathname === "/api/desktop/status") {
     return NextResponse.next();
   }
-  if (pathname === "/api/desktop/calendar" || pathname === "/api/desktop/download") {
+  if (pathname === "/api/desktop/calendar" || pathname === "/api/desktop/tasks" || pathname === "/api/desktop/download" || pathname === "/api/desktop/update") {
     const token = request.cookies.get(COOKIE_NAME)?.value;
     if (token) {
       try {

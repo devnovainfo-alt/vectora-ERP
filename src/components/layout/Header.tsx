@@ -486,6 +486,15 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
               )}
 
               <Link
+                href="/application-windows"
+                prefetch={false}
+                onClick={() => setShowUserMenu(false)}
+                className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800/80 transition-colors"
+              >
+                <Monitor className="w-3.5 h-3.5 text-blue-400" />
+                <span>Application Windows</span>
+              </Link>
+              <Link
                 href="/widget-bureau"
                 prefetch={false}
                 onClick={() => setShowUserMenu(false)}

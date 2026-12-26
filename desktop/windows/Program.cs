@@ -18,8 +18,13 @@ using System.Windows.Media;
 using Microsoft.Win32;
 
 [assembly: TargetFramework(".NETFramework,Version=v4.5", FrameworkDisplayName = ".NET Framework 4.5")]
+#if TODAY_TASKS
+[assembly: AssemblyTitle("Vectora Tâches")]
+[assembly: AssemblyDescription("Widget Windows des tâches du jour pour Vectora ERP")]
+#else
 [assembly: AssemblyTitle("Vectora Agenda")]
 [assembly: AssemblyDescription("Widget de calendrier Windows pour Vectora ERP")]
+#endif
 [assembly: AssemblyProduct("Vectora ERP")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
@@ -73,19 +78,36 @@ namespace VectoraAgenda
         }
     }
 
+    static class AppIdentity
+    {
+#if TODAY_TASKS
+        public const string Name = "Vectora Tâches";
+        public const string Id = "VectoraTasks";
+        public const string DataFolder = "Tasks";
+        public const string Description = "Tâches du jour et tâches en retard Vectora";
+        public const string Intro = "Retrouvez vos tâches du jour et vos tâches en retard directement sur votre bureau Windows.";
+#else
+        public const string Name = "Vectora Agenda";
+        public const string Id = "VectoraAgenda";
+        public const string DataFolder = "Agenda";
+        public const string Description = "Calendrier, tâches, rendez-vous et rappels commerciaux Vectora";
+        public const string Intro = "Retrouvez votre calendrier, vos tâches, vos rendez-vous et vos rappels commerciaux directement sur votre bureau Windows.";
+#endif
+    }
+
     static class Store
     {
         public static readonly string InstallDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Vectora Agenda");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", AppIdentity.Name);
         public static readonly string DataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vectora", "Agenda");
-        public static readonly string InstalledExe = Path.Combine(InstallDir, "VectoraAgenda.exe");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vectora", AppIdentity.DataFolder);
+        public static readonly string InstalledExe = Path.Combine(InstallDir, AppIdentity.Id + ".exe");
         public static readonly string DesktopLink = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Vectora Agenda.lnk");
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppIdentity.Name + ".lnk");
         public static readonly string StartLink = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vectora Agenda.lnk");
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppIdentity.Name + ".lnk");
         public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\VectoraAgenda";
+        public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + AppIdentity.Id;
         static readonly byte[] Entropy = Encoding.UTF8.GetBytes("VectoraAgenda.v1");
 
         public static void AtomicWrite(string path, byte[] bytes)
@@ -169,7 +191,7 @@ namespace VectoraAgenda
             Type lt = link.GetType();
             lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { InstalledExe });
             lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { InstallDir });
-            lt.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { "Calendrier, tâches, rendez-vous et rappels commerciaux Vectora" });
+            lt.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { AppIdentity.Description });
             lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, link, new object[] { InstalledExe + ",0" });
             lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
         }
@@ -179,7 +201,7 @@ namespace VectoraAgenda
             try
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
-                    return key != null && key.GetValue("VectoraAgenda") != null;
+                    return key != null && key.GetValue(AppIdentity.Id) != null;
             }
             catch { return false; }
         }
@@ -188,8 +210,8 @@ namespace VectoraAgenda
         {
             using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
             {
-                if (enabled) key.SetValue("VectoraAgenda", "\"" + InstalledExe + "\"");
-                else key.DeleteValue("VectoraAgenda", false);
+                if (enabled) key.SetValue(AppIdentity.Id, "\"" + InstalledExe + "\"");
+                else key.DeleteValue(AppIdentity.Id, false);
             }
         }
     }
@@ -212,7 +234,7 @@ namespace VectoraAgenda
             request.Timeout = 15000;
             request.ReadWriteTimeout = 15000;
             request.Accept = "application/json";
-            request.UserAgent = "VectoraAgenda/1.0";
+            request.UserAgent = AppIdentity.Id + "/1.0";
             request.Headers[HttpRequestHeader.CacheControl] = "no-cache";
             if (!String.IsNullOrEmpty(token)) request.Headers[HttpRequestHeader.Cookie] = "boostera_session=" + token;
 
@@ -384,9 +406,9 @@ namespace VectoraAgenda
 
     static class Program
     {
-        public const string MutexName = @"Local\VectoraAgenda.Instance";
-        public const string ShowName = @"Local\VectoraAgenda.Show";
-        public const string ExitName = @"Local\VectoraAgenda.Exit";
+        public const string MutexName = @"Local\" + AppIdentity.Id + @".Instance";
+        public const string ShowName = @"Local\" + AppIdentity.Id + @".Show";
+        public const string ExitName = @"Local\" + AppIdentity.Id + @".Exit";
 
         [STAThread]
         public static int Main(string[] args)
@@ -404,8 +426,8 @@ namespace VectoraAgenda
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
             app.DispatcherUnhandledException += delegate(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
             {
-                MessageBox.Show("Une erreur est survenue dans Vectora Agenda.\n\n" + e.Exception.Message,
-                    "Vectora Agenda", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Une erreur est survenue dans " + AppIdentity.Name + ".\n\n" + e.Exception.Message,
+                    AppIdentity.Name, MessageBoxButton.OK, MessageBoxImage.Error);
                 e.Handled = true;
             };
 
@@ -419,7 +441,7 @@ namespace VectoraAgenda
                 }
 
                 bool installed = String.Equals(current, Path.GetFullPath(Store.InstalledExe), StringComparison.OrdinalIgnoreCase);
-                if (!installed && !args.Contains("--portable"))
+                if (!installed && !args.Contains("--portable") && !args.Contains("--integrated"))
                 {
                     var installer = new InstallerWindow(current);
                     app.MainWindow = installer;
@@ -449,8 +471,8 @@ namespace VectoraAgenda
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Impossible de démarrer Vectora Agenda.\n\n" + ex.Message,
-                    "Vectora Agenda", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Impossible de démarrer " + AppIdentity.Name + ".\n\n" + ex.Message,
+                    AppIdentity.Name, MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;
             }
         }
@@ -472,14 +494,14 @@ namespace VectoraAgenda
                 bool acquired;
                 try { acquired = mutex.WaitOne(8000); }
                 catch (AbandonedMutexException) { acquired = true; }
-                if (!acquired) throw new Exception("Fermez Vectora Agenda, puis réessayez.");
+                if (!acquired) throw new Exception("Fermez " + AppIdentity.Name + ", puis réessayez.");
                 mutex.ReleaseMutex();
             }
 
             // The widget releases its mutex during shutdown; wait until Windows
             // also releases the executable file before replacing or removing it.
             int self = Process.GetCurrentProcess().Id;
-            foreach (var process in Process.GetProcessesByName("VectoraAgenda"))
+            foreach (var process in Process.GetProcessesByName(AppIdentity.Id))
             {
                 using (process)
                 {
@@ -490,7 +512,7 @@ namespace VectoraAgenda
                         if (String.Equals(path, Store.InstalledExe, StringComparison.OrdinalIgnoreCase))
                         {
                             if (!process.WaitForExit(8000))
-                                throw new Exception("Fermez Vectora Agenda, puis réessayez.");
+                                throw new Exception("Fermez " + AppIdentity.Name + ", puis réessayez.");
                         }
                     }
                     catch (InvalidOperationException) { }
@@ -501,8 +523,8 @@ namespace VectoraAgenda
 
         public static void Uninstall(string current)
         {
-            if (MessageBox.Show("Désinstaller Vectora Agenda et supprimer les données enregistrées sur cet ordinateur ?",
-                "Vectora Agenda", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show("Désinstaller " + AppIdentity.Name + " et supprimer les données enregistrées sur cet ordinateur ?",
+                AppIdentity.Name, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
             StopRunningWidget();
             Store.SetStartup(false);
@@ -519,7 +541,7 @@ namespace VectoraAgenda
             info.UseShellExecute = false;
             info.WindowStyle = ProcessWindowStyle.Hidden;
             Process.Start(info);
-            MessageBox.Show("Vectora Agenda a été désinstallé.", "Vectora Agenda");
+            MessageBox.Show(AppIdentity.Name + " a été désinstallé.", AppIdentity.Name);
         }
     }
 
@@ -527,7 +549,7 @@ namespace VectoraAgenda
     {
         public InstallerWindow(string source)
         {
-            Title = "Installer Vectora Agenda";
+            Title = "Installer " + AppIdentity.Name;
             Width = 440;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
@@ -537,10 +559,10 @@ namespace VectoraAgenda
 
             var panel = new StackPanel { Margin = new Thickness(28) };
             panel.Children.Add(UI.Text("VECTORA DIGITAL", 12, "#4F46E5", true));
-            var title = UI.Text(File.Exists(Store.InstalledExe) ? "Mettre à jour Vectora Agenda" : "Installer Vectora Agenda", 24, "#0F172A", true);
+            var title = UI.Text(File.Exists(Store.InstalledExe) ? "Mettre à jour " + AppIdentity.Name : "Installer " + AppIdentity.Name, 24, "#0F172A", true);
             title.Margin = new Thickness(0, 8, 0, 10);
             panel.Children.Add(title);
-            panel.Children.Add(UI.Text("Retrouvez votre calendrier, vos tâches, vos rendez-vous et vos rappels commerciaux directement sur votre bureau Windows.", 14, "#475569", false));
+            panel.Children.Add(UI.Text(AppIdentity.Intro, 14, "#475569", false));
 
             string server = Store.ReadServer(source);
             var address = UI.Text(server == "" ? "Adresse du serveur introuvable. Téléchargez à nouveau le widget depuis l'ERP." : "Serveur ERP : " + server,
@@ -549,7 +571,7 @@ namespace VectoraAgenda
             panel.Children.Add(address);
 
             var desktop = new CheckBox { Content = "Créer un raccourci sur le Bureau", IsChecked = true, Margin = new Thickness(0, 4, 0, 8) };
-            var startup = new CheckBox { Content = "Lancer Vectora Agenda au démarrage de Windows", IsChecked = Store.StartsWithWindows(), Margin = new Thickness(0, 4, 0, 8) };
+            var startup = new CheckBox { Content = "Lancer " + AppIdentity.Name + " au démarrage de Windows", IsChecked = Store.StartsWithWindows(), Margin = new Thickness(0, 4, 0, 8) };
             panel.Children.Add(desktop);
             panel.Children.Add(startup);
 
@@ -595,7 +617,7 @@ namespace VectoraAgenda
 
                     using (var key = Registry.CurrentUser.CreateSubKey(Store.UninstallKey))
                     {
-                        key.SetValue("DisplayName", "Vectora Agenda");
+                        key.SetValue("DisplayName", AppIdentity.Name);
                         key.SetValue("DisplayVersion", "1.0.0");
                         key.SetValue("Publisher", "Vectora Digital");
                         key.SetValue("DisplayIcon", Store.InstalledExe);
@@ -614,7 +636,7 @@ namespace VectoraAgenda
                 {
                     install.IsEnabled = true;
                     MessageBox.Show(this, "L'installation n'a pas pu se terminer.\n\n" + ex.Message,
-                        "Vectora Agenda", MessageBoxButton.OK, MessageBoxImage.Error);
+                        AppIdentity.Name, MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }, "#4F46E5", "#FFFFFF");
             install.Padding = new Thickness(16, 9, 16, 9);
