@@ -21,10 +21,10 @@ export function ThemeFloatingButton() {
   ];
 
   return (
-    <div className="fixed bottom-20 right-3 sm:bottom-4 sm:right-4 z-40 hidden sm:flex flex-col items-end gap-2 select-none">
+    <div className="fixed bottom-4 right-4 z-30 hidden sm:flex flex-col items-end gap-2 select-none pointer-events-none">
       {/* Expanded Palette Dock */}
       {expanded && (
-        <div className="p-2.5 rounded-2xl bg-neutral-900/95 backdrop-blur-xl border border-neutral-700/80 shadow-2xl space-y-2 animate-in fade-in slide-in-from-bottom-3 duration-200 w-[calc(100vw-2rem)] sm:w-64 max-w-xs">
+        <div className="pointer-events-auto p-2.5 rounded-2xl bg-neutral-900/95 backdrop-blur-xl border border-neutral-700/80 shadow-2xl space-y-2 animate-in fade-in slide-in-from-bottom-3 duration-200 w-[calc(100vw-2rem)] sm:w-64 max-w-xs">
           <div className="flex items-center justify-between px-1 pb-1 border-b border-neutral-800 text-[11px]">
             <span className="font-bold text-neutral-200">
               Style d'affichage
@@ -68,7 +68,7 @@ export function ThemeFloatingButton() {
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="h-10 px-3.5 rounded-full bg-neutral-900/90 hover:bg-neutral-800 backdrop-blur-md border border-neutral-700/80 shadow-xl text-xs font-semibold text-neutral-200 hover:text-neutral-100 flex items-center gap-2 transition-all hover:scale-105 cursor-pointer group"
+        className="pointer-events-auto h-10 px-3.5 rounded-full bg-neutral-900/90 hover:bg-neutral-800 backdrop-blur-md border border-neutral-700/80 shadow-xl text-xs font-semibold text-neutral-200 hover:text-neutral-100 flex items-center gap-2 transition-all hover:scale-105 cursor-pointer group"
       >
         {theme === "light" && <Sun className="w-4 h-4 text-amber-500" />}
         {theme === "dark" && <Moon className="w-4 h-4 text-blue-400" />}
