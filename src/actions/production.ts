@@ -15,6 +15,8 @@ import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
 import { ONE_CLICK_DELIVERABLES, COMMERCIAL_ONE_CLICK_TASKS, TASK_DELAY_DAYS } from "@/lib/constants";
 import { isTaskLate, toDateInputValue } from "@/lib/taskRules";
 import { userCanOpenDirectionPage } from "@/lib/directionAccess";
+import { getTaskAssigneeIds, sameTaskAssignees, taskAssignedTo } from "@/lib/taskAssignees";
+import { notifyAdditionalTaskAssignees, validateTaskAssignees } from "@/lib/taskAssigneesServer";
 
 export async function getProductionKanban(params: {
   assigneeId?: string;
@@ -34,7 +36,7 @@ export async function getProductionKanban(params: {
   }
 
   if (params.assigneeId) {
-    whereClause.assigneeId = params.assigneeId;
+    whereClause.AND = [taskAssignedTo(params.assigneeId)];
   }
 
   if (params.projectId) {
@@ -145,6 +147,7 @@ export async function createTaskAction(data: {
   projectId?: string;
   clientId?: string;
   assigneeId?: string;
+  assigneeIds?: string[];
   title: string;
   description?: string;
   status?: TaskStatus;
@@ -154,6 +157,9 @@ export async function createTaskAction(data: {
   domain?: "TECH" | "COMMERCIAL";
 }) {
   const user = await requireAuth();
+  const assignment = data.assigneeIds !== undefined
+    ? await validateTaskAssignees(data.assigneeIds)
+    : { assigneeId: data.assigneeId || null, additionalAssigneeIds: [] as string[] };
 
   let finalProjectId = data.projectId;
 
@@ -195,7 +201,7 @@ export async function createTaskAction(data: {
   const task = await prisma.projectTask.create({
     data: {
       projectId: finalProjectId,
-      assigneeId: data.assigneeId || null,
+      ...assignment,
       title: data.title.trim(),
       description: data.description?.trim() || null,
       status: targetStatus,
@@ -231,6 +237,7 @@ export async function createTaskAction(data: {
     projectCode: task.project.code,
     assigneeId: task.assigneeId,
   });
+  await notifyAdditionalTaskAssignees(task.additionalAssigneeIds || [], task);
 
   revalidatePath("/production");
   revalidatePath("/projets");
@@ -306,6 +313,7 @@ export async function updateTaskAction(
     title?: string;
     description?: string;
     assigneeId?: string;
+    assigneeIds?: string[];
     status?: TaskStatus;
     priority?: TaskPriority;
     dueDate?: string;
@@ -313,11 +321,30 @@ export async function updateTaskAction(
   }
 ) {
   const user = await requireAuth();
+  const previous = data.assigneeIds !== undefined || data.assigneeId !== undefined
+    ? await prisma.projectTask.findUnique({
+        where: { id },
+        select: { assigneeId: true, additionalAssigneeIds: true },
+      })
+    : null;
 
   const updateData: any = {};
   if (data.title !== undefined) updateData.title = data.title.trim();
   if (data.description !== undefined) updateData.description = data.description?.trim() || null;
-  if (data.assigneeId !== undefined) updateData.assigneeId = data.assigneeId || null;
+  if (data.assigneeIds !== undefined) {
+    if (!previous) throw new Error("Tâche introuvable.");
+    const assignment = await validateTaskAssignees(data.assigneeIds, previous);
+    if (!sameTaskAssignees(getTaskAssigneeIds(previous), getTaskAssigneeIds(assignment))) {
+      Object.assign(updateData, assignment);
+    }
+  } else if (data.assigneeId !== undefined) {
+    updateData.assigneeId = data.assigneeId || null;
+    if (previous?.additionalAssigneeIds?.length) {
+      updateData.additionalAssigneeIds = previous.additionalAssigneeIds.filter(
+        (assignee) => assignee !== data.assigneeId
+      );
+    }
+  }
   if (data.status !== undefined) updateData.status = data.status;
   if (data.priority !== undefined) updateData.priority = data.priority;
   if (data.dueDate !== undefined) updateData.dueDate = data.dueDate ? new Date(data.dueDate) : null;
@@ -329,7 +356,14 @@ export async function updateTaskAction(
     include: { project: true },
   });
 
-  if (data.assigneeId && data.assigneeId !== user.id) {
+  if (data.assigneeIds !== undefined && previous) {
+    const previousIds = getTaskAssigneeIds(previous);
+    await notifyAdditionalTaskAssignees(
+      getTaskAssigneeIds(task).filter((assignee) => !previousIds.includes(assignee)),
+      task,
+      user.id
+    );
+  } else if (data.assigneeId && data.assigneeId !== user.id) {
     await createNotificationWithEmail({
       userId: data.assigneeId,
       title: "📌 Tâche assignée",
@@ -350,6 +384,10 @@ export async function updateTaskAction(
   revalidatePath("/production");
   revalidatePath("/projets");
   revalidatePath(`/projets/${task.projectId}`);
+  revalidatePath("/calendrier-technicien");
+  revalidatePath("/calendrier-commercial");
+  revalidatePath("/rendez-vous");
+  revalidatePath("/dashboard");
 
   return { success: true, task };
 }
@@ -387,9 +425,13 @@ export async function createOneClickDeliverablesAction(data: {
   clientId: string;
   dueDate?: string;
   assigneeId?: string;
+  assigneeIds?: string[];
   keys?: string[];
 }) {
   const user = await requireAuth();
+  const assignment = data.assigneeIds !== undefined
+    ? await validateTaskAssignees(data.assigneeIds)
+    : { assigneeId: data.assigneeId || null, additionalAssigneeIds: [] as string[] };
 
   if (!data.clientId) {
     throw new Error("Veuillez sélectionner un client.");
@@ -439,7 +481,7 @@ export async function createOneClickDeliverablesAction(data: {
     const task = await prisma.projectTask.create({
       data: {
         projectId: project.id,
-        assigneeId: data.assigneeId || null,
+        ...assignment,
         title: deliverable.title,
         description: deliverable.description,
         status: TaskStatus.TODO,
@@ -460,6 +502,11 @@ export async function createOneClickDeliverablesAction(data: {
       projectName: project.name,
       projectCode: project.code,
       assigneeId: task.assigneeId,
+    });
+    await notifyAdditionalTaskAssignees(task.additionalAssigneeIds || [], {
+      title: task.title,
+      projectId: task.projectId,
+      project,
     });
   }
 
@@ -637,8 +684,12 @@ export async function createBatchTasksAction(data: {
   templateIds: string[];
   dueDate?: string;
   customAssigneeId?: string;
+  assigneeIds?: string[];
 }) {
   const user = await requireAuth();
+  const assignment = data.assigneeIds !== undefined
+    ? await validateTaskAssignees(data.assigneeIds)
+    : { assigneeId: data.customAssigneeId || null, additionalAssigneeIds: [] as string[] };
 
   if (!data.templateIds || data.templateIds.length === 0) {
     throw new Error("Veuillez sélectionner au moins une tâche modèle.");
@@ -701,12 +752,12 @@ export async function createBatchTasksAction(data: {
 
   for (const tpl of templates) {
     orderIndex += 1;
-    const assigneeId: string | null = data.customAssigneeId || null;
+    const assigneeId: string | null = assignment.assigneeId;
 
     const task = await prisma.projectTask.create({
       data: {
         projectId: finalProjectId,
-        assigneeId,
+        ...assignment,
         title: tpl.title,
         description: tpl.description || null,
         status: TaskStatus.TODO,
@@ -730,6 +781,11 @@ export async function createBatchTasksAction(data: {
       projectName: project.name,
       projectCode: project.code,
       assigneeId: task.assigneeId,
+    });
+    await notifyAdditionalTaskAssignees(task.additionalAssigneeIds || [], {
+      title: task.title,
+      projectId: task.projectId,
+      project,
     });
   }
 
@@ -1118,17 +1174,35 @@ export async function getAppointmentCalendarTasks() {
 /**
  * Mise à jour rapide de l'assignation d'une tâche
  */
-export async function updateTaskAssigneeAction(taskId: string, assigneeId: string | null) {
+export async function updateTaskAssigneeAction(
+  taskId: string,
+  assigneeId: string | null,
+  assigneeIds?: string[]
+) {
   const user = await requireAuth();
+  const ids = assigneeIds !== undefined ? assigneeIds : assigneeId ? [assigneeId] : [];
+  const previous = await prisma.projectTask.findUnique({
+    where: { id: taskId },
+    select: { assigneeId: true, additionalAssigneeIds: true },
+  });
+  if (!previous) throw new Error("Tâche introuvable.");
+  const assignment = await validateTaskAssignees(ids, previous);
 
   const task = await prisma.projectTask.update({
     where: { id: taskId },
-    data: { assigneeId: assigneeId || null },
+    data: assignment,
     include: {
       assignee: { select: { id: true, name: true } },
       project: { select: { id: true, name: true, code: true } },
     },
   });
+
+  const previousIds = getTaskAssigneeIds(previous);
+  await notifyAdditionalTaskAssignees(
+    getTaskAssigneeIds(task).filter((id) => !previousIds.includes(id)),
+    task,
+    user.id
+  );
 
   await createAuditLog({
     userId: user.id,
@@ -1137,14 +1211,19 @@ export async function updateTaskAssigneeAction(taskId: string, assigneeId: strin
     entityId: taskId,
     details: {
       taskTitle: task.title,
-      newAssigneeId: assigneeId,
+      newAssigneeId: task.assigneeId,
+      newAssigneeIds: getTaskAssigneeIds(task),
       newAssigneeName: task.assignee?.name || "Non assigné",
     },
   });
 
   revalidatePath("/production");
+  revalidatePath("/production-commerciale");
   revalidatePath("/calendrier-technicien");
+  revalidatePath("/calendrier-commercial");
+  revalidatePath("/rendez-vous");
   revalidatePath("/dashboard");
+  revalidatePath(`/projets/${task.projectId}`);
 
   return { success: true, task };
 }
@@ -1266,9 +1345,13 @@ export async function createManualSubjectTaskAction(data: {
   hook?: string;
   scriptOrDescription?: string;
   assigneeId?: string;
+  assigneeIds?: string[];
   priority?: TaskPriority;
 }) {
   const user = await requireAuth();
+  const assignment = data.assigneeIds !== undefined
+    ? await validateTaskAssignees(data.assigneeIds)
+    : { assigneeId: data.assigneeId || null, additionalAssigneeIds: [] as string[] };
 
   const client = await prisma.client.findUnique({
     where: { id: data.clientId },
@@ -1325,7 +1408,7 @@ export async function createManualSubjectTaskAction(data: {
   const task = await prisma.projectTask.create({
     data: {
       projectId,
-      assigneeId: data.assigneeId || null,
+      ...assignment,
       title: finalTitle,
       description: fullDescription,
       status: TaskStatus.TODO,
@@ -1408,6 +1491,7 @@ export async function createManualSubjectTaskAction(data: {
     projectCode: task.project.code,
     assigneeId: task.assigneeId,
   });
+  await notifyAdditionalTaskAssignees(task.additionalAssigneeIds || [], task);
 
   await createAuditLog({
     userId: user.id,

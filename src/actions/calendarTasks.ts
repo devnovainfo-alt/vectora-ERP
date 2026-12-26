@@ -6,7 +6,18 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import { userCanOpenDirectionPage } from "@/lib/directionAccess";
-import { createNotificationWithEmail } from "@/actions/notifications";
+import { getTaskAssigneeIds, sameTaskAssignees, type TaskAssignment } from "@/lib/taskAssignees";
+import { notifyAdditionalTaskAssignees, validateTaskAssignees } from "@/lib/taskAssigneesServer";
+
+async function loadTaskAssignees(task: TaskAssignment) {
+  const ids = getTaskAssigneeIds(task);
+  if (!ids.length) return [];
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true },
+  });
+  return ids.flatMap((id) => users.filter((u) => u.id === id));
+}
 
 async function getAccessibleTask(id: string) {
   const user = await requireAuth();
@@ -21,6 +32,7 @@ async function getAccessibleTask(id: string) {
       dueDate: true,
       createdAt: true,
       assigneeId: true,
+      additionalAssigneeIds: true,
       assignee: { select: { id: true, name: true } },
       domain: true,
       projectId: true,
@@ -47,6 +59,7 @@ export async function getCalendarTaskDetails(id: string) {
       select: { id: true, name: true, role: true },
       orderBy: { name: "asc" },
     });
+    const assignees = await loadTaskAssignees(task);
     return {
       success: true as const,
       task: {
@@ -58,7 +71,8 @@ export async function getCalendarTaskDetails(id: string) {
         dueDate: task.dueDate ? task.dueDate.toISOString() : null,
         createdAt: task.createdAt.toISOString(),
         assigneeId: task.assigneeId || "",
-        assigneeName: task.assignee?.name || null,
+        assigneeName: assignees.map((a) => a.name).join(", ") || null,
+        assignees,
       },
       users,
     };
@@ -77,6 +91,7 @@ export async function updateCalendarTaskAction(
     description?: string;
     priority?: TaskPriority;
     assigneeId?: string;
+    assigneeIds?: string[];
     dueDate?: string;
   }
 ) {
@@ -87,6 +102,7 @@ export async function updateCalendarTaskAction(
       description?: string | null;
       priority?: TaskPriority;
       assigneeId?: string | null;
+      additionalAssigneeIds?: string[];
       dueDate?: Date;
     } = {};
 
@@ -112,7 +128,13 @@ export async function updateCalendarTaskAction(
       }
       update.dueDate = parsed;
     }
-    if (data.assigneeId !== undefined && data.assigneeId !== (task.assigneeId || "")) {
+    const previousIds = getTaskAssigneeIds(task);
+    if (data.assigneeIds !== undefined) {
+      const assignment = await validateTaskAssignees(data.assigneeIds, task);
+      if (!sameTaskAssignees(previousIds, getTaskAssigneeIds(assignment))) {
+        Object.assign(update, assignment);
+      }
+    } else if (data.assigneeId !== undefined && data.assigneeId !== (task.assigneeId || "")) {
       if (data.assigneeId) {
         const assignee = await prisma.user.findFirst({
           where: { id: data.assigneeId, isActive: true },
@@ -137,19 +159,18 @@ export async function updateCalendarTaskAction(
         dueDate: true,
         createdAt: true,
         assigneeId: true,
+        additionalAssigneeIds: true,
         assignee: { select: { name: true } },
       },
     });
 
-    if (update.assigneeId && update.assigneeId !== user.id) {
-      await createNotificationWithEmail({
-        userId: update.assigneeId,
-        title: "📌 Tâche assignée",
-        message: `La tâche "${updated.title}" vous a été assignée sur le projet ${task.project.name}.`,
-        type: "TASK",
-        link: `/projets/${task.projectId}`,
-      }).catch(() => {});
-    }
+    const updatedIds = getTaskAssigneeIds(updated);
+    await notifyAdditionalTaskAssignees(
+      updatedIds.filter((assignee) => !previousIds.includes(assignee)),
+      { title: updated.title, projectId: task.projectId, project: task.project },
+      user.id
+    );
+    const assignees = await loadTaskAssignees(updated);
 
     await createAuditLog({
       userId: user.id,
@@ -188,7 +209,8 @@ export async function updateCalendarTaskAction(
         dueDate: updated.dueDate ? updated.dueDate.toISOString() : null,
         createdAt: updated.createdAt.toISOString(),
         assigneeId: updated.assigneeId || "",
-        assigneeName: updated.assignee?.name || null,
+        assigneeName: assignees.map((a) => a.name).join(", ") || null,
+        assignees,
       },
     };
   } catch (error) {

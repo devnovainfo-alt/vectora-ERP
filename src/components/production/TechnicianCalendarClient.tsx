@@ -54,6 +54,8 @@ import {
   triggerWeeklyReminderAction,
 } from "@/actions/production";
 import { toLocalDateString, formatDate, formatDateTime } from "@/lib/utils";
+import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
+import { getTaskAssigneeIds, getTaskAssigneeNames, sameTaskAssignees } from "@/lib/taskAssignees";
 
 function calendarPlacementDate(
   task: { dueDate?: string | null; createdAt: string },
@@ -153,6 +155,7 @@ export interface TechnicianCalendarTask {
   id: string;
   projectId: string;
   assigneeId: string | null;
+  additionalAssigneeIds?: string[];
   title: string;
   description: string | null;
   status: TaskStatus;
@@ -252,6 +255,7 @@ export function TechnicianCalendarClient({
   const [newTaskDueDate, setNewTaskDueDate] = useState(toLocalDateString(new Date()));
   const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
   const [newTaskAssigneeId, setNewTaskAssigneeId] = useState(currentUserId || "");
+  const [newTaskAdditionalAssigneeIds, setNewTaskAdditionalAssigneeIds] = useState<string[]>([]);
   const [selectedTaskCategory, setSelectedTaskCategory] = useState<
     | "SPONSORING"
     | "SHOOTING"
@@ -365,12 +369,13 @@ export function TechnicianCalendarClient({
         return false;
       }
       // 4. Assignee Filter
+      const assignedIds = getTaskAssigneeIds(t);
       if (assigneeFilter === "MINE") {
-        if (t.assigneeId !== currentUserId) return false;
+        if (!currentUserId || !assignedIds.includes(currentUserId)) return false;
       } else if (assigneeFilter === "UNASSIGNED") {
-        if (t.assigneeId) return false;
+        if (assignedIds.length > 0) return false;
       } else if (assigneeFilter !== "ALL") {
-        if (t.assigneeId !== assigneeFilter) return false;
+        if (!assignedIds.includes(assigneeFilter)) return false;
       }
       // 5. Text Search
       if (search.trim()) {
@@ -380,12 +385,12 @@ export function TechnicianCalendarClient({
           (t.description && t.description.toLowerCase().includes(q)) ||
           t.project.client.companyName.toLowerCase().includes(q) ||
           (t.project.client.brandName && t.project.client.brandName.toLowerCase().includes(q)) ||
-          (t.assignee && t.assignee.name.toLowerCase().includes(q));
+          getTaskAssigneeNames(t, users).some((name) => name.toLowerCase().includes(q));
         if (!matches) return false;
       }
       return true;
     });
-  }, [tasks, packFilter, clientStatusFilter, statusFilter, assigneeFilter, search, currentUserId]);
+  }, [tasks, packFilter, clientStatusFilter, statusFilter, assigneeFilter, search, currentUserId, users]);
 
   // Overall KPIs
   const kpis = useMemo(() => {
@@ -541,42 +546,25 @@ export function TechnicianCalendarClient({
   };
 
   // Handle assignee change
-  const handleUpdateAssignee = async (taskId: string, assigneeId: string) => {
+  const handleUpdateAssignee = async (taskId: string, assigneeIds: string[]) => {
     setIsUpdating(true);
     setFeedback(null);
     try {
-      const res = await updateTaskAssigneeAction(taskId, assigneeId === "NONE" ? null : assigneeId);
+      const res = await updateTaskAssigneeAction(taskId, assigneeIds[0] || null, assigneeIds);
       if (res.success) {
-        const assignedUser = users.find((u) => u.id === assigneeId) || null;
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.id === taskId
-              ? {
-                  ...t,
-                  assigneeId: assigneeId === "NONE" ? null : assigneeId,
-                  assignee: assignedUser
-                    ? { id: assignedUser.id, name: assignedUser.name, role: assignedUser.role }
-                    : null,
-                }
-              : t
-          )
-        );
-        if (selectedTask && selectedTask.id === taskId) {
-          setSelectedTask((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  assigneeId: assigneeId === "NONE" ? null : assigneeId,
-                  assignee: assignedUser
-                    ? { id: assignedUser.id, name: assignedUser.name, role: assignedUser.role }
-                    : null,
-                }
-              : null
-          );
-        }
+        const assignedUser = users.find((u) => u.id === res.task.assigneeId) || null;
+        const changes = {
+          assigneeId: res.task.assigneeId,
+          additionalAssigneeIds: res.task.additionalAssigneeIds || [],
+          assignee: assignedUser
+            ? { id: assignedUser.id, name: assignedUser.name, role: assignedUser.role }
+            : null,
+        };
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, ...changes } : t)));
+        setSelectedTask((prev) => (prev && prev.id === taskId ? { ...prev, ...changes } : prev));
         setFeedback({
           type: "success",
-          text: `Assignation mise à jour avec succès.`,
+          text: "Assignation mise à jour avec succès.",
         });
       }
     } catch (err: any) {
@@ -619,7 +607,10 @@ export function TechnicianCalendarClient({
         description: fullDescription || undefined,
         priority: newTaskPriority,
         dueDate: newTaskDueDate,
-        assigneeId: newTaskAssigneeId || undefined,
+        assigneeIds: getTaskAssigneeIds({
+          assigneeId: newTaskAssigneeId,
+          additionalAssigneeIds: newTaskAdditionalAssigneeIds,
+        }),
         domain,
       });
 
@@ -632,6 +623,7 @@ export function TechnicianCalendarClient({
         setNewTaskTitle("");
         setNewTaskDescription("");
         setSubjectHook("");
+        setNewTaskAdditionalAssigneeIds([]);
         setSelectedTaskCategory("CUSTOM");
         router.refresh();
       }
@@ -1450,6 +1442,7 @@ export function TechnicianCalendarClient({
                   onSelect={() => setSelectedTask(t)}
                   onStatusChange={handleUpdateStatus}
                   getDeliverableIcon={getDeliverableIcon}
+                  users={users}
                 />
               ))}
             </div>
@@ -1473,6 +1466,7 @@ export function TechnicianCalendarClient({
                   onSelect={() => setSelectedTask(t)}
                   onStatusChange={handleUpdateStatus}
                   getDeliverableIcon={getDeliverableIcon}
+                  users={users}
                 />
               ))}
             </div>
@@ -1558,6 +1552,7 @@ export function TechnicianCalendarClient({
                           onSelect={() => setSelectedTask(t)}
                           onStatusChange={handleUpdateStatus}
                           getDeliverableIcon={getDeliverableIcon}
+                  users={users}
                         />
                       ))}
                     </div>
@@ -1887,23 +1882,15 @@ export function TechnicianCalendarClient({
                 </p>
               </div>
 
-              <div>
-                <span className="text-neutral-500 text-[10px] uppercase font-bold">Technicien assigné</span>
-                <select
-                  value={selectedTask.assigneeId || "NONE"}
-                  onChange={(e) => handleUpdateAssignee(selectedTask.id, e.target.value)}
-                  disabled={isUpdating}
-                  className="w-full mt-0.5 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1 text-xs text-neutral-200 focus:outline-hidden focus:border-emerald-500"
-                >
-                  <option value="NONE">Non assigné</option>
-                  {users.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      👤 {u.name} ({u.role})
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
+
+            <CalendarAssigneeEditor
+              key={selectedTask.id}
+              task={selectedTask}
+              users={users}
+              disabled={isUpdating}
+              onSave={(ids) => handleUpdateAssignee(selectedTask.id, ids)}
+            />
 
             {/* Fast status switcher */}
             <div>
@@ -2230,23 +2217,18 @@ export function TechnicianCalendarClient({
               </div>
             </div>
 
-            <div>
-              <label className="block text-neutral-300 font-semibold mb-1">
-                Technicien responsable
-              </label>
-              <select
-                value={newTaskAssigneeId}
-                onChange={(e) => setNewTaskAssigneeId(e.target.value)}
-                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-hidden focus:border-emerald-500"
-              >
-                <option value="">Non assigné</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    👤 {u.name} ({u.role})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <TaskAssigneePicker
+              users={users}
+              value={getTaskAssigneeIds({
+                assigneeId: newTaskAssigneeId,
+                additionalAssigneeIds: newTaskAdditionalAssigneeIds,
+              })}
+              onChange={(ids) => {
+                setNewTaskAssigneeId(ids[0] || "");
+                setNewTaskAdditionalAssigneeIds(ids.slice(1));
+              }}
+              disabled={isCreatingTask}
+            />
 
             <div>
               <label className="block text-neutral-300 font-semibold mb-1">
@@ -2292,13 +2274,50 @@ export function TechnicianCalendarClient({
 /**
  * Single Task Card component reused across Agenda and Grouped views
  */
+function CalendarAssigneeEditor({
+  task,
+  users,
+  disabled,
+  onSave,
+}: {
+  task: TechnicianCalendarTask;
+  users: { id: string; name: string; role: string }[];
+  disabled: boolean;
+  onSave: (ids: string[]) => Promise<void>;
+}) {
+  const saved = getTaskAssigneeIds(task);
+  const [draft, setDraft] = useState<string[]>(saved);
+  const changed = !sameTaskAssignees(draft, saved);
+  const options = [
+    ...users,
+    ...(task.assignee && !users.some((u) => u.id === task.assignee!.id) ? [task.assignee] : []),
+  ];
+  return (
+    <div className="space-y-2">
+      <TaskAssigneePicker users={options} value={draft} onChange={setDraft} disabled={disabled} />
+      {changed && (
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={() => setDraft(saved)}>
+            Annuler
+          </Button>
+          <Button type="button" size="sm" disabled={disabled} onClick={() => onSave(draft)}>
+            {disabled ? "Enregistrement..." : "Enregistrer les collaborateurs"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TaskCard({
   task,
+  users,
   onSelect,
   onStatusChange,
   getDeliverableIcon,
 }: {
   task: TechnicianCalendarTask;
+  users: { id: string; name: string }[];
   onSelect: () => void;
   onStatusChange: (id: string, status: TaskStatus) => void;
   getDeliverableIcon: (t: string, d?: string | null) => React.ReactNode;
@@ -2367,8 +2386,11 @@ function TaskCard({
 
         <div className="flex items-center gap-1">
           <User className="w-3.5 h-3.5 text-neutral-500" />
-          <span className="truncate max-w-[100px] font-medium text-neutral-300">
-            {task.assignee?.name || "Non assigné"}
+          <span
+            className="truncate max-w-[160px] font-medium text-neutral-300"
+            title={getTaskAssigneeNames(task, users).join(", ") || "Non assigné"}
+          >
+            {getTaskAssigneeNames(task, users).join(", ") || "Non assigné"}
           </span>
         </div>
       </div>

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { getTaskAssigneeIds, splitTaskAssignees, taskAssignedTo } from "@/lib/taskAssignees";
 import { requireAuth, hashPassword, verifyPassword } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import {
@@ -248,6 +249,11 @@ export async function getCollaboratorsListAction(filters: CollaboratorFilterPara
     orderBy: { createdAt: "desc" },
   });
 
+  const sharedTasks = await prisma.projectTask.findMany({
+    where: { additionalAssigneeIds: { hasSome: users.map((u) => u.id) } },
+    select: { assigneeId: true, additionalAssigneeIds: true },
+  });
+
   return users.map((u) => ({
     id: u.id,
     name: u.name,
@@ -272,7 +278,12 @@ export async function getCollaboratorsListAction(filters: CollaboratorFilterPara
           hireDate: u.employee.hireDate.toISOString(),
         }
       : null,
-    counts: u._count,
+    counts: {
+      ...u._count,
+      assignedTasks:
+        u._count.assignedTasks +
+        sharedTasks.filter((t) => t.assigneeId !== u.id && t.additionalAssigneeIds.includes(u.id)).length,
+    },
   }));
 }
 
@@ -749,10 +760,16 @@ export async function deleteCollaboratorAction(userId: string, adminPassword: st
     where: { assignedToId: userId },
     data: { assignedToId: null },
   });
-  await prisma.projectTask.updateMany({
-    where: { assigneeId: userId },
-    data: { assigneeId: null },
+  const assignedTasks = await prisma.projectTask.findMany({
+    where: taskAssignedTo(userId),
+    select: { id: true, assigneeId: true, additionalAssigneeIds: true },
   });
+  for (const task of assignedTasks) {
+    await prisma.projectTask.update({
+      where: { id: task.id },
+      data: splitTaskAssignees(getTaskAssigneeIds(task).filter((id) => id !== userId)),
+    });
+  }
 
   await prisma.user.update({
     where: { id: userId },

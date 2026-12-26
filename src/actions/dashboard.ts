@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { taskAssignedTo } from "@/lib/taskAssignees";
 import { requireAuth } from "@/lib/auth";
 import { ProspectStatus, ClientStatus, TaskStatus, TaskPriority } from "@prisma/client";
 import {
@@ -284,7 +285,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResult> {
   })();
 
   const isTechLead = user.role === "TECH_LEAD";
-  const taskFilter = isTechLead ? {} : { assigneeId: user.id };
+  const taskFilter = isTechLead ? {} : taskAssignedTo(user.id);
 
   const [
     totalProspects,

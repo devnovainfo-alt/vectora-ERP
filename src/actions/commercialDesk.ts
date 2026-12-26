@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { taskAssignedTo } from "@/lib/taskAssignees";
 import { requireAuth } from "@/lib/auth";
 import { CallResult, FollowUpStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -165,7 +166,7 @@ export async function getCommercialDeskData() {
       where: {
         domain: "COMMERCIAL",
         status: { notIn: ["VALIDATED", "COMPLETED"] },
-        ...(manager ? {} : { assigneeId: user.id }),
+        ...(manager ? {} : taskAssignedTo(user.id)),
       },
       select: {
         id: true,

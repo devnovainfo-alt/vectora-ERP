@@ -38,6 +38,7 @@ import {
 } from "@/actions/appointments";
 import { createTaskAction } from "@/actions/production";
 import { CalendarTaskDetails } from "@/components/appointments/CalendarTaskDetails";
+import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
 import { convertProspectToClient, searchProspectPickerAction } from "@/actions/prospects";
 import {
   CustomOfferConfigurator,
@@ -215,6 +216,7 @@ export function AppointmentsClient({
   const [tasks, setTasks] = useState<CalendarTaskItem[]>(calendarTasks);
   const [selectedTask, setSelectedTask] = useState<CalendarTaskItem | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
+  const [taskAssigneeIds, setTaskAssigneeIds] = useState<string[]>([]);
   const [taskClientId, setTaskClientId] = useState("");
   const [taskFeedback, setTaskFeedback] = useState<string | null>(null);
   const [taskSaving, setTaskSaving] = useState(false);
@@ -996,6 +998,7 @@ export function AppointmentsClient({
         clientId,
         title: taskTitle.trim(),
         dueDate: due,
+        assigneeIds: taskAssigneeIds,
         description: `Tâche ajoutée depuis le rendez-vous « ${selectedAppointment.title} ».`,
         domain: isCommercial ? "COMMERCIAL" : "TECH",
       });
@@ -1014,6 +1017,7 @@ export function AppointmentsClient({
           ...prev,
         ]);
         setTaskTitle("");
+        setTaskAssigneeIds([]);
         setTaskFeedback("Tâche ajoutée au calendrier.");
         router.refresh();
       }
@@ -2630,6 +2634,12 @@ export function AppointmentsClient({
                     {taskSaving ? "Ajout..." : "Ajouter la tâche"}
                   </Button>
                 </div>
+                <TaskAssigneePicker
+                  users={salesUsers || []}
+                  value={taskAssigneeIds}
+                  onChange={setTaskAssigneeIds}
+                  disabled={taskSaving}
+                />
                 {taskFeedback && <p className="text-[11px] text-cyan-300">{taskFeedback}</p>}
                 {tasks.filter((task) => calendarTaskDate(task) === toLocalDateString(selectedAppointment.startTime) && (!selectedAppointment.client || task.clientId === selectedAppointment.client.id)).length > 0 && (
                   <div className="space-y-1">

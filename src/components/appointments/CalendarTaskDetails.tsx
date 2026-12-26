@@ -9,7 +9,8 @@ import {
 } from "@/actions/calendarTasks";
 import { updateTaskStatusAction } from "@/actions/production";
 import { formatDate, toLocalDateString } from "@/lib/utils";
-import { ROLES } from "@/lib/constants";
+import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
+import { sameTaskAssignees } from "@/lib/taskAssignees";
 
 type Details = Extract<Awaited<ReturnType<typeof getCalendarTaskDetails>>, { success: true }>["task"];
 type Collaborator = { id: string; name: string; role?: string };
@@ -42,7 +43,7 @@ export function CalendarTaskDetails({
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
-  const [assigneeId, setAssigneeId] = useState("");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [date, setDate] = useState(toLocalDateString(task.dueDate || task.createdAt));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +76,7 @@ export function CalendarTaskDetails({
     setTitle(details.title);
     setDescription(details.description);
     setPriority(details.priority);
-    setAssigneeId(details.assigneeId);
+    setAssigneeIds(details.assignees.map((a) => a.id));
     setDate(currentDate);
     setError(null);
     setMessage(null);
@@ -104,7 +105,7 @@ export function CalendarTaskDetails({
               title: title.trim(),
               ...(description !== details.description ? { description } : {}),
               priority,
-              assigneeId,
+              ...(!sameTaskAssignees(assigneeIds, details.assignees.map((a) => a.id)) ? { assigneeIds } : {}),
               ...(date !== currentDate ? { dueDate: date } : {}),
             }
       );
@@ -183,7 +184,7 @@ export function CalendarTaskDetails({
             {details ? (
               <>
                 <p>
-                  <span className="text-neutral-400">Collaborateur assigné : </span>
+                  <span className="text-neutral-400">Collaborateurs assignés : </span>
                   {details.assigneeName || "Non assigné"}
                 </p>
                 <p>
@@ -241,21 +242,15 @@ export function CalendarTaskDetails({
                     className={fieldClass}
                   />
                 </label>
-                <label className="block space-y-1 text-xs font-medium text-neutral-300">
-                  <span>Collaborateur assigné</span>
-                  <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={fieldClass}>
-                    <option value="">Non assigné</option>
-                    {details?.assigneeId && !users.some((user) => user.id === details.assigneeId) && (
-                      <option value={details.assigneeId}>{details.assigneeName || "Collaborateur actuel"}</option>
-                    )}
-                    {users.map((user) => (
-                      <option key={user.id} value={user.id}>
-                        {user.name}
-                        {user.role ? ` (${ROLES[user.role as keyof typeof ROLES] || user.role})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <TaskAssigneePicker
+                  users={[
+                    ...users,
+                    ...(details?.assignees || []).filter((a) => !users.some((u) => u.id === a.id)),
+                  ]}
+                  value={assigneeIds}
+                  onChange={setAssigneeIds}
+                  disabled={saving}
+                />
                 <label className="block space-y-1 text-xs font-medium text-neutral-300">
                   <span>Priorité</span>
                   <select
