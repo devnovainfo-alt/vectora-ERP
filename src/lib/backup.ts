@@ -45,7 +45,7 @@ export async function createFullDatabaseBackup(): Promise<BackupResult> {
 
   try {
     const tablesToBackup = [
-      "user", "prospect", "client", "call", "appointment", "followUp",
+      "user", "prospect", "client", "call", "appointment", "followUp", "calendarCommercialContact",
       "project", "projectTask", "document", "invoice", "invoiceItem",
       "payment", "paymentSchedule", "sponsorCampaign", "employee",
       "attendance", "leaveRequest", "commissionRule", "commission",
