@@ -76,7 +76,6 @@ const ERP_PAGES = [
   { title: "Relances", description: "Planning des relances et étapes de suivi", link: "/relances", category: "Commercial", keywords: ["relances", "suivi", "followup", "etapes"] },
   { title: "Clients", description: "Portefeuille clients, contrats et abonnements", link: "/clients", category: "Commercial", keywords: ["clients", "abonnements", "packs", "contrats", "portefeuille"] },
   { title: "Projets Web & Mobile", description: "Production technique, sites et applications", link: "/projets", category: "Production", keywords: ["projets", "web", "mobile", "applications", "sites", "dev"] },
-  { title: "Abonnements", description: "Packs Starter+, Silver+, Gold+ et sur-mesure", link: "/abonnements", category: "Production", keywords: ["abonnements", "packs", "starter", "silver", "gold", "forfaits"] },
   { title: "Production & Kanban", description: "Gestion des tâches et flux de travail", link: "/production", category: "Production", keywords: ["production", "kanban", "taches", "workflow"] },
   { title: "Finance & Encaissements", description: "Suivi des paiements, BaridiMob et caisse", link: "/finance", category: "Finance", keywords: ["finance", "paiements", "encaissements", "baridimob", "caisse"] },
   { title: "Facturation", description: "Devis, factures proforma et règlements", link: "/facturation", category: "Finance", keywords: ["facturation", "factures", "devis", "proforma", "reglements"] },
