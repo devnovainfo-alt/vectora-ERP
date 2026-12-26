@@ -79,6 +79,7 @@ namespace VectoraAgenda
 
             Title = "Vectora Agenda";
             WindowStyle = WindowStyle.None;
+            ShowInTaskbar = false;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
             FontFamily = new FontFamily("Segoe UI");
@@ -178,7 +179,13 @@ namespace VectoraAgenda
 
             SourceInitialized += delegate
             {
-                var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+                IntPtr handle = new WindowInteropHelper(this).Handle;
+                const int GWL_EXSTYLE = -20;
+                const int WS_EX_TOOLWINDOW = 0x00000080;
+                const int WS_EX_APPWINDOW = 0x00040000;
+                int style = GetWindowLong(handle, GWL_EXSTYLE);
+                SetWindowLong(handle, GWL_EXSTYLE, (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+                var source = HwndSource.FromHwnd(handle);
                 if (source != null) source.AddHook(WindowHook);
             };
             Loaded += delegate
@@ -187,10 +194,24 @@ namespace VectoraAgenda
                 tasksView.Show();
                 if (token != "") SyncAll();
             };
-            Closing += delegate { SaveSettings(); };
+            StateChanged += delegate
+            {
+                if (WindowState == WindowState.Minimized) HideWidget();
+            };
+            Application.Current.SessionEnding += OnSessionEnding;
+            Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e)
+            {
+                SaveSettings();
+                if (!exiting)
+                {
+                    e.Cancel = true;
+                    HideWidget();
+                }
+            };
             Closed += delegate
             {
                 closed = true;
+                if (Application.Current != null) Application.Current.SessionEnding -= OnSessionEnding;
                 generation++;
                 timer.Stop();
                 if (tasksView != null) tasksView.Dispose();
@@ -277,8 +298,12 @@ namespace VectoraAgenda
             }, "#5558D6", "#FFFFFF");
             pin.Margin = new Thickness(0, 0, 3, 0);
             actions.Children.Add(pin);
-            actions.Children.Add(UI.Button("—", "Réduire", delegate { WindowState = WindowState.Minimized; }, "Transparent", "#FFFFFF"));
-            actions.Children.Add(UI.Button("×", "Fermer", delegate { Close(); }, "Transparent", "#FFFFFF"));
+            var minimize = UI.Button("—", "Réduire", delegate { HideWidget(); }, "Transparent", "#FFFFFF");
+            minimize.ToolTip = "Masquer en arrière-plan";
+            actions.Children.Add(minimize);
+            var hide = UI.Button("×", "Fermer", delegate { HideWidget(); }, "Transparent", "#FFFFFF");
+            hide.ToolTip = "Masquer en arrière-plan";
+            actions.Children.Add(hide);
             Grid.SetColumn(actions, 1);
             grid.Children.Add(actions);
 
@@ -347,11 +372,36 @@ namespace VectoraAgenda
             var menu = new System.Windows.Forms.ContextMenuStrip();
             menu.Items.Add("Afficher le widget", null, delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); });
             menu.Items.Add("Actualiser", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { if (token != "") SyncAll(); })); });
-            menu.Items.Add("Quitter", null, delegate { Dispatcher.BeginInvoke(new Action(Close)); });
+            menu.Items.Add("Quitter", null, delegate { Dispatcher.BeginInvoke(new Action(ExitWidget)); });
             tray.ContextMenuStrip = menu;
+            tray.MouseClick += delegate(object sender, System.Windows.Forms.MouseEventArgs e)
+            {
+                if (e.Button == System.Windows.Forms.MouseButtons.Left)
+                    Dispatcher.BeginInvoke(new Action(ShowWidget));
+            };
             tray.DoubleClick += delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); };
             tray.BalloonTipClicked += delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); };
             tray.Visible = true;
+        }
+
+        bool exiting;
+
+        void HideWidget()
+        {
+            if (closed) return;
+            SaveSettings();
+            Hide();
+        }
+
+        void ExitWidget()
+        {
+            exiting = true;
+            Close();
+        }
+
+        void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+        {
+            exiting = true;
         }
 
         void ShowWidget()
@@ -434,7 +484,8 @@ namespace VectoraAgenda
                     Process.Start(new ProcessStartInfo(Store.InstalledExe, "--uninstall") { UseShellExecute = true });
                 }, null);
             }
-            Menu(menu, "Quitter", delegate { Close(); }, null);
+            Menu(menu, "Masquer en arrière-plan", delegate { HideWidget(); }, null);
+            Menu(menu, "Quitter", delegate { ExitWidget(); }, null);
             menu.PlacementTarget = anchor;
             menu.Placement = PlacementMode.Top;
             menu.IsOpen = true;
@@ -460,6 +511,12 @@ namespace VectoraAgenda
 
         [DllImport("user32.dll")]
         static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        static extern int GetWindowLong(IntPtr hWnd, int index);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        static extern int SetWindowLong(IntPtr hWnd, int index, int value);
 
         IntPtr WindowHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
@@ -501,7 +558,7 @@ namespace VectoraAgenda
         void Tick()
         {
             if (closed) return;
-            if (exitEvent.WaitOne(0)) { Close(); return; }
+            if (exitEvent.WaitOne(0)) { ExitWidget(); return; }
             if (showEvent.WaitOne(0)) ShowWidget();
             if (tasksShowEvent.WaitOne(0)) { SwitchView(true); ShowWidget(); }
             if (calendarShowEvent.WaitOne(0)) { SwitchView(false); ShowWidget(); }
