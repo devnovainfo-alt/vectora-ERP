@@ -1915,6 +1915,12 @@ html.light:not(.glass) .text-gradient-brand {
   -webkit-backdrop-filter: blur(18px);
 }
 
+@media (min-width: 1024px) {
+  body[data-remarks-open="true"] main {
+    padding-right: 380px;
+  }
+}
+
 html.glass .remarks-sidebar,
 [data-theme="glass"] .remarks-sidebar {
   background: rgba(255, 255, 255, 0.72);
