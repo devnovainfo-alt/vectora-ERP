@@ -21,6 +21,9 @@ export default async function ParametresSectionPage({
   }
 
   const { section } = await params;
+  if (section === "notifications") {
+    redirect("/parametres/pointages");
+  }
   const meta = SETTINGS_BY_SLUG[section];
   if (!meta) {
     notFound();
@@ -48,8 +51,6 @@ export default async function ParametresSectionPage({
       standalone
       sectionTitle={meta.title}
       sectionDescription={meta.description}
-      notificationRoutings={(data as any).notificationRoutings || []}
-      notificationRoutingDefaults={(data as any).notificationRoutingDefaults}
       directionAccessConfigs={(data as any).directionAccessConfigs || []}
     />
   );

@@ -7,12 +7,6 @@ import { revalidatePath } from "next/cache";
 import type { SettingsTabKey } from "@/lib/settings-routes";
 import { loadOutreachTemplates } from "@/lib/agency-outreach";
 import { DEFAULT_OUTREACH_TEMPLATES } from "@/lib/outreach-templates";
-import {
-  DEFAULT_NOTIFICATION_ROUTING_EMAILS,
-  NOTIFICATION_CATEGORY_LABELS,
-  ROLE_NOTIFICATION_DEFAULTS,
-  type NotificationCategory,
-} from "@/lib/notification-routing";
 
 const AGENCY_CONFIG = {
   name: "Vectora Digital Agency",
@@ -22,12 +16,6 @@ const AGENCY_CONFIG = {
   currency: "DA (Dinar Algérien)",
   defaultVatRate: 0,
   baridiMobRip: "00799999002233445521",
-};
-
-const NOTIFICATION_ROUTING_DEFAULTS = {
-  defaultEmails: DEFAULT_NOTIFICATION_ROUTING_EMAILS,
-  roleDefaults: ROLE_NOTIFICATION_DEFAULTS,
-  categoryLabels: NOTIFICATION_CATEGORY_LABELS,
 };
 
 const USER_SELECT = {
@@ -86,16 +74,6 @@ function emptySettingsData() {
     },
     agencyConfig: AGENCY_CONFIG,
     outreachTemplates: DEFAULT_OUTREACH_TEMPLATES,
-    notificationRoutings: [] as Array<{
-      id: string;
-      label: string;
-      email: string;
-      role: Role | null;
-      categories: string[];
-      isActive: boolean;
-      createdAt: string | null;
-    }>,
-    notificationRoutingDefaults: NOTIFICATION_ROUTING_DEFAULTS,
     directionAccessConfigs: [] as Array<{
       id: string;
       profileId: string;
@@ -257,27 +235,6 @@ export async function getSettingsDataAction(section: SettingsTabKey = "ATTENDANC
       todayLates,
       todayAbsents,
     };
-  }
-
-  if (section === "NOTIFICATIONS") {
-    let notificationRoutings: any[] = [];
-    try {
-      notificationRoutings = await (prisma as any).notificationEmailRouting.findMany({
-        orderBy: { createdAt: "desc" },
-      });
-    } catch (err) {
-      console.warn("NotificationEmailRouting table unavailable:", err);
-      notificationRoutings = [];
-    }
-    data.notificationRoutings = (notificationRoutings || []).map((r: any) => ({
-      id: r.id,
-      label: r.label || "",
-      email: r.email,
-      role: r.role || null,
-      categories: Array.isArray(r.categories) ? r.categories : [],
-      isActive: !!r.isActive,
-      createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
-    }));
   }
 
   if (section === "AGENCY") {
@@ -546,141 +503,6 @@ export async function updateCommissionRuleAction(
   revalidatePath("/parametres");
   return { success: true };
 }
-
-export async function createNotificationRoutingAction(data: {
-  label?: string;
-  email: string;
-  role?: Role | null;
-  categories: NotificationCategory[];
-  isActive?: boolean;
-}) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "ADMIN") {
-    throw new Error("Permission refusée");
-  }
-
-  const email = (data.email || "").trim().toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error("Adresse e-mail invalide");
-  }
-
-  const categories = Array.from(new Set((data.categories || []).filter(Boolean)));
-  if (categories.length === 0) {
-    throw new Error("Sélectionnez au moins un type de notification");
-  }
-
-  try {
-    const created = await (prisma as any).notificationEmailRouting.create({
-      data: {
-        label: data.label?.trim() || null,
-        email,
-        role: data.role || null,
-        categories,
-        isActive: data.isActive !== false,
-      },
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        userId: user.id,
-        action: "CREATE_NOTIFICATION_ROUTING",
-        module: "SETTINGS",
-        entityId: created.id,
-        details: JSON.stringify({ email, role: data.role || null, categories }),
-      },
-    });
-
-    revalidatePath("/parametres");
-    return { success: true, id: created.id };
-  } catch (err: any) {
-    const msg = err?.message || "Erreur lors de l'enregistrement";
-    if (msg.includes("notificationEmailRouting") || msg.includes("does not exist")) {
-      throw new Error("La table de routage des notifications n'existe pas encore. Appliquez la migration Prisma (db push) puis réessayez.");
-    }
-    throw new Error(msg);
-  }
-}
-
-export async function updateNotificationRoutingAction(
-  id: string,
-  data: Partial<{
-    label: string;
-    email: string;
-    role: Role | null;
-    categories: NotificationCategory[];
-    isActive: boolean;
-  }>
-) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "ADMIN") {
-    throw new Error("Permission refusée");
-  }
-
-  const updateData: any = {};
-  if (data.label !== undefined) updateData.label = data.label?.trim() || null;
-  if (data.email !== undefined) {
-    const email = data.email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Adresse e-mail invalide");
-    updateData.email = email;
-  }
-  if (data.role !== undefined) updateData.role = data.role || null;
-  if (data.categories !== undefined) {
-    const categories = Array.from(new Set((data.categories || []).filter(Boolean)));
-    if (categories.length === 0) throw new Error("Sélectionnez au moins un type de notification");
-    updateData.categories = categories;
-  }
-  if (data.isActive !== undefined) updateData.isActive = data.isActive;
-
-  try {
-    await (prisma as any).notificationEmailRouting.update({ where: { id }, data: updateData });
-    await prisma.auditLog.create({
-      data: {
-        userId: user.id,
-        action: "UPDATE_NOTIFICATION_ROUTING",
-        module: "SETTINGS",
-        entityId: id,
-        details: JSON.stringify(updateData),
-      },
-    });
-    revalidatePath("/parametres");
-    return { success: true };
-  } catch (err: any) {
-    const msg = err?.message || "Erreur lors de la mise à jour";
-    if (msg.includes("notificationEmailRouting") || msg.includes("does not exist")) {
-      throw new Error("La table de routage des notifications n'existe pas encore. Appliquez la migration Prisma (db push).");
-    }
-    throw new Error(msg);
-  }
-}
-
-export async function deleteNotificationRoutingAction(id: string) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "ADMIN") {
-    throw new Error("Permission refusée");
-  }
-
-  try {
-    await (prisma as any).notificationEmailRouting.delete({ where: { id } });
-    await prisma.auditLog.create({
-      data: {
-        userId: user.id,
-        action: "DELETE_NOTIFICATION_ROUTING",
-        module: "SETTINGS",
-        entityId: id,
-        details: JSON.stringify({ id }),
-      },
-    });
-    revalidatePath("/parametres");
-    return { success: true };
-  } catch (err: any) {
-    const msg = err?.message || "Erreur lors de la suppression";
-    if (msg.includes("notificationEmailRouting") || msg.includes("does not exist")) {
-      throw new Error("La table de routage des notifications n'existe pas encore. Appliquez la migration Prisma (db push).");
-    }
-    throw new Error(msg);
-  }
-}
-
 
 /** Enregistre la configuration d'accès d'un profil Direction principale (pages CRM + participation). */
 export async function saveDirectionAccessConfigAction(data: {
