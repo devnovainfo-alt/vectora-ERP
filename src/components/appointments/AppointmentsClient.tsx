@@ -1457,7 +1457,7 @@ export function AppointmentsClient({
                         : "bg-neutral-950/70 border-neutral-800/80 hover:border-neutral-700"
                       : "bg-neutral-950/30 border-neutral-900/60 opacity-40 hover:opacity-75"
                   }`}
-                  title={`Cliquer pour voir les rendez-vous du ${dayItem.dateStr}`}
+                  title={`Cliquer pour voir les tâches et rendez-vous du ${dayItem.dateStr}`}
                 >
                   {/* Top Day Header */}
                   <div className="flex items-center justify-between">
@@ -1475,7 +1475,7 @@ export function AppointmentsClient({
                             ? "text-neutral-200 hover:bg-neutral-800"
                             : "text-neutral-500 hover:bg-neutral-900"
                         }`}
-                        title={`Voir les rendez-vous du ${dayItem.dateStr}`}
+                        title={`Voir les tâches du ${dayItem.dateStr}`}
                       >
                         {dayNum}
                       </button>
@@ -1586,9 +1586,16 @@ export function AppointmentsClient({
                       </button>
                     ))}
                     {dayItem.tasks.length > 2 && (
-                      <div className="text-[9px] font-bold text-cyan-300 text-center">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenDayDetails(dayItem.dateStr);
+                        }}
+                        className="w-full text-[9px] font-bold text-cyan-300 text-center cursor-pointer"
+                      >
                         +{dayItem.tasks.length - 2} tâches
-                      </div>
+                      </button>
                     )}
 
                     {dayItem.appointments.length > 4 && (
@@ -1791,12 +1798,8 @@ export function AppointmentsClient({
       <Modal
         isOpen={dayDetailsModalOpen}
         onClose={() => setDayDetailsModalOpen(false)}
-        title={selectedDayFormatted ? `Rendez-vous du ${selectedDayFormatted}` : "Rendez-vous du jour"}
-        description={
-          selectedDayAppointments.length === 0
-            ? "Aucun rendez-vous planifié pour cette journée"
-            : `${selectedDayAppointments.length} rendez-vous et relance(s) au programme`
-        }
+        title={selectedDayFormatted ? `Journée du ${selectedDayFormatted}` : "Journée sélectionnée"}
+        description={`${selectedDayTasks.length} tâche(s) et ${selectedDayAppointments.length} rendez-vous pour cette journée`}
         maxWidth="2xl"
       >
         <div className="space-y-4">
@@ -1844,10 +1847,12 @@ export function AppointmentsClient({
             )}
           </div>
 
-          {selectedDayTasks.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-cyan-300">Tâches du calendrier ({selectedDayTasks.length})</p>
-              {selectedDayTasks.map((task) => (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-cyan-300">Tâches du jour ({selectedDayTasks.length})</p>
+            {selectedDayTasks.length === 0 ? (
+              <p className="text-xs text-neutral-500 px-1">Aucune tâche pour cette journée.</p>
+            ) : (
+              selectedDayTasks.map((task) => (
                 <button
                   key={task.id}
                   type="button"
@@ -1856,10 +1861,11 @@ export function AppointmentsClient({
                 >
                   <span className="font-semibold">{task.title}</span>
                   {task.clientName && <span className="text-cyan-300/80"> — {task.clientName}</span>}
+                  <span className="block text-[10px] text-cyan-300/70 mt-0.5">{task.status}</span>
                 </button>
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
 
           {/* Liste des rendez-vous */}
           {selectedDayAppointments.length === 0 ? (
