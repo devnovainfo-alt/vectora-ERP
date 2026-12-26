@@ -43,7 +43,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     tab: "AGENCY",
     label: "Configuration Agence",
     title: "Identité Agence & RIB",
-    description: "Coordonnées de l'agence, fichier et message WhatsApp, et e-mail standard.",
+    description: "Coordonnées de l'agence, packs commerciaux, fichier et message WhatsApp, et e-mail standard.",
   },
   {
     slug: "audit",

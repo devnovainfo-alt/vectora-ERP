@@ -6,8 +6,10 @@ import {
   WEEKLY_QUOTAS_BY_OFFER,
   STRATEGIC_GOALS,
   generateAiEditorialPlan,
+  describeEditorialPack,
 } from "./aiContentGenerator";
 import { getResolvedGeminiApiKey } from "./aiConfig";
+import { loadPackCatalog } from "./packs-server";
 
 export interface GenerateWithGeminiParams {
   clientName: string;
@@ -44,6 +46,7 @@ export interface GeminiGenerationResult {
 export async function generateEditorialPlanWithGemini(
   params: GenerateWithGeminiParams
 ): Promise<GeminiGenerationResult> {
+  await loadPackCatalog();
   const apiKey = getResolvedGeminiApiKey(params.apiKey);
 
   // Si pas de clé Gemini, fallback propre et immédiat
@@ -122,38 +125,10 @@ Puis dans les publications, adapte le ton aux réseaux du client (${instagram ||
 - Réalités locales de ${wilaya || "Alger"} (dîner en famille, pause midi, BaridiMob, livraison, etc.)
 
 RÈGLES CONTRACTUELLES STRICTES SELON LE PACK (NE JAMAIS DÉVIER) :
-${
-  offerType === "STARTER"
-    ? `- Pack STARTER : Exactement 4 publications au total (1 par semaine).
-- FORMATS STRICTS : EXACTEMENT 2 Carrousels (slides 1 à 6) et 2 Maquettes graphiques (post statique). ZÉRO REELS VIDÉO.`
-    : offerType === "SILVER"
-    ? `- Pack SILVER : Exactement 8 publications au total (2 par semaine).
-- FORMATS STRICTS : EXACTEMENT 3 Carrousels + 3 Maquettes graphiques + 2 Vidéos Reels 9:16 (dont 1 Reel avec Voix Off).`
-    : offerType === "GOLD"
-    ? `- Pack GOLD : Exactement 12 publications au total (3 par semaine).
-- FORMATS STRICTS : EXACTEMENT 4 Carrousels + 4 Maquettes graphiques + 4 Vidéos Reels 9:16 (dont 2 Reels avec Voix Off).`
-    : `- Pack SUR-MESURE : 8 publications réparties sur 4 semaines.`
-}
+${describeEditorialPack(offerType).rules}
 
 STRUCTURE PAR SEMAINE OBLIGATOIRE :
-${
-  offerType === "STARTER"
-    ? `Semaine 1: 1 Maquette Design (STATIC_POST)
-Semaine 2: 1 Carrousel (CAROUSEL)
-Semaine 3: 1 Maquette Design (STATIC_POST)
-Semaine 4: 1 Carrousel (CAROUSEL)`
-    : offerType === "SILVER"
-    ? `Semaine 1: 1 Maquette (STATIC_POST) + 1 Carrousel (CAROUSEL)
-Semaine 2: 1 Reel avec Voix Off (REEL_9_16) + 1 Maquette (STATIC_POST)
-Semaine 3: 1 Carrousel (CAROUSEL) + 1 Maquette (STATIC_POST)
-Semaine 4: 1 Reel (REEL_9_16) + 1 Carrousel (CAROUSEL)`
-    : offerType === "GOLD"
-    ? `Semaine 1: 1 Maquette (STATIC_POST) + 1 Carrousel (CAROUSEL) + 1 Reel avec Voix Off (REEL_9_16)
-Semaine 2: 1 Maquette (STATIC_POST) + 1 Carrousel (CAROUSEL) + 1 Reel (REEL_9_16)
-Semaine 3: 1 Maquette (STATIC_POST) + 1 Carrousel (CAROUSEL) + 1 Reel avec Voix Off (REEL_9_16)
-Semaine 4: 1 Maquette (STATIC_POST) + 1 Carrousel (CAROUSEL) + 1 Reel (REEL_9_16)`
-    : `4 semaines avec 2 publications par semaine`
-}
+${describeEditorialPack(offerType).weeks}
 
 TON ET STYLE POUR L'ALGÉRIE :
 - Professionnel, moderne, accrocheur, adapté aux habitudes de consommation en Algérie.
@@ -289,10 +264,9 @@ Tu DOIS impérativement répondre UNIQUEMENT avec un objet JSON valide (sans tex
             ? "CAROUSEL"
             : "STATIC_POST";
 
-        // Pour STARTER: s'assurer qu'aucun REEL n'est retourné
         const finalFormat =
-          offerType === "STARTER" && pFormat === "REEL_9_16"
-            ? "CAROUSEL"
+          pFormat === "REEL_9_16" && quota.deliverables.reels === 0
+            ? quota.deliverables.carousels > 0 ? "CAROUSEL" : "STATIC_POST"
             : pFormat;
 
         return {

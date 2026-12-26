@@ -1,4 +1,5 @@
 "use client";
+import { usePacks } from "@/components/common/PacksProvider";
 
 import React, { useState, useMemo } from "react";
 import {
@@ -12,6 +13,7 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { OfferType } from "@prisma/client";
+import { OFFER_DETAILS } from "@/lib/constants";
 import { logActivityAction } from "@/actions/activities";
 import { updateProspectField } from "@/actions/prospects";
 import { sendProspectPresentationEmailAction } from "@/actions/prospectEmail";
@@ -107,6 +109,7 @@ export function ProspectAiEmailModal({
   onClose,
   prospect,
 }: ProspectAiEmailModalProps) {
+  usePacks();
   // Determine smart recommendation based on sector
   const defaultRecommendation = useMemo(() => {
     const s = (prospect?.sector || "").toLowerCase();
@@ -316,11 +319,13 @@ export function ProspectAiEmailModal({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {(
               [
-                { id: "STARTER", label: "Pack Starter", price: "9 000 DA" },
-                { id: "SILVER", label: "Pack Silver", price: "26 000 DA" },
-                { id: "GOLD", label: "Pack Gold", price: "42 000 DA" },
-                { id: "CUSTOM", label: "Sur-Mesure", price: "Devis" },
-              ] as const
+                ...(["STARTER", "SILVER", "GOLD"] as const).map((id) => ({
+                  id,
+                  label: OFFER_DETAILS[id].name,
+                  price: `${OFFER_DETAILS[id].monthlyPrice.toLocaleString("fr-FR")} DA`,
+                })),
+                { id: "CUSTOM" as const, label: OFFER_DETAILS.CUSTOM.name, price: OFFER_DETAILS.CUSTOM.monthlyPrice > 0 ? `${OFFER_DETAILS.CUSTOM.monthlyPrice.toLocaleString("fr-FR")} DA` : "Devis" },
+              ]
             ).map((p) => {
               const isSelected = selectedPack === p.id;
               return (

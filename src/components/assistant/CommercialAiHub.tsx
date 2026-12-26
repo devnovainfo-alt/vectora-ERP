@@ -407,9 +407,9 @@ Comment puis-je t'aider à maximiser tes signatures aujourd'hui ? Tu peux me pos
               {[
                 "Quelles sont mes priorités de la journée pour closer ?",
                 "Donne-moi un script d'appel pour une clinique médicale à Alger.",
-                "Comment répondre à un prospect qui dit que 35 000 DA c'est trop cher ?",
+                "Comment répondre à un prospect qui dit que le pack est trop cher ?",
                 "Rédige un message WhatsApp pour relancer un prospect pas encore convaincu.",
-                "Quels sont les arguments pour faire passer un client Starter vers Silver ?",
+                "Quels sont les arguments pour faire passer un client Starter+ vers Silver+ ?",
               ].map((suggestion, idx) => (
                 <button
                   key={idx}
@@ -672,7 +672,7 @@ Comment puis-je t'aider à maximiser tes signatures aujourd'hui ? Tu peux me pos
               <button
                 onClick={() =>
                   handleSendMessage(
-                    "Analyse mes 10 prospects qualifiés intéressés et dis-moi pour chacun quel pack (Starter, Silver ou Gold) leur proposer en priorité."
+                    "Analyse mes 10 prospects qualifiés intéressés et dis-moi pour chacun quel pack (Starter+, Silver+ ou Gold+) leur proposer en priorité."
                   )
                 }
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
@@ -937,7 +937,7 @@ Comment puis-je t'aider à maximiser tes signatures aujourd'hui ? Tu peux me pos
                       Préparez vos rendez-vous de closing
                     </p>
                     <p className="text-[11px] text-neutral-500 dark:text-neutral-400 max-w-sm">
-                      Générez une fiche complète avec les questions de découverte pour cerner les besoins du prospect et signer le pack Starter, Silver ou Gold.
+                      Générez une fiche complète avec les questions de découverte pour cerner les besoins du prospect et signer le pack Starter+, Silver+ ou Gold+.
                     </p>
                   </div>
                 )}
@@ -1114,7 +1114,7 @@ Comment puis-je t'aider à maximiser tes signatures aujourd'hui ? Tu peux me pos
                 </h3>
               </div>
               <p className="text-xs text-neutral-600 dark:text-neutral-400">
-                Transformez vos clients existants en comptes à plus forte valeur ajoutée (Starter → Silver → Gold).
+                Transformez vos clients existants en comptes à plus forte valeur ajoutée (Starter+ → Silver+ → Gold+).
               </p>
 
               {context.activeClients.length === 0 ? (

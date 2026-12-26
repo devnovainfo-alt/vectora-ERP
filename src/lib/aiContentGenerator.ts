@@ -1,4 +1,5 @@
 import { OfferType } from "@prisma/client";
+import { OFFER_DETAILS } from "@/lib/constants";
 
 export interface PublicationProposal {
   id: string;
@@ -82,11 +83,11 @@ export const WEEKLY_QUOTAS_BY_OFFER: Record<
   STARTER: {
     weekly: 1,
     monthly: 4,
-    label: "Pack Starter (1 pub / sem)",
+    label: "Pack Starter+ (1 pub / sem)",
     tagline: "Idéal pour débuter",
     badgeColor: "bg-blue-500/15 text-blue-300 border-blue-500/30",
-    details: "2 Carrousels + 2 Maquettes (SANS REELS)",
-    deliverables: { carousels: 2, maquettes: 2, reels: 0, voiceOver: 0 },
+    details: "2 Maquettes + 2 Reels",
+    deliverables: { carousels: 0, maquettes: 2, reels: 2, voiceOver: 0 },
     features: {
       tagline: "Idéal pour débuter",
       viewsTarget: "50K vues",
@@ -101,16 +102,16 @@ export const WEEKLY_QUOTAS_BY_OFFER: Record<
   SILVER: {
     weekly: 2,
     monthly: 8,
-    label: "Pack Silver (2 pubs / sem)",
+    label: "Pack Silver+ (2 pubs / sem)",
     tagline: "Bonne visibilité",
     badgeColor: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-    details: "3 Carrousels + 3 Maquettes + 2 Reels (1 Voix off)",
-    deliverables: { carousels: 3, maquettes: 3, reels: 2, voiceOver: 1 },
+    details: "4 Maquettes + 4 Reels (1 Voix off)",
+    deliverables: { carousels: 0, maquettes: 4, reels: 4, voiceOver: 1 },
     features: {
       tagline: "Bonne visibilité",
       viewsTarget: "600K vues",
-      shootingsPerYear: 3,
-      videoProPerYear: 3,
+      shootingsPerYear: 2,
+      videoProPerYear: 2,
       sponsorVideoPro: true,
       seoBase: true,
       googleCertification: true,
@@ -120,16 +121,16 @@ export const WEEKLY_QUOTAS_BY_OFFER: Record<
   GOLD: {
     weekly: 3,
     monthly: 12,
-    label: "Pack Gold (3 pubs / sem)",
+    label: "Pack Gold+ (3 pubs / sem)",
     tagline: "Forte présence",
     badgeColor: "bg-yellow-500/15 text-yellow-300 border-yellow-500/30",
-    details: "4 Carrousels + 4 Maquettes + 4 Reels (2 Voix off)",
-    deliverables: { carousels: 4, maquettes: 4, reels: 4, voiceOver: 2 },
+    details: "6 Maquettes + 6 Reels (3 Voix off)",
+    deliverables: { carousels: 0, maquettes: 6, reels: 6, voiceOver: 3 },
     features: {
       tagline: "Forte présence",
       viewsTarget: "1M vues",
-      shootingsPerYear: 5,
-      videoProPerYear: 5,
+      shootingsPerYear: 4,
+      videoProPerYear: 4,
       sponsorVideoPro: true,
       seoBase: true,
       googleCertification: true,
@@ -686,6 +687,50 @@ export const DYNAMIC_THEME_LIBRARY = [
   { pillar: "Moments de Partage", title: "Sourires, Émotions et Convivialité", description: "Mettre en lumière l'humain et les moments partagés au sein de l'établissement.", color: "from-amber-500 to-rose-500" },
 ];
 
+export type PlannedFormat = "STATIC_POST" | "CAROUSEL" | "REEL_9_16";
+
+export function buildWeeklyPlanStructure(offerType: OfferType): PlannedFormat[][] {
+  const d = (WEEKLY_QUOTAS_BY_OFFER[offerType] || WEEKLY_QUOTAS_BY_OFFER.STARTER).deliverables;
+  const remaining: Record<PlannedFormat, number> = {
+    STATIC_POST: d.maquettes,
+    CAROUSEL: d.carousels,
+    REEL_9_16: d.reels,
+  };
+  const order: PlannedFormat[] = ["STATIC_POST", "CAROUSEL", "REEL_9_16"];
+  const sequence: PlannedFormat[] = [];
+  while (order.some((format) => remaining[format] > 0)) {
+    for (const format of order) {
+      if (remaining[format] > 0) {
+        sequence.push(format);
+        remaining[format]--;
+      }
+    }
+  }
+  const weeks: PlannedFormat[][] = [[], [], [], []];
+  sequence.forEach((format, index) => {
+    const week = Math.min(3, Math.floor((index * 4) / sequence.length));
+    weeks[week].push(format);
+  });
+  return weeks;
+}
+
+export function describeEditorialPack(offerType: OfferType) {
+  const q = WEEKLY_QUOTAS_BY_OFFER[offerType] || WEEKLY_QUOTAS_BY_OFFER.STARTER;
+  const d = q.deliverables;
+  const names: Record<PlannedFormat, string> = {
+    STATIC_POST: "Maquette (STATIC_POST)",
+    CAROUSEL: "Carrousel (CAROUSEL)",
+    REEL_9_16: "Reel (REEL_9_16)",
+  };
+  return {
+    rules: `- ${q.label} : Exactement ${q.monthly} publications au total.
+- FORMATS STRICTS : EXACTEMENT ${d.carousels} Carrousels + ${d.maquettes} Maquettes graphiques + ${d.reels} Vidéos Reels 9:16 (dont ${Math.min(d.voiceOver, d.reels)} Reels avec Voix Off).`,
+    weeks: buildWeeklyPlanStructure(offerType)
+      .map((week, i) => `Semaine ${i + 1}: ${week.length ? week.map((f) => names[f]).join(" + ") : "Aucune publication"}`)
+      .join("\n"),
+  };
+}
+
 /**
  * Moteur principal de génération éditoriale IA par secteur et pack client
  * Calibré strictement sur les livrables contractuels des packs :
@@ -781,42 +826,7 @@ export function generateAiEditorialPlan(params: {
     ...GENERAL_SECTOR_KNOWLEDGE.reels,
   ];
 
-  // Structure des livrables par semaine selon le pack
-  // STARTER: 4 publications (Semaine 1: Maquette, Semaine 2: Carrousel, Semaine 3: Maquette, Semaine 4: Carrousel) -> 2 Maquettes + 2 Carrousels (ZÉRO REEL)
-  // SILVER: 8 publications (2 par semaine) -> 3 Carrousels + 3 Maquettes + 2 Reels
-  // GOLD: 12 publications (3 par semaine) -> 4 Carrousels + 4 Maquettes + 4 Reels
-  let weeklyPlanStructure: ("STATIC_POST" | "CAROUSEL" | "REEL_9_16")[][] = [];
-
-  if (offerType === "STARTER") {
-    weeklyPlanStructure = [
-      ["STATIC_POST"], // Semaine 1 : Maquette visuelle
-      ["CAROUSEL"],    // Semaine 2 : Carrousel 1
-      ["STATIC_POST"], // Semaine 3 : Maquette visuelle
-      ["CAROUSEL"],    // Semaine 4 : Carrousel 2
-    ];
-  } else if (offerType === "SILVER") {
-    weeklyPlanStructure = [
-      ["STATIC_POST", "CAROUSEL"],  // Semaine 1 (1 Maquette + 1 Carrousel)
-      ["REEL_9_16", "STATIC_POST"], // Semaine 2 (1 Reel + 1 Maquette)
-      ["CAROUSEL", "STATIC_POST"],  // Semaine 3 (1 Carrousel + 1 Maquette)
-      ["REEL_9_16", "CAROUSEL"],    // Semaine 4 (1 Reel + 1 Carrousel)
-    ];
-  } else if (offerType === "GOLD") {
-    weeklyPlanStructure = [
-      ["STATIC_POST", "CAROUSEL", "REEL_9_16"], // Semaine 1
-      ["STATIC_POST", "CAROUSEL", "REEL_9_16"], // Semaine 2
-      ["STATIC_POST", "CAROUSEL", "REEL_9_16"], // Semaine 3
-      ["STATIC_POST", "CAROUSEL", "REEL_9_16"], // Semaine 4
-    ];
-  } else {
-    // CUSTOM
-    weeklyPlanStructure = [
-      ["STATIC_POST", "CAROUSEL"],
-      ["STATIC_POST", "CAROUSEL"],
-      ["STATIC_POST", "CAROUSEL"],
-      ["STATIC_POST", "CAROUSEL"],
-    ];
-  }
+  const weeklyPlanStructure = buildWeeklyPlanStructure(offerType);
 
   const daysOfWeek = ["Mardi (18h)", "Jeudi (19h)", "Dimanche (20h)", "Lundi (12h30)", "Vendredi (16h)"];
   const publications: PublicationProposal[] = [];
@@ -824,6 +834,7 @@ export function generateAiEditorialPlan(params: {
   let maquetteIdx = seed * 3;
   let carouselIdx = seed * 3 + 1;
   let reelIdx = seed * 3 + 2;
+  let reelCount = 0;
 
   for (let week = 1; week <= 4; week++) {
     const weekFormats = weeklyPlanStructure[week - 1] || ["CAROUSEL"];
@@ -847,10 +858,7 @@ export function generateAiEditorialPlan(params: {
       } else {
         bp = reelsPool[reelIdx % reelsPool.length];
         reelIdx++;
-        // Quotas voix off : Silver = 1 voix off (semaine 2), Gold = 2 voix off (semaines 1 et 3)
-        const isVoiceOverReel =
-          (offerType === "SILVER" && week === 2) ||
-          (offerType === "GOLD" && (week === 1 || week === 3));
+        const isVoiceOverReel = reelCount++ < quotaConfig.deliverables.voiceOver;
         formatLabel = isVoiceOverReel
           ? "Reel 9:16 (30s avec Voix Off)"
           : "Reel 9:16 (30s dynamique)";
@@ -858,9 +866,7 @@ export function generateAiEditorialPlan(params: {
       }
 
       const isVoiceOver =
-        fmt === "REEL_9_16" &&
-        ((offerType === "SILVER" && week === 2) ||
-          (offerType === "GOLD" && (week === 1 || week === 3)));
+        fmt === "REEL_9_16" && formatLabel === "Reel 9:16 (30s avec Voix Off)";
 
       const daySuggestion = daysOfWeek[(week + pInWeek) % daysOfWeek.length];
       const title = bp.title.replace(/\{brand\}/g, displayName).replace(/\{wilaya\}/g, wilaya || "Alger");
@@ -901,13 +907,9 @@ export function generateAiEditorialPlan(params: {
   }
 
   const packSummary =
-    offerType === "STARTER"
-      ? "Pack Starter : 2 Carrousels & 2 Maquettes (SANS REELS)"
-      : offerType === "SILVER"
-      ? "Pack Silver : 3 Carrousels, 3 Maquettes, 2 Reels & 1 Voix off"
-      : offerType === "GOLD"
-      ? "Pack Gold : 4 Carrousels, 4 Maquettes, 4 Reels & 2 Voix off"
-      : "Pack Personnalisé Sur-Mesure";
+    offerType === "CUSTOM"
+      ? OFFER_DETAILS.CUSTOM.name
+      : `${(OFFER_DETAILS[offerType] || OFFER_DETAILS.STARTER).name} : ${quotaConfig.details}`;
 
   const strategicSummary = `Plan éditorial pour ${displayName} (${sector} - ${wilaya || "Algérie"}). Offre active : ${packSummary}. Quota garanti : ${weeklyQuota} publication(s)/semaine (${totalPublicationsNeeded} au total pour le mois de ${monthName}).`;
 

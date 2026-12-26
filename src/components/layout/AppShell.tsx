@@ -10,6 +10,8 @@ import { BreadcrumbLabelProvider } from "./BreadcrumbLabel";
 import { getAllowedDirectionHrefs, getAllowedQuickActionKeys } from "@/lib/directionAccess";
 import { loadOutreachTemplates } from "@/lib/agency-outreach";
 import { OutreachTemplatesProvider } from "@/components/common/OutreachTemplatesProvider";
+import { PacksProvider } from "@/components/common/PacksProvider";
+import { loadPackCatalog } from "@/lib/packs-server";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -27,9 +29,13 @@ export async function AppShell({ children }: AppShellProps) {
   const roleLabel = ROLES[user.role as keyof typeof ROLES] || user.role;
   const allowedHrefs = await getAllowedDirectionHrefs(user);
   const allowedQuickActionKeys = await getAllowedQuickActionKeys(user);
-  const outreachTemplates = await loadOutreachTemplates();
+  const [outreachTemplates, packCatalog] = await Promise.all([
+    loadOutreachTemplates(),
+    loadPackCatalog(),
+  ]);
 
   return (
+    <PacksProvider initialCatalog={packCatalog}>
     <SidebarProvider>
       <BreadcrumbLabelProvider>
       <OutreachTemplatesProvider templates={outreachTemplates}>
@@ -54,6 +60,7 @@ export async function AppShell({ children }: AppShellProps) {
       </OutreachTemplatesProvider>
       </BreadcrumbLabelProvider>
     </SidebarProvider>
+    </PacksProvider>
   );
 }
 

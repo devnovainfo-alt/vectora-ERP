@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { prisma } from "./prisma";
+import { loadPackCatalog } from "./packs-server";
 import { Role } from "@prisma/client";
 
 function getJwtSecret(): Uint8Array {
@@ -66,6 +67,10 @@ export const getCurrentUser = cache(async () => {
   const session = await getSession();
   if (!session?.userId) return null;
 
+  const packsPromise = loadPackCatalog();
+  // Attach a handler immediately so an inactive or missing user cannot cause an unhandled rejection.
+  packsPromise.catch(() => {});
+
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
     select: {
@@ -81,6 +86,7 @@ export const getCurrentUser = cache(async () => {
   });
 
   if (!user || !user.isActive) return null;
+  await packsPromise;
   return user;
 });
 

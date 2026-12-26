@@ -1,4 +1,6 @@
 "use client";
+import { OFFER_DETAILS } from "@/lib/constants";
+import { usePacks } from "@/components/common/PacksProvider";
 
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
 import { getTaskAssigneeIds, getTaskAssigneeNames } from "@/lib/taskAssignees";
@@ -63,6 +65,7 @@ interface AbonnementDetailViewProps {
 }
 
 export function AbonnementDetailView({ client, users }: AbonnementDetailViewProps) {
+  usePacks();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -429,6 +432,14 @@ export function AbonnementDetailView({ client, users }: AbonnementDetailViewProp
           <p className="text-[11px] text-neutral-400">
             Techniciens du mois : {production.technicians.length > 0 ? production.technicians.join(", ") : "aucun technicien assigné"}
           </p>
+        </div>
+        <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
+          <p className="text-xs font-bold text-neutral-200 mb-2">Prestations : {OFFER_DETAILS[offerType]?.name || offerType}</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {(OFFER_DETAILS[offerType]?.features || []).map((feature, index) => (
+              <li key={index} className="px-2 py-1 rounded-lg bg-neutral-950/60 border border-neutral-800 text-[11px] text-neutral-300">{feature}</li>
+            ))}
+          </ul>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 "use server";
+import { OFFER_DETAILS } from "@/lib/constants";
 
 import { prisma } from "@/lib/prisma";
 import { getTasksCalendarSnapshots, scheduleTaskCalendarCancellation } from "@/lib/taskCalendarSync";
@@ -189,7 +190,7 @@ export async function createClientAction(data: {
       sector: data.sector || "Autre",
       wilaya: data.wilaya || "Alger",
       offerType: data.offerType,
-      hasWebsite: Boolean(data.hasWebsite || data.offerType === "STARTER"),
+      hasWebsite: Boolean(data.hasWebsite || OFFER_DETAILS[data.offerType]?.hasWebsiteIncluded),
       contractValue: contractVal,
       monthlyFee: monthlyVal,
       contractStart: startDate,

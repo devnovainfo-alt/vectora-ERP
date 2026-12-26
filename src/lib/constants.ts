@@ -33,12 +33,12 @@ export const ROLES = {
   HR: "Ressources Humaines",
 } as const;
 
-export const OFFER_TYPES = {
-  STARTER: "Pack Starter (9 000 DA)",
-  SILVER: "Pack Silver (26 000 DA)",
-  GOLD: "Pack Gold (36 000 DA)",
+export const OFFER_TYPES: Record<"STARTER" | "SILVER" | "GOLD" | "CUSTOM", string> = {
+  STARTER: "Pack Starter+ (9 000 DA)",
+  SILVER: "Pack Silver+ (26 000 DA)",
+  GOLD: "Pack Gold+ (36 000 DA)",
   CUSTOM: "Offre Personnalisée (Sur mesure)",
-} as const;
+};
 
 export interface OfferDetail {
   id: "STARTER" | "SILVER" | "GOLD" | "CUSTOM";
@@ -51,6 +51,7 @@ export interface OfferDetail {
   canAddWebsiteOption: boolean;
   websiteOptionPrice: number;
   features: string[];
+  popular?: boolean;
   theme: {
     border: string;
     badge: string;
@@ -63,24 +64,24 @@ export interface OfferDetail {
 export const OFFER_DETAILS: Record<keyof typeof OFFER_TYPES, OfferDetail> = {
   STARTER: {
     id: "STARTER",
-    name: "Pack Starter",
-    badgeName: "Starter",
+    name: "Pack Starter+",
+    badgeName: "Starter+",
     tagline: "Idéal pour débuter",
     monthlyPrice: 9000,
     views: "50K vues",
     hasWebsiteIncluded: true,
     canAddWebsiteOption: false,
     websiteOptionPrice: 0,
+    popular: false,
     features: [
-      "2 carrousels",
-      "2 maquettes",
+      "2 Maquettes",
+      "2 vidéos Reels",
       "SEO de base",
       "Certification Google",
-      "Site web professionnel inclus",
-      "1 Shooting / an",
-      "1 Vidéo Pro / an",
-      "Sponsor de la vidéo pro",
-      "50K vues garanties",
+      "Site web pro",
+      "1 shooting simple / mois",
+      "1 shooting pro + montage / an",
+      "Sponsor des vidéos pro",
     ],
     theme: {
       border: "border-blue-500/40 hover:border-blue-500",
@@ -92,26 +93,25 @@ export const OFFER_DETAILS: Record<keyof typeof OFFER_TYPES, OfferDetail> = {
   },
   SILVER: {
     id: "SILVER",
-    name: "Pack Silver",
-    badgeName: "Silver",
+    name: "Pack Silver+",
+    badgeName: "Silver+",
     tagline: "Bonne visibilité",
     monthlyPrice: 26000,
     views: "600K vues",
     hasWebsiteIncluded: false,
     canAddWebsiteOption: true,
     websiteOptionPrice: 2000,
+    popular: true,
     features: [
-      "3 carrousels",
-      "3 maquettes",
-      "2 vidéos Reels",
+      "4 Maquettes",
+      "4 vidéos Reels",
       "1 voix off",
       "SEO de base",
       "Certification Google",
-      "3 Shootings / an",
-      "3 vidéos Pro / an",
+      "1 shooting studio / mois",
+      "1 shooting simple / mois",
+      "2 shootings pro + montage / an",
       "Sponsor des vidéos pro",
-      "600K vues garanties",
-      "Option Site Vitrine : +2 000 DA / mois",
     ],
     theme: {
       border: "border-amber-400/50 hover:border-amber-400",
@@ -123,26 +123,25 @@ export const OFFER_DETAILS: Record<keyof typeof OFFER_TYPES, OfferDetail> = {
   },
   GOLD: {
     id: "GOLD",
-    name: "Pack Gold",
-    badgeName: "Gold",
+    name: "Pack Gold+",
+    badgeName: "Gold+",
     tagline: "Forte présence",
     monthlyPrice: 36000,
     views: "1M vues",
     hasWebsiteIncluded: false,
     canAddWebsiteOption: true,
     websiteOptionPrice: 2000,
+    popular: false,
     features: [
-      "4 carrousels",
-      "4 maquettes",
-      "4 vidéos Reels",
-      "2 voix off",
+      "6 Maquettes",
+      "6 vidéos Reels",
+      "3 voix off",
       "SEO de base",
       "Certification Google",
-      "5 Shootings / an",
-      "5 vidéos Pro / an",
+      "2 shootings studio / mois",
+      "1 shooting simple / mois",
+      "4 shootings pro + montage / an",
       "Sponsor des vidéos pro",
-      "1M vues garanties",
-      "Option Site Vitrine : +2 000 DA / mois",
     ],
     theme: {
       border: "border-yellow-400/60 hover:border-yellow-400",

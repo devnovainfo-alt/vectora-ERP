@@ -1,4 +1,5 @@
 "use client";
+import { usePacks } from "@/components/common/PacksProvider";
 
 import { TaskAssigneePicker } from "@/components/production/TaskAssigneePicker";
 import { getTaskAssigneeIds, getTaskAssigneeNames } from "@/lib/taskAssignees";
@@ -74,6 +75,7 @@ interface ProjectDetailViewProps {
 }
 
 export function ProjectDetailView({ project, users }: ProjectDetailViewProps) {
+  usePacks();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

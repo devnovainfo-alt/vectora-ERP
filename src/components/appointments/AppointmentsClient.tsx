@@ -1,4 +1,5 @@
 "use client";
+import { usePacks } from "@/components/common/PacksProvider";
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
@@ -224,6 +225,7 @@ export function AppointmentsClient({
   canManageCommercialContacts = false,
   initialCommercialContacts = [],
 }: Props) {
+  usePacks();
   const [commercialDialog, setCommercialDialog] = useState<{
     date: string;
     contact?: CalendarCommercialContactItem;
@@ -420,10 +422,10 @@ export function AppointmentsClient({
 
   const [convertForm, setConvertForm] = useState({
     offerType: "STARTER" as OfferType,
-    hasWebsite: true,
+    hasWebsite: OFFER_DETAILS.STARTER.hasWebsiteIncluded,
     durationMonths: 6,
-    monthlyFee: 9000,
-    contractValue: 9000 * 6,
+    monthlyFee: OFFER_DETAILS.STARTER.monthlyPrice,
+    contractValue: OFFER_DETAILS.STARTER.monthlyPrice * 6,
     contractStart: toLocalDateString(new Date()),
     contractEnd: calculateEndDate(toLocalDateString(new Date()), 6),
     notes: "Conversion suite à rendez-vous commercial",
@@ -452,10 +454,10 @@ export function AppointmentsClient({
 
     setConvertForm({
       offerType: "STARTER",
-      hasWebsite: true,
-      monthlyFee: 9000,
+      hasWebsite: OFFER_DETAILS.STARTER.hasWebsiteIncluded,
+      monthlyFee: OFFER_DETAILS.STARTER.monthlyPrice,
       durationMonths: 6,
-      contractValue: 54000,
+      contractValue: OFFER_DETAILS.STARTER.monthlyPrice * 6,
       contractStart: toLocalDateString(new Date()),
       contractEnd: calculateEndDate(toLocalDateString(new Date()), 6),
       notes: initialRemark,
@@ -480,21 +482,14 @@ export function AppointmentsClient({
   };
 
   const handleConvertOfferSelect = (newOffer: OfferType) => {
-    let fee = 9000;
+    let fee = OFFER_DETAILS.STARTER.monthlyPrice;
     let websiteOpt = false;
-    if (newOffer === "STARTER") {
-      fee = 9000;
-      websiteOpt = true; // Inclus
-    } else if (newOffer === "SILVER") {
-      fee = 26000;
-      websiteOpt = false;
-    } else if (newOffer === "GOLD") {
-      fee = 36000;
-      websiteOpt = false;
+    if (newOffer !== "CUSTOM") {
+      fee = OFFER_DETAILS[newOffer].monthlyPrice;
+      websiteOpt = OFFER_DETAILS[newOffer].hasWebsiteIncluded;
     } else {
-      // CUSTOM: initialisé ou calculé par le configurateur
-      fee = convertForm.monthlyFee || 0;
-      websiteOpt = false;
+      fee = convertForm.monthlyFee || OFFER_DETAILS.CUSTOM.monthlyPrice || 0;
+      websiteOpt = OFFER_DETAILS.CUSTOM.hasWebsiteIncluded;
     }
 
     setConvertForm((prev) => ({
@@ -511,16 +506,13 @@ export function AppointmentsClient({
 
   const handleConvertWebsiteToggle = (checked: boolean) => {
     setConvertForm((prev) => {
-      let baseFee = 0;
-      if (prev.offerType === "SILVER") baseFee = 26000;
-      else if (prev.offerType === "GOLD") baseFee = 36000;
-      else if (prev.offerType === "STARTER") baseFee = 9000;
-      else baseFee = prev.monthlyFee;
+      const selectedPack = OFFER_DETAILS[prev.offerType as keyof typeof OFFER_DETAILS];
+      const baseFee = prev.offerType !== "CUSTOM" && selectedPack ? selectedPack.monthlyPrice : prev.monthlyFee;
 
       const finalFee =
-        prev.offerType === "SILVER" || prev.offerType === "GOLD"
+        selectedPack?.canAddWebsiteOption
           ? checked
-            ? baseFee + 2000
+            ? baseFee + selectedPack.websiteOptionPrice
             : baseFee
           : prev.monthlyFee;
 
@@ -3267,7 +3259,7 @@ export function AppointmentsClient({
           </div>
 
           {/* OPTION SITE VITRINE (+2 000 DA) - UNIQUEMENT POUR SILVER ET GOLD */}
-          {(convertForm.offerType === "SILVER" || convertForm.offerType === "GOLD") ? (
+          {OFFER_DETAILS[convertForm.offerType as keyof typeof OFFER_DETAILS]?.canAddWebsiteOption ? (
             <div
               onClick={() => handleConvertWebsiteToggle(!convertForm.hasWebsite)}
               className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
@@ -3294,7 +3286,7 @@ export function AppointmentsClient({
                       Ajouter l'option Site Vitrine
                     </span>
                     <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                      +2 000 DA / mois
+                      +{(OFFER_DETAILS[convertForm.offerType as keyof typeof OFFER_DETAILS]?.websiteOptionPrice || 0).toLocaleString("fr-FR")} DA / mois
                     </span>
                   </div>
                   <p className="text-[11px] text-neutral-400 mt-0.5">
@@ -3304,14 +3296,14 @@ export function AppointmentsClient({
               </div>
 
               <span className={`text-xs font-bold font-mono shrink-0 ${convertForm.hasWebsite ? "text-emerald-400" : "text-neutral-500"}`}>
-                {convertForm.hasWebsite ? "+ 2 000 DA" : "+ 0 DA"}
+                {convertForm.hasWebsite ? `+ ${(OFFER_DETAILS[convertForm.offerType as keyof typeof OFFER_DETAILS]?.websiteOptionPrice || 0).toLocaleString("fr-FR")} DA` : "+ 0 DA"}
               </span>
             </div>
-          ) : convertForm.offerType === "STARTER" ? (
+          ) : OFFER_DETAILS[convertForm.offerType as keyof typeof OFFER_DETAILS]?.hasWebsiteIncluded ? (
             <div className="p-2.5 rounded-xl bg-blue-950/20 border border-blue-500/30 flex items-center gap-2 text-xs text-blue-300">
               <Check className="w-4 h-4 text-blue-400 shrink-0" />
               <span>
-                <strong>Site web professionnel inclus :</strong> Ce service est déjà compris dans le pack Starter à 9 000 DA / mois.
+                <strong>Site web professionnel inclus :</strong> Ce service est déjà compris dans {OFFER_DETAILS[convertForm.offerType as keyof typeof OFFER_DETAILS]?.name} à {(OFFER_DETAILS[convertForm.offerType as keyof typeof OFFER_DETAILS]?.monthlyPrice || 0).toLocaleString("fr-FR")} DA / mois.
               </span>
             </div>
           ) : null}
@@ -3337,10 +3329,10 @@ export function AppointmentsClient({
                     <span>{feat}</span>
                   </span>
                 ))}
-                {convertForm.hasWebsite && (convertForm.offerType === "SILVER" || convertForm.offerType === "GOLD") && (
+                {convertForm.hasWebsite && OFFER_DETAILS[convertForm.offerType as keyof typeof OFFER_DETAILS]?.canAddWebsiteOption && (
                   <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-300 font-bold flex items-center gap-1">
                     <Globe className="w-2.5 h-2.5 text-emerald-400" />
-                    <span>Site vitrine professionnel inclus (+2 000 DA)</span>
+                    <span>Site vitrine professionnel inclus (+{(OFFER_DETAILS[convertForm.offerType as keyof typeof OFFER_DETAILS]?.websiteOptionPrice || 0).toLocaleString("fr-FR")} DA)</span>
                   </span>
                 )}
               </div>

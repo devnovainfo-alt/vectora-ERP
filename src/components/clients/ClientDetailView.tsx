@@ -1,4 +1,5 @@
 "use client";
+import { usePacks } from "@/components/common/PacksProvider";
 
 import React, { useState } from "react";
 import { SetBreadcrumbLabel } from "@/components/layout/BreadcrumbLabel";
@@ -241,6 +242,7 @@ export function parseCallPurpose(comment: string | null | undefined, fallbackRes
 }
 
 export function ClientDetailView({ client, salesUsers = [], currentUserRole }: Props) {
+  usePacks();
   const router = useRouter();
   const isAdmin = currentUserRole === "ADMIN";
   const [clientData, setClientData] = useState(client);
@@ -291,19 +293,13 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
   });
 
   const handleEditOfferSelect = (newOffer: OfferType) => {
-    let fee = 9000;
+    let fee = OFFER_DETAILS.STARTER.monthlyPrice;
     let websiteOpt = false;
-    if (newOffer === "STARTER") {
-      fee = 9000;
-      websiteOpt = true; // Inclus
-    } else if (newOffer === "SILVER") {
-      fee = 26000;
-      websiteOpt = false;
-    } else if (newOffer === "GOLD") {
-      fee = 36000;
-      websiteOpt = false;
+    if (newOffer !== "CUSTOM") {
+      fee = OFFER_DETAILS[newOffer].monthlyPrice;
+      websiteOpt = OFFER_DETAILS[newOffer].hasWebsiteIncluded;
     } else {
-      fee = editClientForm.monthlyFee || 0;
+      fee = editClientForm.monthlyFee || OFFER_DETAILS.CUSTOM.monthlyPrice || 0;
       websiteOpt = editClientForm.hasWebsite;
     }
 
@@ -317,16 +313,13 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
 
   const handleEditWebsiteToggle = (checked: boolean) => {
     setEditClientForm((prev) => {
-      let baseFee = 0;
-      if (prev.offerType === "SILVER") baseFee = 26000;
-      else if (prev.offerType === "GOLD") baseFee = 36000;
-      else if (prev.offerType === "STARTER") baseFee = 9000;
-      else baseFee = prev.monthlyFee;
+      const selectedPack = OFFER_DETAILS[prev.offerType as keyof typeof OFFER_DETAILS];
+      const baseFee = prev.offerType !== "CUSTOM" && selectedPack ? selectedPack.monthlyPrice : prev.monthlyFee;
 
       const finalFee =
-        prev.offerType === "SILVER" || prev.offerType === "GOLD"
+        selectedPack?.canAddWebsiteOption
           ? checked
-            ? baseFee + 2000
+            ? baseFee + selectedPack.websiteOptionPrice
             : baseFee
           : prev.monthlyFee;
 
@@ -4376,7 +4369,7 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
               </div>
 
               {/* OPTION SITE VITRINE (+2 000 DA) */}
-              {(editClientForm.offerType === "SILVER" || editClientForm.offerType === "GOLD" || editClientForm.offerType === "CUSTOM") ? (
+              {(OFFER_DETAILS[editClientForm.offerType as keyof typeof OFFER_DETAILS]?.canAddWebsiteOption || (editClientForm.offerType === "CUSTOM" && !OFFER_DETAILS.CUSTOM.hasWebsiteIncluded)) ? (
                 <div
                   onClick={() => handleEditWebsiteToggle(!editClientForm.hasWebsite)}
                   className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
@@ -4398,18 +4391,18 @@ export function ClientDetailView({ client, salesUsers = [], currentUserRole }: P
                     <div className="flex items-center gap-1.5">
                       <Globe className="w-3.5 h-3.5 text-emerald-400" />
                       <span className="text-xs font-semibold text-neutral-200">
-                        Option Site Vitrine (+2 000 DA / mois)
+                        Option Site Vitrine (+{(OFFER_DETAILS[editClientForm.offerType as keyof typeof OFFER_DETAILS]?.websiteOptionPrice || 0).toLocaleString("fr-FR")} DA / mois)
                       </span>
                     </div>
                   </div>
                   <span className={`text-xs font-bold font-mono ${editClientForm.hasWebsite ? "text-emerald-400" : "text-neutral-500"}`}>
-                    {editClientForm.hasWebsite ? "+ 2 000 DA" : "+ 0 DA"}
+                    {editClientForm.hasWebsite ? `+ ${(OFFER_DETAILS[editClientForm.offerType as keyof typeof OFFER_DETAILS]?.websiteOptionPrice || 0).toLocaleString("fr-FR")} DA` : "+ 0 DA"}
                   </span>
                 </div>
               ) : (
                 <div className="p-2 rounded-xl bg-blue-950/20 border border-blue-500/30 flex items-center gap-2 text-[11px] text-blue-300">
                   <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                  <span>Site web professionnel inclus dans le Pack Starter.</span>
+                  <span>{OFFER_DETAILS[editClientForm.offerType as keyof typeof OFFER_DETAILS]?.hasWebsiteIncluded ? `Site web professionnel inclus dans ${OFFER_DETAILS[editClientForm.offerType as keyof typeof OFFER_DETAILS].name}.` : "Site web non inclus dans ce pack."}</span>
                 </div>
               )}
 
