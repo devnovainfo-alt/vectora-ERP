@@ -14,6 +14,10 @@ Installing this version replaces the previous separate Vectora Tâches widget an
 
 The installer creates a desktop shortcut and a Start menu shortcut. It installs for the current Windows user without administrator rights. To update, download and run the installer again. Uninstall from **Options → Désinstaller** or Windows installed apps.
 
+## Background operation
+
+The widget does not appear in the Windows taskbar. **Réduire** and **Fermer** hide it while it continues to synchronize in the background. Click the **Vectora Agenda** icon in the Windows notification area, next to the clock, to show it again. To stop it completely, choose **Quitter** from that icon's menu or from **Options**.
+
 ## Synchronization and access
 
 - The widget uses the existing ERP login and checks the current user's permissions on every synchronization.
