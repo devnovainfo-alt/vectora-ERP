@@ -31,6 +31,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["web-push"],
   outputFileTracingIncludes: {
     "/presentation-vectora-digital.pdf": ["./assets/presentation-vectora-digital.pdf"],
+    "/api/desktop/download": ["./desktop/windows/VectoraAgenda.exe"],
   },
   experimental: {
     useOffline: true,

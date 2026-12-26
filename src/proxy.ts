@@ -32,6 +32,26 @@ const PUBLIC_PREFIXES = [
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Desktop clients need an HTTP status instead of a redirect to the login page.
+  if (pathname === "/api/desktop/login") {
+    return NextResponse.next();
+  }
+  if (pathname === "/api/desktop/calendar" || pathname === "/api/desktop/download") {
+    const token = request.cookies.get(COOKIE_NAME)?.value;
+    if (token) {
+      try {
+        await jwtVerify(token, JWT_SECRET);
+        return NextResponse.next();
+      } catch {
+        // Return the same response for missing, expired, and invalid sessions.
+      }
+    }
+    return NextResponse.json(
+      { error: "Votre session a expiré. Veuillez vous reconnecter." },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
   // 1. Skip public prefixes and static files (with extensions like .png, .jpg, .svg, .css, .js)
   const isPublicRoute = PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   const isStaticFile = /\.[a-zA-Z0-9]+$/.test(pathname);
