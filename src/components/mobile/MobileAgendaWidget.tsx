@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, RefreshCw, Smartphone, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, RefreshCw, Scan, Smartphone, X } from "lucide-react";
 import {
   addDays,
   algeriaToday,
@@ -31,6 +31,7 @@ import {
   type WidgetTab,
 } from "@/lib/mobileWidget";
 import styles from "./MobileAgendaWidget.module.css";
+import { MobileWidgetScalePanel, useMobileWidgetScale } from "./MobileWidgetScale";
 
 const kinds: Record<Kind, { label: string; color: string }> = {
   task: { label: "Tâche", color: "#2563eb" },
@@ -496,9 +497,23 @@ export function MobileAgendaWidget({
 
   const platform = mobilePlatform();
   const native = hasNativeWidget();
+  const { widget: widgetScale, containerStyle: scaleContainer } = useMobileWidgetScale();
+  const [showScale, setShowScale] = useState(false);
+  const scaleId = useId();
 
   return (
-    <section className={styles.widget} aria-label="Widget agenda et tâches">
+    <section
+      className={styles.widget}
+      aria-label="Widget agenda et tâches"
+      style={scaleContainer ? {
+        zoom: widgetScale / 100,
+        width: `calc(100vw / ${widgetScale / 100})`,
+        maxWidth: `calc(480px / ${widgetScale / 100})`,
+        height: `calc(100dvh / ${widgetScale / 100})`,
+        maxHeight: `calc(100dvh / ${widgetScale / 100})`,
+        flexShrink: 0,
+      } : undefined}
+    >
       <header className={styles.header}>
         <div>
           <div className={styles.brand}>VECTORA DIGITAL</div>
@@ -931,6 +946,7 @@ export function MobileAgendaWidget({
         )}
       </div>
 
+      {showScale ? <MobileWidgetScalePanel id={scaleId} /> : null}
       <footer className={styles.footer}>
         <span role="status" style={{ color: offline ? "#b45309" : data ? "#047857" : "#64748b" }}>
           {changing
@@ -943,11 +959,23 @@ export function MobileAgendaWidget({
                   ? `Synchronisé à ${formatSync(data.syncedAt)}`
                   : "En attente de synchronisation"}
         </span>
-        {!expired ? (
-          <button type="button" disabled={Boolean(changing)} onClick={() => void syncRef.current()}>
-            <RefreshCw size={14} /> Actualiser
+        <div className={styles.footerActions}>
+          <button
+            type="button"
+            aria-label="Mise à l'échelle du widget"
+            title="Mise à l'échelle du widget"
+            aria-expanded={showScale}
+            aria-controls={showScale ? scaleId : undefined}
+            onClick={() => setShowScale((value) => !value)}
+          >
+            <Scan size={14} /> {widgetScale} %
           </button>
-        ) : null}
+          {!expired ? (
+            <button type="button" disabled={Boolean(changing)} onClick={() => void syncRef.current()}>
+              <RefreshCw size={14} /> Actualiser
+            </button>
+          ) : null}
+        </div>
       </footer>
     </section>
   );
