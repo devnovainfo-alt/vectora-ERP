@@ -29,6 +29,7 @@ import {
   Calendar,
   Send,
   Target,
+  Pencil,
 } from "lucide-react";
 import {
   approveRegistrationRequestAction,
@@ -39,6 +40,7 @@ import {
   adminTriggerPasswordResetAction,
   updateUserRoleAction,
   getCollaboratorDetailAction,
+  updateCollaboratorProfileAction,
 } from "@/actions/users-management";
 import { AdminMonthlyGoalsModal } from "@/components/goals/AdminMonthlyGoalsModal";
 import { Button } from "@/components/ui/Button";
@@ -117,6 +119,16 @@ const DEPARTMENT_LABELS: Record<string, string> = {
   HR: "Ressources Humaines",
 };
 
+const STATUS_LIST: { status: UserStatus; label: string }[] = [
+  { status: "ACTIVE", label: "Actif" },
+  { status: "APPROVED", label: "Approuvé" },
+  { status: "PENDING", label: "En attente" },
+  { status: "EMAIL_UNVERIFIED", label: "E-mail non vérifié" },
+  { status: "SUSPENDED", label: "Suspendu" },
+  { status: "REJECTED", label: "Refusé" },
+  { status: "ARCHIVED", label: "Archivé" },
+];
+
 const ROLES_LIST: { role: Role; label: string }[] = [
   { role: "ADMIN", label: "Administrateur Général" },
   { role: "SALES_DIRECTOR", label: "Directeur Commercial" },
@@ -177,6 +189,18 @@ export function CollaborateursClient({
   const [detailCollaboratorId, setDetailCollaboratorId] = useState<string | null>(null);
   const [collaboratorDetail, setCollaboratorDetail] = useState<any | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailEditing, setDetailEditing] = useState(false);
+  const [detailForm, setDetailForm] = useState({
+    name: "",
+    phone: "",
+    email: "",
+    emailVerified: true,
+    role: "SALES_REP" as Role,
+    status: "ACTIVE" as UserStatus,
+    position: "",
+    department: "COMMERCIAL" as DepartmentType,
+    newPassword: "",
+  });
 
   // Email change modal state
   const [emailChangeData, setEmailChangeData] = useState<{
@@ -283,18 +307,88 @@ export function CollaborateursClient({
   };
 
   // Open detail drawer
+  const fillDetailForm = (data: any) => {
+    setDetailForm({
+      name: data.name || "",
+      phone: data.phone || "",
+      email: data.email || "",
+      emailVerified: Boolean(data.emailVerified),
+      role: data.role,
+      status: data.status,
+      position: data.employee?.position || "",
+      department: data.employee?.department || "COMMERCIAL",
+      newPassword: "",
+    });
+  };
+
   const handleOpenDetail = async (userId: string) => {
     setDetailCollaboratorId(userId);
+    setDetailEditing(false);
     setDetailLoading(true);
     try {
       const data = await getCollaboratorDetailAction(userId);
       setCollaboratorDetail(data);
+      fillDetailForm(data);
     } catch {
       showFeedback("Erreur lors de la récupération des détails.", "error");
       setDetailCollaboratorId(null);
     } finally {
       setDetailLoading(false);
     }
+  };
+
+  const handleSaveDetail = () => {
+    if (!collaboratorDetail) return;
+    startTransition(async () => {
+      try {
+        await updateCollaboratorProfileAction(collaboratorDetail.id, {
+          name: detailForm.name,
+          phone: detailForm.phone,
+          email: detailForm.email,
+          emailVerified: detailForm.emailVerified,
+          role: detailForm.role,
+          status: detailForm.status,
+          position: detailForm.position,
+          department: detailForm.department,
+          newPassword: detailForm.newPassword,
+        });
+        const refreshed = await getCollaboratorDetailAction(collaboratorDetail.id);
+        setCollaboratorDetail(refreshed);
+        fillDetailForm(refreshed);
+        setCollaborators((prev) =>
+          prev.map((c) =>
+            c.id === refreshed.id
+              ? {
+                  ...c,
+                  name: refreshed.name,
+                  email: refreshed.email,
+                  phone: refreshed.phone,
+                  role: refreshed.role,
+                  status: refreshed.status,
+                  isActive: refreshed.isActive,
+                  emailVerified: refreshed.emailVerified,
+                  employee: refreshed.employee
+                    ? {
+                        id: refreshed.employee.id,
+                        firstName: refreshed.employee.firstName,
+                        lastName: refreshed.employee.lastName,
+                        position: refreshed.employee.position,
+                        department: refreshed.employee.department,
+                        baseSalary: refreshed.employee.baseSalary,
+                        hireDate: refreshed.employee.hireDate,
+                      }
+                    : c.employee,
+                }
+              : c
+          )
+        );
+        setDetailEditing(false);
+        showFeedback("Fiche collaborateur mise à jour.");
+        router.refresh();
+      } catch (err: any) {
+        showFeedback(err?.message || "Erreur lors de la mise à jour.", "error");
+      }
+    });
   };
 
   // Toggle suspension
@@ -1131,15 +1225,19 @@ export function CollaborateursClient({
          ======================================================== */}
       {detailCollaboratorId && (
         <div
-          onClick={() => setDetailCollaboratorId(null)}
+          onClick={() => {
+            setDetailCollaboratorId(null);
+            setCollaboratorDetail(null);
+            setDetailEditing(false);
+          }}
           className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs animate-in fade-in cursor-pointer"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="cursor-default w-full max-w-xl h-full bg-neutral-950 border-l border-neutral-800 shadow-2xl p-6 overflow-y-auto space-y-6 animate-in slide-in-from-right duration-200"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-              <div className="flex items-center gap-2">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-neutral-800">
+              <div className="flex items-center gap-2 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center">
                   {collaboratorDetail?.name?.charAt(0) || "C"}
                 </div>
@@ -1151,16 +1249,57 @@ export function CollaborateursClient({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setDetailCollaboratorId(null);
-                  setCollaboratorDetail(null);
-                }}
-                className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {collaboratorDetail && !detailLoading && (
+                  detailEditing ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          fillDetailForm(collaboratorDetail);
+                          setDetailEditing(false);
+                        }}
+                        className="text-xs border-neutral-700"
+                      >
+                        Annuler
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={handleSaveDetail}
+                        disabled={isPending}
+                        className="text-xs bg-blue-600 hover:bg-blue-500 text-white"
+                      >
+                        Enregistrer
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        fillDetailForm(collaboratorDetail);
+                        setDetailEditing(true);
+                      }}
+                      className="text-xs border-neutral-700 hover:bg-neutral-800"
+                    >
+                      <Pencil className="w-3.5 h-3.5 mr-1" />
+                      Modifier tout
+                    </Button>
+                  )
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailCollaboratorId(null);
+                    setCollaboratorDetail(null);
+                    setDetailEditing(false);
+                  }}
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {detailLoading || !collaboratorDetail ? (
@@ -1178,23 +1317,75 @@ export function CollaborateursClient({
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <div>
                       <span className="text-neutral-500">Prénom & Nom :</span>
-                      <p className="font-semibold text-neutral-100 mt-0.5">{collaboratorDetail.name}</p>
+                      {detailEditing ? (
+                        <input
+                          value={detailForm.name}
+                          onChange={(e) => setDetailForm((prev) => ({ ...prev, name: e.target.value }))}
+                          className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-neutral-100"
+                        />
+                      ) : (
+                        <p className="font-semibold text-neutral-100 mt-0.5">{collaboratorDetail.name}</p>
+                      )}
                     </div>
                     <div>
                       <span className="text-neutral-500">Poste / Titre :</span>
-                      <p className="font-semibold text-neutral-100 mt-0.5">
-                        {collaboratorDetail.employee?.position || "Non renseigné"}
-                      </p>
+                      {detailEditing ? (
+                        <input
+                          value={detailForm.position}
+                          onChange={(e) => setDetailForm((prev) => ({ ...prev, position: e.target.value }))}
+                          className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-neutral-100"
+                        />
+                      ) : (
+                        <p className="font-semibold text-neutral-100 mt-0.5">
+                          {collaboratorDetail.employee?.position || "Non renseigné"}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span className="text-neutral-500">Département :</span>
-                      <p className="text-neutral-200 mt-0.5">
-                        {collaboratorDetail.employee?.department ? DEPARTMENT_LABELS[collaboratorDetail.employee.department] || collaboratorDetail.employee.department : "Général"}
-                      </p>
+                      {detailEditing ? (
+                        <select
+                          value={detailForm.department}
+                          onChange={(e) => setDetailForm((prev) => ({ ...prev, department: e.target.value as DepartmentType }))}
+                          className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-neutral-100"
+                        >
+                          {Object.entries(DEPARTMENT_LABELS).map(([key, label]) => (
+                            <option key={key} value={key}>{label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <p className="text-neutral-200 mt-0.5">
+                          {collaboratorDetail.employee?.department ? DEPARTMENT_LABELS[collaboratorDetail.employee.department] || collaboratorDetail.employee.department : "Général"}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span className="text-neutral-500">Numéro de Téléphone :</span>
-                      <p className="text-neutral-200 mt-0.5">{collaboratorDetail.phone || "Non renseigné"}</p>
+                      {detailEditing ? (
+                        <input
+                          value={detailForm.phone}
+                          onChange={(e) => setDetailForm((prev) => ({ ...prev, phone: e.target.value }))}
+                          className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-neutral-100"
+                        />
+                      ) : (
+                        <p className="text-neutral-200 mt-0.5">{collaboratorDetail.phone || "Non renseigné"}</p>
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-neutral-500">Rôle :</span>
+                      {detailEditing ? (
+                        <select
+                          value={detailForm.role}
+                          onChange={(e) => setDetailForm((prev) => ({ ...prev, role: e.target.value as Role }))}
+                          className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-neutral-100"
+                        >
+                          {ROLES_LIST.map((item) => (
+                            <option key={item.role} value={item.role}>{item.label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <p className="text-neutral-200 mt-0.5">{collaboratorDetail.role}</p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1208,21 +1399,53 @@ export function CollaborateursClient({
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <div>
                       <span className="text-neutral-500">Adresse e-mail :</span>
-                      <p className="font-mono text-blue-400 font-semibold mt-0.5">{collaboratorDetail.email}</p>
+                      {detailEditing ? (
+                        <input
+                          type="email"
+                          value={detailForm.email}
+                          onChange={(e) => setDetailForm((prev) => ({ ...prev, email: e.target.value }))}
+                          className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-neutral-100"
+                        />
+                      ) : (
+                        <p className="font-mono text-blue-400 font-semibold mt-0.5">{collaboratorDetail.email}</p>
+                      )}
                     </div>
                     <div>
                       <span className="text-neutral-500">Vérification E-mail :</span>
-                      <p className="mt-0.5 font-bold">
-                        {collaboratorDetail.emailVerified ? (
-                          <span className="text-emerald-400">✓ Vérifié</span>
-                        ) : (
-                          <span className="text-amber-400">⚠ En attente</span>
-                        )}
-                      </p>
+                      {detailEditing ? (
+                        <label className="mt-1 flex items-center gap-2 text-neutral-200">
+                          <input
+                            type="checkbox"
+                            checked={detailForm.emailVerified}
+                            onChange={(e) => setDetailForm((prev) => ({ ...prev, emailVerified: e.target.checked }))}
+                          />
+                          E-mail vérifié
+                        </label>
+                      ) : (
+                        <p className="mt-0.5 font-bold">
+                          {collaboratorDetail.emailVerified ? (
+                            <span className="text-emerald-400">✓ Vérifié</span>
+                          ) : (
+                            <span className="text-amber-400">⚠ En attente</span>
+                          )}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span className="text-neutral-500">Statut système :</span>
-                      <p className="text-neutral-200 font-bold mt-0.5">{collaboratorDetail.status}</p>
+                      {detailEditing ? (
+                        <select
+                          value={detailForm.status}
+                          onChange={(e) => setDetailForm((prev) => ({ ...prev, status: e.target.value as UserStatus }))}
+                          className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-neutral-100"
+                        >
+                          {STATUS_LIST.map((item) => (
+                            <option key={item.status} value={item.status}>{item.label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <p className="text-neutral-200 font-bold mt-0.5">{collaboratorDetail.status}</p>
+                      )}
                     </div>
                     <div>
                       <span className="text-neutral-500">Date d'inscription :</span>
@@ -1239,14 +1462,23 @@ export function CollaborateursClient({
                     <Lock className="w-3.5 h-3.5 text-amber-400" />
                     <span>Sécurité & Accès</span>
                   </h4>
-                  <div className="flex items-center justify-between pt-1">
-                    <div>
+                  <div className="flex items-center justify-between pt-1 gap-3">
+                    <div className="min-w-0 flex-1">
                       <span className="text-neutral-500">Dernière modification mot de passe :</span>
                       <p className="text-neutral-300 mt-0.5">
                         {collaboratorDetail.passwordChangedAt
                           ? new Date(collaboratorDetail.passwordChangedAt).toLocaleString("fr-FR")
                           : "Non modifiée"}
                       </p>
+                      {detailEditing && (
+                        <input
+                          type="password"
+                          value={detailForm.newPassword}
+                          onChange={(e) => setDetailForm((prev) => ({ ...prev, newPassword: e.target.value }))}
+                          placeholder="Nouveau mot de passe"
+                          className="mt-2 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-neutral-100"
+                        />
+                      )}
                     </div>
                     <Button
                       size="sm"
