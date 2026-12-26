@@ -1,0 +1,71 @@
+# Vectora ERP — Android and iOS
+
+The phone apps are native shells around the deployed ERP. Login, pages, and offline sync stay in the web ERP. After a deploy of the website, the installed apps load the new pages on the next launch or when they return to the foreground.
+
+## What updates inside the app
+
+- New ERP pages, login changes, bug fixes, and most product work: deploy the Next.js app. The phone does not need a new install.
+- Native shell changes: a new Android APK or a new iOS install is required. That includes a new WebView permission, a new native plugin, a changed bundle identifier, or a raised minimum OS version.
+
+The app reads `GET /api/mobile/release` on the ERP. `contentRevision` follows the Vercel git commit. When that value changes, the app clears the offline cache and reloads.
+
+## Configure the ERP URL
+
+The default URL is `https://vectora-erp-taupe.vercel.app`.
+
+```bash
+cd mobile
+VECTORA_ERP_URL="https://vectora-erp-taupe.vercel.app" npx cap sync
+```
+
+For a local ERP:
+
+```bash
+# iOS simulator
+VECTORA_ERP_URL="http://127.0.0.1:3000" npx cap sync ios
+
+# Android emulator
+VECTORA_ERP_URL="http://10.0.2.2:3000" npx cap sync android
+```
+
+## Build
+
+```bash
+cd mobile
+npm install
+npx cap sync
+```
+
+Android debug APK:
+
+```bash
+cd mobile/android
+./gradlew assembleDebug
+```
+
+The APK is `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb install -r` or by opening the APK on the phone and allowing installs from that source.
+
+iOS simulator:
+
+```bash
+cd mobile/ios/App
+xcodebuild -scheme App -destination 'platform=iOS Simulator,name=iPhone 27.2' -configuration Debug
+```
+
+A physical iPhone build needs an Apple Developer team. This repository does not include Apple or Google store credentials.
+
+## Store publishing that still needs accounts
+
+- Google Play: Play Console account, signing key, store listing.
+- Apple App Store or TestFlight: Apple Developer account, certificates, provisioning profiles.
+
+Until those accounts exist, Android can be installed from the debug or release APK, and iOS can be run in the simulator.
+
+## Optional native update URLs
+
+Set these on the ERP host when a new binary exists:
+
+- `VECTORA_MIN_ANDROID_VERSION` / `VECTORA_MIN_IOS_VERSION`
+- `VECTORA_LATEST_ANDROID_VERSION` / `VECTORA_LATEST_IOS_VERSION`
+- `VECTORA_ANDROID_APK_URL` — HTTPS URL of a newer APK. The Android app can download and install it.
+- `VECTORA_IOS_STORE_URL` — App Store or TestFlight URL. iOS cannot install a new binary from inside the app without Apple distribution.

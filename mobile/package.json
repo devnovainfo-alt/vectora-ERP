@@ -1,0 +1,24 @@
+{
+  "name": "vectora-erp-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Native Android and iOS shells for Vectora ERP",
+  "scripts": {
+    "sync": "cap sync",
+    "android": "cap open android",
+    "ios": "cap open ios",
+    "copy": "cap copy"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/splash-screen": "^9.0.1",
+    "@capacitor/status-bar": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "typescript": "^5.7.0"
+  }
+}
