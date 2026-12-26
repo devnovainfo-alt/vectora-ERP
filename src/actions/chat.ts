@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { queuePushNotifications } from "@/lib/webPush";
 import { requireAuth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { createNotificationWithEmail } from "@/actions/notifications";
@@ -240,6 +241,7 @@ export async function sendMessageAction(data: {
       await prisma.notification.createMany({
         data: notificationsToCreate,
       });
+      await queuePushNotifications(notificationsToCreate);
     }
   } catch (err) {
     console.warn("Erreur notifications chat:", err);

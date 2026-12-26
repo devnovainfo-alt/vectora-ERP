@@ -11,6 +11,7 @@ import {
   sendTaskCalendarInviteNow,
 } from "@/lib/taskCalendarSync";
 import { requireAuth } from "@/lib/auth";
+import { getTaskTime, isValidTaskTime, taskDay } from "@/lib/taskTime";
 import { createAuditLog } from "@/lib/audit";
 import { canManageUnifiedCalendarTask } from "@/lib/unifiedCalendarAccess";
 import { getTaskAssigneeIds, sameTaskAssignees, type TaskAssignment } from "@/lib/taskAssignees";
@@ -37,6 +38,7 @@ async function getAccessibleTask(id: string) {
       status: true,
       priority: true,
       dueDate: true,
+      dueTime: true,
       createdAt: true,
       assigneeId: true,
       additionalAssigneeIds: true,
@@ -73,6 +75,7 @@ export async function getCalendarTaskDetails(id: string) {
         status: task.status,
         priority: task.priority,
         dueDate: task.dueDate ? task.dueDate.toISOString() : null,
+        dueTime: getTaskTime(task) || "",
         createdAt: task.createdAt.toISOString(),
         assigneeId: task.assigneeId || "",
         assigneeName: assignees.map((a) => a.name).join(", ") || null,
@@ -97,6 +100,7 @@ export async function updateCalendarTaskAction(
     assigneeId?: string;
     assigneeIds?: string[];
     dueDate?: string;
+    dueTime?: string;
   }
 ) {
   try {
@@ -108,7 +112,17 @@ export async function updateCalendarTaskAction(
       assigneeId?: string | null;
       additionalAssigneeIds?: string[];
       dueDate?: Date;
+      dueTime?: string | null;
     } = {};
+    if (data.dueTime !== undefined) {
+      if (data.dueTime !== "" && !isValidTaskTime(data.dueTime)) {
+        return { success: false as const, error: "Choisissez une heure valide." };
+      }
+      update.dueTime = data.dueTime || null;
+    } else if (data.dueDate !== undefined && !task.dueTime) {
+      const previousTime = getTaskTime(task);
+      if (previousTime) update.dueTime = previousTime;
+    }
 
     if (data.title !== undefined) {
       if (!data.title.trim()) return { success: false as const, error: "Indiquez le titre de la tâche." };
@@ -131,6 +145,9 @@ export async function updateCalendarTaskAction(
         return { success: false as const, error: "Choisissez une date valide." };
       }
       update.dueDate = parsed;
+    }
+    if (data.dueTime === "" && !update.dueDate && task.dueDate) {
+      update.dueDate = new Date(`${taskDay(task.dueDate)}T00:00:00.000Z`);
     }
     const previousIds = getTaskAssigneeIds(task);
     if (data.assigneeIds !== undefined) {
@@ -162,6 +179,7 @@ export async function updateCalendarTaskAction(
         status: true,
         priority: true,
         dueDate: true,
+        dueTime: true,
         createdAt: true,
         assigneeId: true,
         additionalAssigneeIds: true,
@@ -213,6 +231,7 @@ export async function updateCalendarTaskAction(
         status: updated.status as TaskStatus,
         priority: updated.priority,
         dueDate: updated.dueDate ? updated.dueDate.toISOString() : null,
+        dueTime: getTaskTime(updated) || "",
         createdAt: updated.createdAt.toISOString(),
         assigneeId: updated.assigneeId || "",
         assigneeName: assignees.map((a) => a.name).join(", ") || null,
@@ -287,6 +306,7 @@ export async function createUnifiedCalendarTaskAction(data: {
   title: string;
   description?: string;
   dueDate: string;
+  dueTime?: string;
   domain: "TECH" | "COMMERCIAL";
   priority?: TaskPriority;
   assigneeIds?: string[];
@@ -321,6 +341,7 @@ export async function createUnifiedCalendarTaskAction(data: {
       title: data.title.trim(),
       description: data.description,
       dueDate: data.dueDate,
+      ...(data.dueTime ? { dueTime: data.dueTime } : {}),
       domain: data.domain,
       priority: data.priority,
       assigneeIds: data.assigneeIds || [],

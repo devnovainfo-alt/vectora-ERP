@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { queuePushNotifications } from "@/lib/webPush";
 import { hashPassword } from "@/lib/auth";
 import { createAuditLog } from "@/lib/audit";
 import {
@@ -239,15 +240,15 @@ export async function verifyEmailTokenAction(token: string) {
   const dashboardRequestsUrl = `${appUrl}/collaborateurs?tab=REQUESTS`;
 
   if (admins.length > 0) {
-    await prisma.notification.createMany({
-      data: admins.map((admin) => ({
-        userId: admin.id,
-        title: "Nouvelle demande d'inscription",
-        message: `Le collaborateur ${user.name} (${user.email}) a vérifié son e-mail et attend votre validation.`,
-        type: "SYSTEM",
-        link: "/collaborateurs?tab=REQUESTS",
-      })),
-    });
+    const registrationNotifications = admins.map((admin) => ({
+      userId: admin.id,
+      title: "Nouvelle demande d'inscription",
+      message: `Le collaborateur ${user.name} (${user.email}) a vérifié son e-mail et attend votre validation.`,
+      type: "SYSTEM",
+      link: "/collaborateurs?tab=REQUESTS",
+    }));
+    await prisma.notification.createMany({ data: registrationNotifications });
+    await queuePushNotifications(registrationNotifications);
 
     // Envoi d'un e-mail d'alerte au premier administrateur configuré
     const primaryAdmin = admins[0];

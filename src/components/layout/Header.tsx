@@ -26,6 +26,8 @@ import {
   setNotificationSoundEnabled,
 } from "@/lib/sound";
 import { logoutAction } from "@/actions/auth";
+import { PushNotificationControls } from "@/components/layout/PushNotificationControls";
+import { CalendarReminders } from "@/components/layout/CalendarReminders";
 import {
   getUserNotificationsAction,
   markNotificationReadAction,
@@ -124,6 +126,10 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
     };
 
     window.addEventListener("crm:new-notification", handleSync);
+    const handlePush = (event: MessageEvent) => {
+      if (event.data?.type === "VECTORA_PUSH") fetchNotifications();
+    };
+    navigator.serviceWorker?.addEventListener("message", handlePush);
 
     let bc: BroadcastChannel | null = null;
     try {
@@ -137,6 +143,7 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
     return () => {
       clearInterval(interval);
       window.removeEventListener("crm:new-notification", handleSync);
+      navigator.serviceWorker?.removeEventListener("message", handlePush);
       if (bc) bc.close();
     };
   }, [fetchNotifications]);
@@ -221,6 +228,7 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
 
   return (
     <header className="app-top-header h-16 sticky top-0 z-20 bg-neutral-950/90 backdrop-blur-md border-b border-neutral-800/80 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 w-full select-none">
+      <CalendarReminders />
       {/* Left side: Hamburger on mobile + Breadcrumb + GlobalSearch */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         <button
@@ -274,9 +282,9 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
           </button>
 
           {showNotifications && (
-            <div className="absolute right-[-1rem] sm:right-0 mt-2 w-[calc(100vw-2rem)] sm:w-96 max-w-sm bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl p-4 space-y-3 z-50 animate-in fade-in zoom-in-95 max-h-[85vh] flex flex-col">
-              <div className="flex items-center justify-between border-b border-neutral-800 pb-2.5">
-                <div className="flex items-center gap-2">
+            <div className="notification-dropdown fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 sm:max-w-sm bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl p-4 space-y-3 z-50 animate-in fade-in zoom-in-95 max-h-[85vh] flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
+                <div className="flex items-center gap-2 whitespace-nowrap">
                   <span className="text-xs font-bold text-neutral-100">Notifications</span>
                   {unreadCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 text-[10px] font-semibold">
@@ -284,7 +292,7 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={handleToggleSound}
@@ -319,6 +327,8 @@ export function Header({ userName, userRole, allowedHrefs = null, allowedQuickAc
                   )}
                 </div>
               </div>
+
+              <PushNotificationControls />
 
               <div className="space-y-2 text-xs overflow-y-auto max-h-96 pr-1 custom-scrollbar">
                 {notifications.length === 0 ? (

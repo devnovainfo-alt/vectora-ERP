@@ -1,0 +1,42 @@
+name: Calendar reminders
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: calendar-reminders
+  cancel-in-progress: false
+
+jobs:
+  reminders:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Send reminders for upcoming appointments and tasks
+        run: |
+          set -euo pipefail
+          failures=0
+          for i in 1 2 3 4; do
+            token=$(curl --fail --silent --show-error \
+              -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=vectora-calendar-reminders" \
+              | jq -r '.value')
+            echo "::add-mask::$token"
+            if curl --fail --silent --show-error --max-time 60 \
+              -X POST \
+              -H "Authorization: Bearer $token" \
+              https://vectora-erp-taupe.vercel.app/api/cron/calendar-reminders; then
+              echo
+            else
+              failures=$((failures + 1))
+            fi
+            if [ "$i" -lt 4 ]; then sleep 60; fi
+          done
+          if [ "$failures" -eq 4 ]; then exit 1; fi

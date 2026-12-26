@@ -1472,6 +1472,11 @@ html.glass .bg-neutral-800 {
   border-color: rgba(255, 255, 255, 0.72) !important;
   box-shadow: 0 10px 30px -16px rgba(70, 96, 150, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.78) !important;
 }
+[data-theme="glass"] .notification-dropdown,
+html.glass .notification-dropdown {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+
 [data-theme="glass"] header,
 [data-theme="glass"] .app-top-header,
 [data-theme="glass"] aside,

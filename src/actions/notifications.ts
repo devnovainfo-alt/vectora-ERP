@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { queuePushNotifications } from "@/lib/webPush";
 import { Role } from "@prisma/client";
 import { isBlockedEmailRecipient, sendNotificationEmail } from "@/lib/email";
 import {
@@ -128,6 +129,8 @@ export async function createNotificationWithEmail(params: {
     },
   });
 
+  await queuePushNotifications([notif]);
+
   if (params.sendEmailAlert !== false) {
     await scheduleEmailDelivery(async () => {
       try {
@@ -202,6 +205,7 @@ export async function createManyNotificationsWithEmail(
   const result = await prisma.notification.createMany({
     data: notificationsData,
   });
+  await queuePushNotifications(notificationsData);
 
   if (sendEmailAlert) {
     await scheduleEmailDelivery(async () => {
