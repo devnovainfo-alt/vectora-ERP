@@ -92,3 +92,16 @@ Set these on the ERP host when a new binary exists:
 - `VECTORA_LATEST_ANDROID_VERSION` / `VECTORA_LATEST_IOS_VERSION`
 - `VECTORA_ANDROID_APK_URL` — HTTPS URL of a newer APK. The Android app can download and install it.
 - `VECTORA_IOS_STORE_URL` — App Store or TestFlight URL. iOS cannot install a new binary from inside the app without Apple distribution.
+
+## Android notifications
+
+Install the Android build that includes notifications, sign in, open the notification bell in the ERP, and tap **Activer**. Allow Android notifications when prompted. The same panel lets the user choose categories, send a test, and disable notifications. Signing out removes the device registration and clears displayed notifications.
+
+For immediate delivery, configure Firebase Cloud Messaging:
+
+1. Create a Firebase project and add an Android app with package name `digital.vectora.erp`.
+2. Set `FIREBASE_ANDROID_CONFIG` on the ERP server to the contents of that app's `google-services.json`, as JSON or base64.
+3. Create a service account with permission to send Firebase Cloud Messaging messages, and set `FIREBASE_SERVICE_ACCOUNT` on the ERP server to its JSON key, as JSON or base64. Keep this key secret.
+4. Redeploy the ERP. The installed Android app receives the public client configuration from the server, so enabling Firebase does not require rebuilding the APK.
+
+Without Firebase, or on phones without Google Play services, the app checks for notifications every 20 seconds while open. In the background, Android checks at intervals of at least 15 minutes and may delay checks to save battery. Force-stopping the app prevents background delivery until the user opens it again.

@@ -124,6 +124,13 @@ export async function POST(req: Request) {
       },
     });
 
+    const { cookies } = await import("next/headers");
+    const previous = (await cookies()).get("boostera_session")?.value;
+    if (previous && previous !== token) {
+      const { removeAndroidPushSession } = await import("@/lib/androidPush");
+      await removeAndroidPushSession(previous);
+    }
+
     const maxAge = isRemember ? 60 * 60 * 24 * 30 : 60 * 60 * 24 * 1;
 
     response.cookies.set("boostera_session", token, {

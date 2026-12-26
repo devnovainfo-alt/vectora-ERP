@@ -92,6 +92,11 @@ export const getCurrentUser = cache(async () => {
 
 export async function setSessionCookie(token: string, rememberMe: boolean = true) {
   const cookieStore = await cookies();
+  const previous = cookieStore.get(COOKIE_NAME)?.value;
+  if (previous && previous !== token) {
+    const { removeAndroidPushSession } = await import("./androidPush");
+    await removeAndroidPushSession(previous);
+  }
   const maxAge = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24 * 1; // 30 days vs 1 day
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
@@ -104,6 +109,11 @@ export async function setSessionCookie(token: string, rememberMe: boolean = true
 
 export async function clearSessionCookie() {
   const cookieStore = await cookies();
+  const previous = cookieStore.get(COOKIE_NAME)?.value;
+  if (previous) {
+    const { removeAndroidPushSession } = await import("./androidPush");
+    await removeAndroidPushSession(previous);
+  }
   cookieStore.delete(COOKIE_NAME);
 }
 

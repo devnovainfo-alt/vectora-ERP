@@ -12,6 +12,7 @@ import {
 import { PUSH_CATEGORIES, type PushCategory } from "@/lib/pushCategories";
 import { REMINDERS_DISABLED_KEY } from "@/components/layout/CalendarReminders";
 import { DesktopPushNotificationControls, desktopNotificationDevice } from "@/components/layout/DesktopPushNotificationControls";
+import { AndroidPushNotificationControls, androidNotificationMode } from "@/components/layout/AndroidPushNotificationControls";
 
 export const PUSH_STORAGE_KEY = "vectora_push_categories";
 
@@ -56,7 +57,9 @@ const subscribeDesktop = () => () => {};
 
 export function PushNotificationControls() {
   const desktopDevice = React.useSyncExternalStore(subscribeDesktop, desktopNotificationDevice, () => null);
+  const android = React.useSyncExternalStore(subscribeDesktop, androidNotificationMode, () => null);
   if (desktopDevice) return <DesktopPushNotificationControls device={desktopDevice} />;
+  if (android) return <AndroidPushNotificationControls updateRequired={android === "update"} />;
   return <BrowserPushNotificationControls />;
 }
 
