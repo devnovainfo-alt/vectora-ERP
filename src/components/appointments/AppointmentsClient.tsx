@@ -24,11 +24,13 @@ import { trackCommunicationClick } from "@/lib/tracking";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { LocationLink } from "@/components/common/LocationLink";
 import { RemarkHistory } from "@/components/common/RemarkHistory";
+import { RemarksSidebar } from "@/components/common/RemarksSidebar";
 import { getLatestRemarkText } from "@/lib/remarks";
 import {
   createAppointmentAction,
   updateAppointmentStatus,
   updateAppointmentAction,
+  updateAppointmentRemarksAction,
   rescheduleAppointmentAction,
   deleteAppointmentAction,
 } from "@/actions/appointments";
@@ -240,6 +242,15 @@ export function AppointmentsClient({
   // Modals state
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [remarksOpen, setRemarksOpen] = useState(false);
+
+  useEffect(() => {
+    if (!(remarksOpen && detailModalOpen)) return;
+    document.body.dataset.appointmentRemarks = "true";
+    return () => {
+      delete document.body.dataset.appointmentRemarks;
+    };
+  }, [remarksOpen, detailModalOpen]);
   const [convertModalOpen, setConvertModalOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState<AppointmentItem | null>(null);
 
@@ -533,6 +544,7 @@ export function AppointmentsClient({
     const endM = String(endD.getMinutes()).padStart(2, "0");
     setRescheduleEndTime(`${endH}:${endM}`);
     setDetailModalOpen(true);
+    setRemarksOpen(true);
   };
 
   // Start editing general appointment information
@@ -2035,7 +2047,10 @@ export function AppointmentsClient({
       {/* MODAL 1: DETAIL DU RENDEZ-VOUS (AU CLIC DEPUIS LE CALENDRIER) */}
       <Modal
         isOpen={detailModalOpen}
-        onClose={() => setDetailModalOpen(false)}
+        onClose={() => {
+          setDetailModalOpen(false);
+          setRemarksOpen(false);
+        }}
         title={selectedAppointment?.title || "Détail du Rendez-vous"}
         description="Fiche complète du rendez-vous, modification du statut et conversion commerciale"
         maxWidth="lg"
@@ -2043,7 +2058,7 @@ export function AppointmentsClient({
         {selectedAppointment && (
           <div className="space-y-4">
             {/* Target Header Card */}
-            <div className="p-4 bg-neutral-950 rounded-2xl border border-neutral-800 flex items-center justify-between">
+            <div className="p-4 bg-neutral-950 rounded-2xl border border-neutral-800 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs text-neutral-400">Entreprise concernée :</p>
                 <h3 className="text-base font-bold text-neutral-100 flex items-center gap-2 mt-0.5">
@@ -2055,6 +2070,11 @@ export function AppointmentsClient({
                   {selectedAppointment.prospect && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
                       Prospect
+                    </span>
+                  )}
+                  {selectedAppointment.client && (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
+                      Client
                     </span>
                   )}
                 </h3>
@@ -2080,7 +2100,14 @@ export function AppointmentsClient({
                 )}
               </div>
 
-              <div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRemarksOpen(true)}
+                  className="px-2.5 py-1 rounded-full text-xs font-semibold border border-amber-500/30 bg-amber-500/10 text-amber-300"
+                >
+                  Commentaires
+                </button>
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
                     APPOINTMENT_STATUSES[selectedAppointment.status]?.color
@@ -2574,7 +2601,13 @@ export function AppointmentsClient({
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Supprimer ce rendez-vous</span>
               </button>
-              <Button variant="outline" onClick={() => setDetailModalOpen(false)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDetailModalOpen(false);
+                  setRemarksOpen(false);
+                }}
+              >
                 Fermer
               </Button>
             </div>
@@ -3166,6 +3199,29 @@ export function AppointmentsClient({
           </div>
         </form>
       </Modal>
+
+      <RemarksSidebar
+        open={remarksOpen && detailModalOpen && Boolean(selectedAppointment)}
+        recordName={
+          selectedAppointment?.client?.companyName ||
+          selectedAppointment?.prospect?.companyName ||
+          selectedAppointment?.title ||
+          "Rendez-vous"
+        }
+        value={selectedAppointment?.notes}
+        prospectId={selectedAppointment?.prospect?.id}
+        onClose={() => setRemarksOpen(false)}
+        onSave={async (next) => {
+          if (!selectedAppointment) return;
+          const res = await updateAppointmentRemarksAction(selectedAppointment.id, next);
+          setSelectedAppointment((prev) => (prev ? { ...prev, notes: res.notes } : prev));
+          setAppointments((prev) =>
+            prev.map((appointment) =>
+              appointment.id === selectedAppointment.id ? { ...appointment, notes: res.notes } : appointment
+            )
+          );
+        }}
+      />
 
     </div>
   );
