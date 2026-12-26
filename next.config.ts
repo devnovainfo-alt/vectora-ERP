@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
     "/presentation-vectora-digital.pdf": ["./assets/presentation-vectora-digital.pdf"],
     "/api/desktop/download": ["./desktop/windows/VectoraAgenda.exe", "./desktop/erp/VectoraERP.exe"],
     "/api/desktop/update": ["./desktop/erp/VectoraERP.exe"],
+    "/api/mobile/download": ["./mobile/releases/Vectora-ERP.apk"],
   },
   experimental: {
     useOffline: true,

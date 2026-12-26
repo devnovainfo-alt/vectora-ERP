@@ -45,6 +45,18 @@ cd mobile/android
 
 The APK is `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb install -r` or by opening the APK on the phone and allowing installs from that source.
 
+### Download from the ERP
+
+Signed-in users can download the Android app from `/widget-bureau`. To update that download on Windows, sync the production URL and run the distribution build:
+
+```powershell
+cd mobile
+npx cap sync android
+powershell -ExecutionPolicy Bypass -File .\build-android.ps1
+```
+
+This creates a signed, non-debuggable APK at `mobile/releases/Vectora-ERP.apk`, which must be committed with the release. By default, it uses `%USERPROFILE%\.android\debug.keystore`, matching the APKs previously distributed for direct installation. Keep this key for future updates. To use another key, set `VECTORA_ANDROID_KEYSTORE`, `VECTORA_ANDROID_KEY_ALIAS`, and `VECTORA_ANDROID_KEYSTORE_PASSWORD`. Users must uninstall an existing app before installing one signed with a different key.
+
 iOS simulator:
 
 ```bash
