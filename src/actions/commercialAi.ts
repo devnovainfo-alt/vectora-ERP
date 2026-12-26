@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { getResolvedGeminiApiKey, getResolvedOpenAiApiKey } from "@/lib/aiConfig";
 import { ProspectStatus, CallResult, AppointmentStatus, FollowUpStatus, OfferType } from "@prisma/client";
+import { closeNotInterestedFollowUps } from "@/lib/close-not-interested-followups";
 
 export interface CommercialAiStats {
   virginProspectsCount: number;
@@ -93,6 +94,11 @@ export async function getCommercialAiContextAction(overrideUserId?: string): Pro
     }
   } else {
     user = await requireAuth();
+  }
+  try {
+    await closeNotInterestedFollowUps();
+  } catch (closeErr) {
+    console.error("Close not-interested follow-ups error in commercial AI:", closeErr);
   }
 
   const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);

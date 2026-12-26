@@ -244,7 +244,11 @@ export function CommercialSalesDesk({ prospects, clients, followUps, tasks }: Pr
         });
         setClosingId(null);
         setCloseComment("");
-        setMessage("Appel enregistré. La prochaine relance est ajoutée au calendrier quand le résultat le demande.");
+        setMessage(
+          closeResult === "NOT_INTERESTED"
+            ? "Appel enregistré. Ce contact est retiré de la relance."
+            : "Appel enregistré. La prochaine relance est ajoutée au calendrier quand le résultat le demande."
+        );
         router.refresh();
       } catch (error) {
         setMessage(error instanceof Error ? error.message : "Impossible d'enregistrer l'appel.");

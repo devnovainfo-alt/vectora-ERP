@@ -11,6 +11,7 @@ import { WEEKLY_QUOTAS_BY_OFFER } from "@/lib/aiContentGenerator";
 import { TASK_DELAY_DAYS } from "@/lib/constants";
 import { getWeekEnd, getWeekStart } from "@/lib/taskRules";
 import { createNotificationWithEmail } from "@/actions/notifications";
+import { isClientNotInterested } from "@/lib/close-not-interested-followups";
 
 const DAY_TO_JS: Record<string, number> = {
   DIMANCHE: 0,
@@ -136,7 +137,7 @@ export async function dispatchWeeklyClientAutomationAction() {
     }
 
     // 2) Contact hebdomadaire du client -> relance planifiée
-    if (config.contactEnabled) {
+    if (config.contactEnabled && !(await isClientNotInterested(client.id))) {
       const existingContact = await prisma.followUp.count({
         where: {
           clientId: client.id,

@@ -6,6 +6,8 @@ import { CallResult, FollowUpStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { appendRemarkToNotes, parseRemarks } from "@/lib/remarks";
 import { logFollowUpCallAction } from "@/actions/followups";
+import { assertCanAddToFollowUp, closeNotInterestedFollowUps } from "@/lib/close-not-interested-followups";
+import { isProspectNotInterested } from "@/lib/followup-eligibility";
 
 function isSalesManager(role: string) {
   return role === "ADMIN" || role === "SALES_DIRECTOR";
@@ -66,7 +68,7 @@ async function assertContactAccess(
 async function assertFollowUpAccess(user: { id: string; role: string }, followUpId: string) {
   const followUp = await prisma.followUp.findUnique({
     where: { id: followUpId },
-    select: { id: true, userId: true, status: true },
+    select: { id: true, userId: true, status: true, prospectId: true, clientId: true },
   });
   if (!followUp) throw new Error("Appel ou relance introuvable.");
   if (!isSalesManager(user.role) && followUp.userId !== user.id) {
@@ -77,6 +79,11 @@ async function assertFollowUpAccess(user: { id: string; role: string }, followUp
 
 export async function getCommercialDeskData() {
   const user = await requireAuth();
+  try {
+    await closeNotInterestedFollowUps();
+  } catch (closeErr) {
+    console.error("Close not-interested follow-ups error in commercial desk:", closeErr);
+  }
   const manager = isSalesManager(user.role);
   const ownerFilter = manager ? {} : { assignedToId: user.id };
   const horizon = new Date();
@@ -93,6 +100,7 @@ export async function getCommercialDeskData() {
         notes: true,
         status: true,
         callStatus: true,
+        rawState: true,
       },
       orderBy: { companyName: "asc" },
       take: 400,
@@ -165,7 +173,9 @@ export async function getCommercialDeskData() {
   ]);
 
   return {
-    prospects: prospects.map((item) => ({
+    prospects: prospects
+      .filter((item) => !isProspectNotInterested(item))
+      .map((item) => ({
       id: item.id,
       companyName: item.companyName,
       contactName: item.contactName,
@@ -205,6 +215,7 @@ export async function scheduleCommercialActivity(data: {
 }) {
   const user = await requireAuth();
   await assertContactAccess(user, data.prospectId, data.clientId);
+  await assertCanAddToFollowUp({ prospectId: data.prospectId, clientId: data.clientId });
   const scheduledAt = parseAlgiersDateTime(data.scheduledAt);
 
   const label = data.kind === "CALL" ? "Appel programmé" : "Relance programmée";
@@ -237,6 +248,7 @@ export async function rescheduleCommercialActivity(data: {
   if (followUp.status !== FollowUpStatus.SCHEDULED) {
     throw new Error("Cet appel n'est plus programmé.");
   }
+  await assertCanAddToFollowUp({ prospectId: followUp.prospectId, clientId: followUp.clientId });
   const scheduledAt = parseAlgiersDateTime(data.scheduledAt);
   await prisma.followUp.update({
     where: { id: followUp.id },

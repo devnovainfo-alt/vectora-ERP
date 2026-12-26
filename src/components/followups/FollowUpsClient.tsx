@@ -19,6 +19,7 @@ import {
   updateFollowUpRemarksAndNotesAction,
 } from "@/actions/followups";
 import { updateProspectField } from "@/actions/prospects";
+import { isNotInterestedLabel } from "@/lib/followup-eligibility";
 import { updateClientRemarksAction } from "@/actions/clients";
 import { RemarksSidebar } from "@/components/common/RemarksSidebar";
 import { Modal } from "@/components/ui/Modal";
@@ -563,24 +564,33 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
     setFeedbackMessage(null);
 
     // Optimistic status update
+    const currentItem = followUps.find((item) => item.id === followUpId);
     setFollowUps((prev) =>
-      prev.map((item) =>
-        item.id === followUpId
-          ? {
-              ...item,
-              status: decision === "NOT_INTERESTED" ? FollowUpStatus.LOST : FollowUpStatus.COMPLETED,
-              completedAt: new Date(),
-              notes:
-                decision === "NOT_INTERESTED"
+      prev.map((item) => {
+        const sameContact =
+          decision === "NOT_INTERESTED" &&
+          item.status === FollowUpStatus.SCHEDULED &&
+          ((currentItem?.prospect?.id && item.prospect?.id === currentItem.prospect.id) ||
+            (currentItem?.client?.id && item.client?.id === currentItem.client.id));
+        if (item.id === followUpId || sameContact) {
+          return {
+            ...item,
+            status: decision === "NOT_INTERESTED" ? FollowUpStatus.LOST : item.id === followUpId ? FollowUpStatus.COMPLETED : item.status,
+            completedAt: item.id === followUpId || sameContact ? new Date() : item.completedAt,
+            notes:
+              item.id !== followUpId && !sameContact
+                ? item.notes
+                : decision === "NOT_INTERESTED"
                   ? "Prospect non intéressé"
                   : decision === "INTERESTED"
-                  ? "Intéressé (Relance J+3)"
-                  : decision === "RETRY_15"
-                  ? "À relancer (J+15)"
-                  : "À relancer (J+7)",
-            }
-          : item
-      )
+                    ? "Intéressé (Relance J+3)"
+                    : decision === "RETRY_15"
+                      ? "À relancer (J+15)"
+                      : "À relancer (J+7)",
+          };
+        }
+        return item;
+      })
     );
 
     try {
@@ -1858,11 +1868,14 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                             onChange={async (e) => {
                               const val = e.target.value;
                               setFollowUps((prev) =>
-                                prev.map((f) =>
-                                  f.prospect?.id === contact.id
-                                    ? { ...f, prospect: { ...f.prospect, callStatus: val } }
-                                    : f
-                                )
+                                prev.map((f) => {
+                                  if (f.prospect?.id !== contact.id) return f;
+                                  const next = { ...f, prospect: { ...f.prospect, callStatus: val } };
+                                  if (isNotInterestedLabel(val) && f.status === FollowUpStatus.SCHEDULED) {
+                                    return { ...next, status: FollowUpStatus.LOST, notes: "Relance clôturée : contact marqué pas intéressé" };
+                                  }
+                                  return next;
+                                })
                               );
                               await updateProspectField(contact.id, "callStatus", val);
                             }}
@@ -1899,11 +1912,14 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                             onChange={async (e) => {
                               const val = e.target.value;
                               setFollowUps((prev) =>
-                                prev.map((f) =>
-                                  f.prospect?.id === contact.id
-                                    ? { ...f, prospect: { ...f.prospect, rawState: val } }
-                                    : f
-                                )
+                                prev.map((f) => {
+                                  if (f.prospect?.id !== contact.id) return f;
+                                  const next = { ...f, prospect: { ...f.prospect, rawState: val } };
+                                  if (isNotInterestedLabel(val) && f.status === FollowUpStatus.SCHEDULED) {
+                                    return { ...next, status: FollowUpStatus.LOST, notes: "Relance clôturée : contact marqué pas intéressé" };
+                                  }
+                                  return next;
+                                })
                               );
                               await updateProspectField(contact.id, "rawState", val);
                             }}

@@ -567,7 +567,11 @@ export function mapCallStatusToCallData(status?: string | null): {
   durationSeconds: number;
 } | null {
   if (!status || !status.trim()) return null;
-  const s = status.trim().toUpperCase();
+  const s = status
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
 
   // Virgin / uncalled status must not produce any call record
   if (
@@ -579,6 +583,15 @@ export function mapCallStatusToCallData(status?: string | null): {
     s === "PAS ENCORE"
   ) {
     return null;
+  }
+
+  if (s.includes("PAS INTERESSE") || s.includes("PAS INTERESS") || s.includes("NON INTERESSE") || s.includes("REFUS")) {
+    return {
+      result: CallResult.NOT_INTERESTED,
+      answered: true,
+      comment: "Appel : Pas intéressé",
+      durationSeconds: 60,
+    };
   }
 
   if (s.includes("PAS DE CONTACT") || s.includes("SANS CONTACT")) {

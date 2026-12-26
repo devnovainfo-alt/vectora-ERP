@@ -9,6 +9,12 @@ import { autoSyncFollowUpsInternal } from "@/actions/prospects";
 import { syncPostAppointmentFollowUpsInternal } from "@/actions/appointments";
 import { isRdvFollowUp } from "@/lib/followups-rdv";
 import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata } from "@/lib/remarks";
+import { isProspectNotInterested } from "@/lib/followup-eligibility";
+import {
+  assertCanAddToFollowUp,
+  closeNotInterestedFollowUps,
+  closeScheduledFollowUpsForContact,
+} from "@/lib/close-not-interested-followups";
 
 async function notesWithRemark(currentNotes: string | null | undefined, currentResponse: string | null | undefined, texts: Array<string | null | undefined>, by?: string | null) {
   let notes = mergeLegacyFieldsIntoRemarks(currentNotes, currentResponse);
@@ -45,6 +51,11 @@ export async function getFollowUps(params: { status?: FollowUpStatus; userId?: s
     ]);
   } catch (syncErr) {
     console.error("Auto-sync follow-ups error in getFollowUps:", syncErr);
+  }
+  try {
+    await closeNotInterestedFollowUps();
+  } catch (closeErr) {
+    console.error("Close not-interested follow-ups error in getFollowUps:", closeErr);
   }
   const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
 
@@ -107,7 +118,11 @@ export async function getFollowUps(params: { status?: FollowUpStatus; userId?: s
     orderBy: { scheduledAt: "asc" },
   });
 
-  return followUps;
+  return followUps.filter((followUp) => {
+    if (followUp.status !== FollowUpStatus.SCHEDULED) return true;
+    if (followUp.prospect && isProspectNotInterested(followUp.prospect)) return false;
+    return true;
+  });
 }
 
 export async function updateFollowUpStatus(
@@ -147,6 +162,7 @@ export async function createManualFollowUp(data: {
   notes?: string;
 }) {
   const user = await requireAuth();
+  await assertCanAddToFollowUp({ prospectId: data.prospectId });
 
   const created = await prisma.followUp.create({
     data: {
@@ -316,6 +332,7 @@ export async function rescheduleProspectFollowUpAction(data: {
   if (!prospect) {
     throw new Error("Prospect introuvable.");
   }
+  await assertCanAddToFollowUp({ prospectId: prospect.id });
 
   const existingFollowUp = data.followUpId
     ? await prisma.followUp.findUnique({ where: { id: data.followUpId } })
@@ -446,8 +463,30 @@ export async function processFollowUpAction(data: {
       } catch (e) {
         console.warn("Appointment cancellation skipped:", e);
       }
+      await closeScheduledFollowUpsForContact({
+        prospectId: currentFollowUp.prospectId,
+        exceptFollowUpId: currentFollowUp.id,
+      });
     } else if (currentFollowUp.clientId) {
       await appendClientRemark(currentFollowUp.clientId, ["Pas intéressé (Relance)", data.notes]);
+      try {
+        await prisma.call.create({
+          data: {
+            clientId: currentFollowUp.clientId,
+            userId: user.id,
+            result: CallResult.NOT_INTERESTED,
+            comment: data.notes?.trim() || "Relance commerciale : Pas intéressé",
+            durationSeconds: 60,
+            calledAt: now,
+          },
+        });
+      } catch (e) {
+        console.warn("Client call log creation skipped:", e);
+      }
+      await closeScheduledFollowUpsForContact({
+        clientId: currentFollowUp.clientId,
+        exceptFollowUpId: currentFollowUp.id,
+      });
     }
 
     await createAuditLog({
@@ -720,7 +759,9 @@ export async function logFollowUpCallAction(data: {
       prospectionDate: now,
       assignedToId: followUp.userId || user.id,
     };
-    if (!isConverted && !rdvMode) {
+    if (data.result === CallResult.NOT_INTERESTED && !isConverted) {
+      updateData.rawState = "PAS INTERESSE";
+    } else if (!isConverted && !rdvMode) {
       updateData.rawState = "TRANSFERE_APPELS";
       updateData.source = "APPELS";
     }
@@ -760,6 +801,11 @@ export async function logFollowUpCallAction(data: {
         completedAt: now,
         notes: data.comment?.trim() || "Prospect non intéressé lors de l'appel",
       },
+    });
+    await closeScheduledFollowUpsForContact({
+      prospectId,
+      clientId,
+      exceptFollowUpId: followUp.id,
     });
   } else if (data.result === CallResult.INTERESTED) {
     await prisma.followUp.update({
