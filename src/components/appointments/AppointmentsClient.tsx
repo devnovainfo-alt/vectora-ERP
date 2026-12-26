@@ -33,6 +33,7 @@ import {
   updateAppointmentRemarksAction,
   rescheduleAppointmentAction,
   deleteAppointmentAction,
+  sendAppointmentCalendarInviteAction,
 } from "@/actions/appointments";
 import { createTaskAction } from "@/actions/production";
 import { convertProspectToClient } from "@/actions/prospects";
@@ -315,8 +316,6 @@ export function AppointmentsClient({
     }));
   };
 
-  // Google Calendar Auto-sync option
-  const [syncGoogleCalendar, setSyncGoogleCalendar] = useState(true);
 
   // Search state for prospect/client selection in New Appointment modal
   const [targetSearchQuery, setTargetSearchQuery] = useState("");
@@ -681,26 +680,12 @@ export function AppointmentsClient({
     setNewModalOpen(false);
 
     if (res.success && res.appointment) {
-      if (syncGoogleCalendar) {
-        const calUrl =
-          (res as any).googleCalendarUrl ||
-          buildGoogleCalendarUrl({
-            title: form.title,
-            startTime: startDateTime,
-            endTime: endDateTime,
-            location: form.location,
-            description: form.notes,
-            targetName: selectedTarget?.companyName,
-            targetPhone: (selectedTarget as any)?.phone,
-            assignedUserName: salesUsers.find((u) => u.id === form.assignedUserId)?.name,
-          });
-        window.open(calUrl, "_blank", "noopener,noreferrer");
-      }
-
       setAppointments((prev) => [...prev, res.appointment as any]);
       setFeedbackMessage({
-        type: "success",
-        text: `Rendez-vous "${form.title}" planifié avec succès ${syncGoogleCalendar ? "et ouvert dans Google Calendar" : ""} ! L'indicateur RDV est passé au vert.`,
+        type: (res as any).calendarInvitesSent ? "success" : "error",
+        text: (res as any).calendarInvitesSent
+          ? `Rendez-vous "${form.title}" planifié. L'invitation Google Agenda a été envoyée.`
+          : `Rendez-vous "${form.title}" planifié, mais l'invitation Google Agenda n'a pas pu être envoyée.`,
       });
       router.refresh();
     }
@@ -2497,7 +2482,7 @@ export function AppointmentsClient({
                     </span>
                   </h4>
                   <p className="text-[10px] text-neutral-400">
-                    Ajoutez ce rendez-vous dans Google Agenda ou exportez au format .ics
+                    L&apos;invitation est envoyée par e-mail. Vous pouvez aussi l&apos;ajouter manuellement ou la renvoyer.
                   </p>
                   <p className="text-[10px] text-blue-300/80 mt-0.5">
                     👥 Invités inclus : zidanesidahmed18@gmail.com, toufikzidane325@gmail.com
@@ -2524,6 +2509,26 @@ export function AppointmentsClient({
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Google Agenda</span>
                 </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await sendAppointmentCalendarInviteAction(selectedAppointment.id);
+                      setFeedbackMessage({
+                        type: "success",
+                        text: "Invitation Google Agenda envoyée.",
+                      });
+                    } catch (error) {
+                      setFeedbackMessage({
+                        type: "error",
+                        text: error instanceof Error ? error.message : "L'invitation Google Agenda n'a pas pu être envoyée.",
+                      });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                >
+                  Envoyer l&apos;invitation
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -2924,22 +2929,13 @@ export function AppointmentsClient({
                   Ajouter à Google Agenda (Google Calendar)
                 </span>
                 <span className="text-[11px] text-neutral-400 block">
-                  Ouvre et pré-remplit automatiquement l&apos;événement Google Agenda dès la confirmation.
+                  Dès la confirmation, l&apos;invitation est envoyée par e-mail pour apparaître dans Google Agenda.
                 </span>
                 <span className="text-[10px] text-blue-300/80 block mt-0.5">
                   👥 Invités automatiques : zidanesidahmed18@gmail.com, toufikzidane325@gmail.com
                 </span>
               </div>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={syncGoogleCalendar}
-                onChange={(e) => setSyncGoogleCalendar(e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-9 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">

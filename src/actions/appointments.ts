@@ -7,11 +7,32 @@ import { AppointmentType, AppointmentStatus, ProspectStatus, CallResult, FollowU
 import { revalidatePath } from "next/cache";
 import { dispatchAppointmentCreatedNotifications } from "@/actions/notifications";
 import { buildGoogleCalendarUrl } from "@/lib/googleCalendar";
+import { syncAppointmentCalendarInvite } from "@/lib/appointmentCalendarSync";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { addRemarkEntry, getLatestRemarkText } from "@/lib/remarks";
 import { buildRdvFollowUpSchedule, RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
 import { isProspectNotInterested } from "@/lib/followup-eligibility";
 import { closeNotInterestedFollowUps, isClientNotInterested } from "@/lib/close-not-interested-followups";
+
+function parseAppointmentDateTime(value: string) {
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}:00+01:00`);
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}+01:00`);
+  }
+  return new Date(trimmed);
+}
+
+async function sendCalendarInvite(appointmentId: string, method: "REQUEST" | "CANCEL" = "REQUEST") {
+  try {
+    return await syncAppointmentCalendarInvite(appointmentId, method);
+  } catch (syncErr) {
+    console.warn("Invitation agenda non envoyée:", syncErr);
+    return { sent: false };
+  }
+}
 
 /**
  * Crée (de manière idempotente) les relances post-RDV :
@@ -190,8 +211,8 @@ export async function createAppointmentAction(data: {
     data: {
       title: data.title.trim(),
       type: data.type,
-      startTime: new Date(data.startTime),
-      endTime: new Date(data.endTime),
+      startTime: parseAppointmentDateTime(data.startTime),
+      endTime: parseAppointmentDateTime(data.endTime),
       durationMin: data.durationMin || 60,
       location: data.location?.trim() || null,
       notes: data.notes?.trim() || null,
@@ -224,7 +245,7 @@ export async function createAppointmentAction(data: {
           prospectId: data.prospectId,
           userId: user.id,
           result: CallResult.APPOINTMENT_BOOKED,
-          comment: `Rendez-vous planifié : ${data.title.trim()} (${new Date(data.startTime).toLocaleString("fr-FR")})`,
+          comment: `Rendez-vous planifié : ${data.title.trim()} (${parseAppointmentDateTime(data.startTime).toLocaleString("fr-FR", { timeZone: "Africa/Algiers" })})`,
           durationSeconds: 120,
           calledAt: new Date(),
         },
@@ -273,7 +294,9 @@ export async function createAppointmentAction(data: {
     assignedUserName: appt.user?.name || null,
   });
 
-  return { success: true, appointment: appt, googleCalendarUrl };
+  const calendarInvite = await sendCalendarInvite(appt.id, "REQUEST");
+
+  return { success: true, appointment: appt, googleCalendarUrl, calendarInvitesSent: calendarInvite.sent };
 }
 
 export async function getAppointments(params: {
@@ -412,6 +435,9 @@ export async function updateAppointmentStatus(
   revalidatePath("/prospection");
   revalidatePath("/appels");
   revalidatePath("/dashboard");
+
+  await sendCalendarInvite(id, status === AppointmentStatus.CANCELLED ? "CANCEL" : "REQUEST");
+
   return { success: true, appointment: updated };
 }
 
@@ -441,8 +467,8 @@ export async function updateAppointmentAction(data: {
   const updateData: any = {};
   if (data.title !== undefined) updateData.title = data.title.trim();
   if (data.type !== undefined) updateData.type = data.type;
-  if (data.startTime !== undefined) updateData.startTime = new Date(data.startTime);
-  if (data.endTime !== undefined) updateData.endTime = new Date(data.endTime);
+  if (data.startTime !== undefined) updateData.startTime = parseAppointmentDateTime(data.startTime);
+  if (data.endTime !== undefined) updateData.endTime = parseAppointmentDateTime(data.endTime);
   if (data.durationMin !== undefined) updateData.durationMin = Number(data.durationMin);
   if (data.location !== undefined) updateData.location = data.location.trim() || null;
   if (data.notes !== undefined) updateData.notes = data.notes.trim() || null;
@@ -532,6 +558,11 @@ export async function updateAppointmentAction(data: {
   revalidatePath("/dashboard");
   revalidatePath("/relances");
 
+  await sendCalendarInvite(
+    data.id,
+    data.status === AppointmentStatus.CANCELLED ? "CANCEL" : "REQUEST"
+  );
+
   return { success: true, appointment: updated };
 }
 
@@ -571,9 +602,9 @@ export async function rescheduleAppointmentAction(data: {
 }) {
   const user = await requireAuth();
 
-  const startDateTime = new Date(`${data.date}T${data.startTime}:00`);
+  const startDateTime = parseAppointmentDateTime(`${data.date}T${data.startTime}:00`);
   const endDateTime = data.endTime
-    ? new Date(`${data.date}T${data.endTime}:00`)
+    ? parseAppointmentDateTime(`${data.date}T${data.endTime}:00`)
     : new Date(startDateTime.getTime() + (data.durationMin || 60) * 60 * 1000);
 
   const existing = await prisma.appointment.findUnique({ where: { id: data.id } });
@@ -621,7 +652,19 @@ export async function rescheduleAppointmentAction(data: {
   revalidatePath("/rendez-vous");
   revalidatePath("/prospection");
   revalidatePath("/appels");
+
+  await sendCalendarInvite(data.id, "REQUEST");
+
   return { success: true, appointment: updated };
+}
+
+export async function sendAppointmentCalendarInviteAction(id: string) {
+  await requireAuth();
+  const invite = await sendCalendarInvite(id, "REQUEST");
+  if (!invite.sent) {
+    throw new Error("L'invitation Google Agenda n'a pas pu être envoyée.");
+  }
+  return { success: true };
 }
 
 export async function getPostAppointmentFollowUps(params: {
@@ -721,6 +764,8 @@ export async function deleteAppointmentAction(id: string) {
   if (!existing) {
     return { error: "Rendez-vous introuvable." };
   }
+
+  await sendCalendarInvite(id, "CANCEL");
 
   // Delete the appointment
   await prisma.appointment.delete({
