@@ -4,7 +4,6 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getAppointments, getPostAppointmentFollowUpsCount } from "@/actions/appointments";
 import { prisma } from "@/lib/prisma";
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient";
-import { getMeetingRules } from "@/lib/directionAccess";
 import { getUnifiedCalendarAccess } from "@/lib/unifiedCalendarAccess";
 import { getCurrentUser } from "@/lib/auth";
 import { getAppointmentCalendarTasks } from "@/actions/production";
@@ -24,13 +23,12 @@ export default async function RendezVousPage() {
     picker,
     clientsList,
     salesUsers,
-    meetingRules,
     calendarTasks,
     commercialContacts,
   ] = await Promise.all([
     access.appointments ? getAppointments() : getAppointments({ userId: user.id }),
     getPostAppointmentFollowUpsCount(),
-    access.appointments ? searchProspectPickerAction("", 60) : Promise.resolve({ items: [], total: 0 }),
+    searchProspectPickerAction("", 60),
     prisma.client.findMany({
       select: { id: true, companyName: true, phone: true },
       orderBy: { companyName: "asc" },
@@ -40,7 +38,6 @@ export default async function RendezVousPage() {
       select: { id: true, name: true, role: true },
       orderBy: { name: "asc" },
     }),
-    getMeetingRules(user.id),
     getAppointmentCalendarTasks(),
     getCalendarCommercialContacts(),
   ]);
@@ -55,7 +52,7 @@ export default async function RendezVousPage() {
         clientsList={clientsList}
         salesUsers={salesUsers}
         currentUserId={user.id}
-        canCreateMeeting={access.appointments && meetingRules.canCreate}
+        canCreateMeeting={access.any}
         canManageCalendarTasks={access.technical || access.commercial}
         calendarTaskDomains={[
           ...(access.technical ? ["TECH" as const] : []),
