@@ -9,17 +9,13 @@ import {
   TrendingUp,
   Activity,
   ArrowUpRight,
-  PlusCircle,
   PhoneOutgoing,
-  Kanban,
   CreditCard,
   Building2,
   ShieldCheck,
-  MapPin,
   Sparkles,
   CheckCircle2,
   Wallet,
-  Receipt,
   UserCheck,
   ArrowRight,
   Filter,
@@ -30,7 +26,6 @@ import {
   FileText,
 } from "lucide-react";
 import { KpiCard } from "@/components/ui/KpiCard";
-import { Button } from "@/components/ui/Button";
 import { formatCurrency, formatDateTime } from "@/lib/utils";
 import type { DashboardMetricsResult } from "@/actions/dashboard";
 import { DailyAttendanceWidget } from "@/components/attendance/DailyAttendanceWidget";
@@ -189,36 +184,10 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
               Vue d&apos;ensemble strategique : pilotage de la tresorerie, suivi du pipeline de conversion, supervision des equipes et gestion des alertes critiques.
             </p>
           </div>
-
-          {/* Quick Actions */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/direction/google-maps">
-              <Button size="sm" className="btn-shine gap-1.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-semibold cursor-pointer border-0 shadow-lg shadow-cyan-500/20 transition-all">
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Import Maps</span>
-              </Button>
-            </Link>
-            <Link href="/prospection?modal=new">
-              <Button variant="secondary" size="sm" className="gap-1.5 bg-neutral-800/80 text-neutral-200 border border-neutral-700 hover:border-cyan-500/30 hover:bg-neutral-800 font-semibold cursor-pointer transition-all">
-                <PlusCircle className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Nouveau Prospect</span>
-              </Button>
-            </Link>
-            <Link href="/facturation">
-              <Button variant="secondary" size="sm" className="gap-1.5 bg-neutral-800/80 text-neutral-200 border border-neutral-700 hover:border-emerald-500/30 hover:bg-neutral-800 font-semibold cursor-pointer transition-all">
-                <Receipt className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Facturation</span>
-              </Button>
-            </Link>
-            <Link href="/production">
-              <Button variant="outline" size="sm" className="gap-1.5 bg-neutral-800/50 text-neutral-200 border-neutral-700 hover:border-violet-500/30 hover:bg-neutral-800 font-semibold cursor-pointer transition-all">
-                <Kanban className="w-3.5 h-3.5 text-violet-400" />
-                <span>Production</span>
-              </Button>
-            </Link>
-          </div>
         </div>
       </div>
+
+      <DailyAttendanceWidget />
 
       {adminData?.criticalAlerts && adminData.criticalAlerts.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -532,8 +501,6 @@ export function ExecutiveDashboard({ metrics, userName }: ExecutiveDashboardProp
           </div>
         </div>
       </div>
-
-      <DailyAttendanceWidget />
 
       <MonthlyGoalsWidget
         goals={
