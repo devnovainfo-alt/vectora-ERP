@@ -659,9 +659,6 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
           <h1 className="text-2xl md:text-3xl font-black tracking-tight text-neutral-100 flex items-center gap-3">
             Import Prospects Google Maps
           </h1>
-          <p className="text-xs md:text-sm text-neutral-400 mt-1 max-w-2xl">
-            Choisissez le secteur, la wilaya et la commune. Google Places renvoie une liste à cocher, puis l&apos;ERP importe les fiches après contrôle des doublons. Le collage depuis Maps et le fichier Excel restent disponibles.
-          </p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -688,9 +685,6 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
                 <Search className="w-4 h-4 text-blue-400" />
                 Recherche Google Places
               </div>
-              <p className="text-xs text-neutral-400 mt-1 max-w-2xl leading-relaxed">
-                Sélectionnez les fiches utiles. L&apos;ERP récupère le nom, le téléphone, l&apos;adresse, la note et le site, puis les ajoute comme prospects après contrôle des doublons.
-              </p>
             </div>
             <button
               type="button"
@@ -700,12 +694,6 @@ export function GoogleMapsImporterClient({ salesUsers, currentUserId }: GoogleMa
               {googleApiKey ? "Clé Places enregistrée" : "Ajouter la clé Places"}
             </button>
           </div>
-
-          {!googleApiKey && (
-            <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-100 leading-relaxed">
-              Une clé Google Cloud avec Places API suffit. Sans clé, la recherche complète la liste avec OpenStreetMap, qui contient moins de téléphones en Algérie.
-            </div>
-          )}
 
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
             {SECTOR_CARDS.map((card) => (
