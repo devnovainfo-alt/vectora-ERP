@@ -500,6 +500,191 @@ export async function adminDirectSetUserPasswordAction(userId: string, newPasswo
   return { success: true };
 }
 
+export async function updateCollaboratorProfileAction(
+  userId: string,
+  data: {
+    name: string;
+    phone?: string | null;
+    email: string;
+    emailVerified: boolean;
+    role: Role;
+    status: UserStatus;
+    position?: string | null;
+    department?: DepartmentType | null;
+    newPassword?: string | null;
+  }
+) {
+  const admin = await requireAdminUser();
+  const name = data.name.trim();
+  const email = data.email.trim().toLowerCase();
+  const phone = data.phone?.trim() || null;
+  const position = data.position?.trim() || "Collaborateur";
+  const department = data.department || "ADMINISTRATION";
+
+  if (!name) {
+    throw new Error("Le nom du collaborateur est obligatoire.");
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    throw new Error("Format d'adresse e-mail invalide.");
+  }
+
+  const allowedRoles: Role[] = [
+    "ADMIN",
+    "SALES_DIRECTOR",
+    "SALES_REP",
+    "TECH_LEAD",
+    "DEVELOPER",
+    "DESIGNER",
+    "VIDEO_EDITOR",
+    "ACCOUNTANT",
+    "HR",
+  ];
+  if (!allowedRoles.includes(data.role)) {
+    throw new Error("Rôle invalide.");
+  }
+
+  const allowedStatuses: UserStatus[] = [
+    "PENDING",
+    "EMAIL_UNVERIFIED",
+    "APPROVED",
+    "ACTIVE",
+    "REJECTED",
+    "SUSPENDED",
+    "ARCHIVED",
+  ];
+  if (!allowedStatuses.includes(data.status)) {
+    throw new Error("Statut invalide.");
+  }
+
+  const allowedDepartments: DepartmentType[] = [
+    "COMMERCIAL",
+    "PROSPECTION",
+    "SALES",
+    "CUSTOMER_RELATIONS",
+    "MARKETING",
+    "SOCIAL_MEDIA",
+    "ADS",
+    "CONTENT",
+    "TECHNICAL",
+    "DESIGN",
+    "VIDEO",
+    "DEVELOPMENT",
+    "ADMINISTRATION",
+    "FINANCE",
+    "HR",
+  ];
+  if (!allowedDepartments.includes(department)) {
+    throw new Error("Département invalide.");
+  }
+
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { employee: true },
+  });
+  if (!target) {
+    throw new Error("Collaborateur introuvable.");
+  }
+
+  if (target.id === admin.id && (data.status === "SUSPENDED" || data.status === "ARCHIVED" || data.status === "REJECTED")) {
+    throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
+  }
+
+  const emailTaken = await prisma.user.findFirst({
+    where: {
+      OR: [{ email }, { pendingEmail: email }],
+      NOT: { id: userId },
+    },
+    select: { id: true },
+  });
+  if (emailTaken) {
+    throw new Error("Cette adresse e-mail est déjà attribuée à un autre compte.");
+  }
+
+  const nameParts = name.split(/\s+/);
+  const firstName = nameParts[0] || name;
+  const lastName = nameParts.slice(1).join(" ");
+  const isActive =
+    data.status !== "SUSPENDED" && data.status !== "REJECTED" && data.status !== "ARCHIVED";
+
+  const password = data.newPassword?.trim() || "";
+  if (password && password.length < 6) {
+    throw new Error("Le mot de passe doit comporter au moins 6 caractères.");
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      name,
+      phone,
+      email,
+      emailVerified: data.emailVerified,
+      emailVerifiedAt: data.emailVerified ? target.emailVerifiedAt || new Date() : null,
+      role: data.role,
+      status: data.status,
+      isActive,
+      ...(email !== target.email ? { pendingEmail: null } : {}),
+      ...(password
+        ? {
+            passwordHash: await hashPassword(password),
+            passwordChangedAt: new Date(),
+            resetPasswordToken: null,
+            resetPasswordTokenExpiresAt: null,
+          }
+        : {}),
+    },
+  });
+
+  if (target.employee) {
+    await prisma.employee.update({
+      where: { id: target.employee.id },
+      data: {
+        firstName,
+        lastName,
+        phone,
+        email,
+        position,
+        department,
+        isActive,
+      },
+    });
+  } else {
+    await prisma.employee.create({
+      data: {
+        userId,
+        firstName,
+        lastName,
+        phone,
+        email,
+        position,
+        department,
+        baseSalary: 0,
+        isActive,
+      },
+    });
+  }
+
+  await createAuditLog({
+    userId: admin.id,
+    action: "ADMIN_UPDATE_COLLABORATOR",
+    module: "AUTH",
+    details: {
+      targetUserId: userId,
+      name,
+      email,
+      role: data.role,
+      status: data.status,
+      passwordChanged: Boolean(password),
+    },
+  });
+
+  revalidatePath("/collaborateurs");
+  revalidatePath("/parametres");
+
+  return { success: true };
+}
+
 export async function updateUserRoleAction(userId: string, role: Role) {
   const admin = await requireAdminUser();
 
