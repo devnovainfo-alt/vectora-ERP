@@ -1,9 +1,17 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { getProspects, getProspectsOverviewStats, getLocalProspectionFileInfo } from "@/actions/prospects";
+import {
+  getBaseProspectCategoryCountsAction,
+  getLocalProspectionFileInfo,
+  getProspectDirectoryPageAction,
+  getProspectsOverviewStats,
+} from "@/actions/prospects";
 import { prisma } from "@/lib/prisma";
 import { BaseProspectsClient } from "@/components/prospection/BaseProspectsClient";
 import { enforceDirectionPage } from "@/lib/directionAccess";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export const metadata = {
   title: "Base de Données Globale des Prospects | Vectora Digital CRM",
@@ -13,8 +21,14 @@ export const metadata = {
 export default async function BaseProspectsPage() {
   const user = await enforceDirectionPage("BASE_PROSPECTS");
 
-  const [prospects, overviewStats, localFileInfo, salesUsers] = await Promise.all([
-    getProspects({ isGlobalView: true }),
+  const [directory, categoryCounts, overviewStats, localFileInfo, salesUsers] = await Promise.all([
+    getProspectDirectoryPageAction({
+      list: "base",
+      isGlobalView: true,
+      page: 1,
+      pageSize: 50,
+    }),
+    getBaseProspectCategoryCountsAction(),
     getProspectsOverviewStats(),
     getLocalProspectionFileInfo(),
     prisma.user.findMany({
@@ -29,7 +43,9 @@ export default async function BaseProspectsPage() {
   return (
     <AppShell>
       <BaseProspectsClient
-        initialProspects={prospects}
+        initialProspects={directory.items}
+        initialTotal={directory.total}
+        categoryCounts={categoryCounts}
         overviewStats={overviewStats}
         salesUsers={salesUsers}
         currentUserId={user.id}

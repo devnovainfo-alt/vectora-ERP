@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   SECTORS,
@@ -24,13 +24,14 @@ import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { trackCommunicationClick } from "@/lib/tracking";
 import { RemarkCell } from "@/components/common/RemarkHistory";
 import { RemarksSidebar, RemarksSidebarHandle } from "@/components/common/RemarksSidebar";
-import { getRemarksSearchText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
+import { mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 import {
   updateProspect,
   updateProspectField,
   assignProspect,
   deleteProspect,
   searchProspectPickerAction,
+  getProspectDirectoryPageAction,
 } from "@/actions/prospects";
 import { logCallAction } from "@/actions/calls";
 import { createAppointmentAction } from "@/actions/appointments";
@@ -134,6 +135,7 @@ interface Props {
   calls: CallItem[];
   stats: CallStats;
   calledProspects: ProspectItem[];
+  calledProspectsTotal?: number;
   prospectsList: { id: string; companyName: string; phone: string }[];
   prospectsTotal?: number;
   salesUsers: UserOption[];
@@ -145,6 +147,7 @@ export function CallsClient({
   calls,
   stats: initialStats,
   calledProspects,
+  calledProspectsTotal,
   prospectsList,
   prospectsTotal,
   salesUsers,
@@ -157,6 +160,9 @@ export function CallsClient({
   const [stats, setStats] = useState<CallStats>(initialStats);
   const [activeTab, setActiveTab] = useState<"prospects10" | "history">("prospects10");
   const [prospects, setProspects] = useState<ProspectItem[]>(calledProspects);
+  const [matchTotal, setMatchTotal] = useState(calledProspectsTotal ?? calledProspects.length);
+  const directoryRequest = useRef(0);
+  const directoryReady = useRef(false);
   const [prospectOptions, setProspectOptions] = useState(prospectsList);
   const [prospectPickerQuery, setProspectPickerQuery] = useState("");
   const [availableProspectCount, setAvailableProspectCount] = useState(prospectsTotal ?? prospectsList.length);
@@ -727,58 +733,51 @@ export function CallsClient({
     });
   };
 
-  // Filter prospects
-  const filtered = prospects.filter((p) => {
-    const matchesSearch =
-      !search ||
-      p.companyName.toLowerCase().includes(search.toLowerCase()) ||
-      (p.contactName && p.contactName.toLowerCase().includes(search.toLowerCase())) ||
-      p.phone.includes(search) ||
-      (p.email && p.email.toLowerCase().includes(search.toLowerCase())) ||
-      getRemarksSearchText(mergeLegacyFieldsIntoRemarks(p.notes, p.response)).includes(search.toLowerCase()) ||
-      (p.assignedTo?.name && p.assignedTo.name.toLowerCase().includes(search.toLowerCase()));
+  const filtered = prospects;
 
-    const matchesSector = !selectedSector || p.sector === selectedSector;
-    const matchesWilaya = !selectedWilaya || p.wilaya === selectedWilaya;
-    const matchesStatus = !selectedStatus || p.status === selectedStatus;
-    const matchesCommercial =
-      !selectedCommercial ||
-      (selectedCommercial === "unassigned" ? !p.assignedTo : p.assignedTo?.id === selectedCommercial);
-    const matchesCallStatus =
-      !selectedCallStatus ||
-      (selectedCallStatus === "— Appel —"
-        ? !p.callStatus ||
-          p.callStatus === "" ||
-          p.callStatus === "—" ||
-          p.callStatus === "-" ||
-          p.callStatus === "— Appel —" ||
-          p.callStatus === "NON EFFECTUE" ||
-          p.callStatus.trim() === ""
-        : selectedCallStatus === "NON EFFECTUE"
-        ? !p.callStatus ||
-          p.callStatus === "" ||
-          p.callStatus === "NON EFFECTUE" ||
-          p.callStatus.trim() === ""
-        : p.callStatus === selectedCallStatus);
-
-    return matchesSearch && matchesSector && matchesWilaya && matchesStatus && matchesCommercial && matchesCallStatus;
-  });
-
-  // Client Pagination (50 par page par défaut pour des performances instantanées)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | "all">(50);
+  const filterKey = [search, selectedSector, selectedWilaya, selectedStatus, selectedCommercial, selectedCallStatus].join("|");
+  const previousFilterKey = useRef(filterKey);
 
-  // Revenir à la première page quand les filtres changent
   useEffect(() => {
-    setCurrentPage(1);
-  }, [search, selectedSector, selectedWilaya, selectedStatus, selectedCommercial, selectedCallStatus]);
+    if (previousFilterKey.current !== filterKey) {
+      previousFilterKey.current = filterKey;
+      if (currentPage !== 1) {
+        setCurrentPage(1);
+        return;
+      }
+    }
 
-  const totalPages = pageSize === "all" ? 1 : Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paginatedProspects = useMemo(() => {
-    if (pageSize === "all") return filtered;
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+    if (!directoryReady.current) {
+      directoryReady.current = true;
+      return;
+    }
+
+    const requestId = ++directoryRequest.current;
+    const handle = window.setTimeout(() => {
+      void getProspectDirectoryPageAction({
+        list: "called",
+        search: search || undefined,
+        sector: selectedSector || undefined,
+        wilaya: selectedWilaya || undefined,
+        status: selectedStatus || undefined,
+        callStatus: selectedCallStatus || undefined,
+        commercialId: selectedCommercial || undefined,
+        page: currentPage,
+        pageSize,
+      }).then((result) => {
+        if (requestId !== directoryRequest.current) return;
+        setProspects(result.items as ProspectItem[]);
+        setMatchTotal(result.total);
+      });
+    }, search ? 250 : 0);
+
+    return () => window.clearTimeout(handle);
+  }, [filterKey, currentPage, pageSize, search, selectedSector, selectedWilaya, selectedStatus, selectedCommercial, selectedCallStatus]);
+
+  const totalPages = pageSize === "all" ? 1 : Math.max(1, Math.ceil(matchTotal / pageSize));
+  const paginatedProspects = filtered;
 
   return (
     <div className="space-y-6">
@@ -788,7 +787,7 @@ export function CallsClient({
           <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex items-center gap-2">
             Journal & Suivi des Appels Téléphoniques
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
-              {filtered.length} prospects appelés
+              {matchTotal} prospects appelés
             </span>
           </h1>
           <p className="text-xs text-neutral-400 mt-1">
@@ -1318,8 +1317,8 @@ export function CallsClient({
               <div className="flex flex-wrap items-center gap-3 text-neutral-400">
                 <span>
                   Affichage de <strong className="text-neutral-100">{pageSize === "all" ? 1 : (currentPage - 1) * pageSize + 1}</strong> à{" "}
-                  <strong className="text-neutral-100">{pageSize === "all" ? filtered.length : Math.min(currentPage * pageSize, filtered.length)}</strong> sur{" "}
-                  <strong className="text-blue-400">{filtered.length.toLocaleString("fr-FR")}</strong> prospects
+                  <strong className="text-neutral-100">{pageSize === "all" ? matchTotal : Math.min(currentPage * pageSize, matchTotal)}</strong> sur{" "}
+                  <strong className="text-blue-400">{matchTotal.toLocaleString("fr-FR")}</strong> prospects
                 </span>
                 <div className="flex items-center gap-1.5 ml-2 border-l border-neutral-800 pl-3">
                   <span className="text-[11px] text-neutral-500">Par page :</span>
@@ -1336,7 +1335,7 @@ export function CallsClient({
                     <option value={50}>50 (recommandé)</option>
                     <option value={100}>100</option>
                     <option value={200}>200</option>
-                    <option value="all">Tous ({filtered.length})</option>
+                    <option value="all">Tous ({matchTotal})</option>
                   </select>
                 </div>
               </div>

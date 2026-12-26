@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { SECTORS, WILAYAS, PROSPECT_STATUSES, CALL_RESULTS, APPOINTMENT_TYPES } from "@/lib/constants";
 import { ProspectStatus, CallResult, AppointmentType } from "@prisma/client";
@@ -11,7 +11,7 @@ import { formatDate, toLocalDateString, buildWhatsAppUrl, isVirginProspect } fro
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { trackCommunicationClick } from "@/lib/tracking";
 import { RemarksSidebar, RemarksSidebarHandle } from "@/components/common/RemarksSidebar";
-import { getLatestRemarkText, getRemarksSearchText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
+import { getLatestRemarkText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 import {
   createProspect,
   updateProspect,
@@ -21,6 +21,8 @@ import {
   bulkImportProspects,
   importLocalProspectionFile,
   syncContactedProspectsToFollowUpsAction,
+  getProspectDirectoryPageAction,
+  getBaseProspectCategoryCountsAction,
 } from "@/actions/prospects";
 import { logCallAction } from "@/actions/calls";
 import { createAppointmentAction } from "@/actions/appointments";
@@ -124,6 +126,16 @@ interface UserOption {
 
 interface Props {
   initialProspects: ProspectItem[];
+  initialTotal: number;
+  categoryCounts: {
+    total: number;
+    virgin: number;
+    contacted: number;
+    interested: number;
+    meeting: number;
+    converted: number;
+    unreached: number;
+  };
   overviewStats?: {
     total: number;
     virgin: number;
@@ -144,6 +156,8 @@ interface Props {
 
 export function BaseProspectsClient({
   initialProspects,
+  initialTotal,
+  categoryCounts,
   overviewStats,
   salesUsers,
   currentUserId,
@@ -151,6 +165,11 @@ export function BaseProspectsClient({
   localFileInfo,
 }: Props) {
   const [prospects, setProspects] = useState<ProspectItem[]>(initialProspects);
+  const [matchTotal, setMatchTotal] = useState(initialTotal);
+  const [counts, setCounts] = useState(categoryCounts);
+  const [baseTotal, setBaseTotal] = useState(categoryCounts.total);
+  const directoryRequest = useRef(0);
+  const directoryReady = useRef(false);
   const [remarksOpen, setRemarksOpen] = useState(false);
   const remarksSidebarRef = useRef<RemarksSidebarHandle>(null);
   const [search, setSearch] = useState("");
@@ -494,8 +513,21 @@ export function BaseProspectsClient({
   };
 
   // Export Excel
-  const handleExportExcel = () => {
-    const dataToExport = filtered.map((p) => ({
+  const handleExportExcel = async () => {
+    const exportPage = await getProspectDirectoryPageAction({
+      list: "base",
+      isGlobalView: true,
+      search: search || undefined,
+      sector: selectedSector || undefined,
+      wilaya: selectedWilaya || undefined,
+      status: selectedStatus || undefined,
+      callStatus: selectedCallStatus || undefined,
+      commercialId: selectedCommercial || undefined,
+      category: categoryTab,
+      page: 1,
+      pageSize: "all",
+    });
+    const dataToExport = exportPage.items.map((p) => ({
       "Entreprise / Client": p.companyName,
       "Contact": p.contactName || "",
       "Téléphone": p.phone,
@@ -675,129 +707,61 @@ export function BaseProspectsClient({
       return;
     }
     setProspects((prev) => prev.filter((p) => p.id !== prospectId));
+    setMatchTotal((total) => Math.max(0, total - 1));
+    void getBaseProspectCategoryCountsAction().then((nextCounts) => {
+      setCounts(nextCounts);
+      setBaseTotal(nextCounts.total);
+    });
     setFeedbackMessage({ type: "success", text: "Prospect supprimé avec succès." });
   };
 
-  // Counts by category
-  const counts = useMemo(() => {
-    let virgin = 0;
-    let contacted = 0;
-    let interested = 0;
-    let meeting = 0;
-    let converted = 0;
-    let unreached = 0;
+  const filtered = prospects;
 
-    prospects.forEach((p) => {
-      if (isVirginProspect(p)) virgin++;
-      if (p.status === ProspectStatus.CONTACTED) contacted++;
-      if (p.status === ProspectStatus.INTERESTED || p.rawState === "INTERESSE" || p.rawState === "INTERRESE") interested++;
-      if (p.status === ProspectStatus.MEETING_SCHEDULED || p.rawState === "RDV PRIS") meeting++;
-      if (p.status === ProspectStatus.CONVERTED) converted++;
-      if (
-        p.status === ProspectStatus.NOT_INTERESTED ||
-        p.callStatus === "INJOIGNABLE" ||
-        p.callStatus === "PAS DE REPONSE" ||
-        p.rawState === "PAS INTERESSE"
-      ) {
-        unreached++;
-      }
-    });
-
-    return {
-      total: prospects.length,
-      virgin,
-      contacted,
-      interested,
-      meeting,
-      converted,
-      unreached,
-    };
-  }, [prospects]);
-
-  // Filter prospects
-  const filtered = useMemo(() => {
-    return prospects.filter((p) => {
-      // Category tab
-      if (categoryTab === "VIRGIN" && !isVirginProspect(p)) return false;
-      if (categoryTab === "CONTACTED" && p.status !== ProspectStatus.CONTACTED) return false;
-      if (categoryTab === "INTERESTED" && p.status !== ProspectStatus.INTERESTED && p.rawState !== "INTERESSE" && p.rawState !== "INTERRESE") return false;
-      if (categoryTab === "MEETING" && p.status !== ProspectStatus.MEETING_SCHEDULED && p.rawState !== "RDV PRIS") return false;
-      if (categoryTab === "CONVERTED" && p.status !== ProspectStatus.CONVERTED) return false;
-      if (categoryTab === "UNREACHED") {
-        const isUnreached =
-          p.status === ProspectStatus.NOT_INTERESTED ||
-          p.callStatus === "INJOIGNABLE" ||
-          p.callStatus === "PAS DE REPONSE" ||
-          p.rawState === "PAS INTERESSE";
-        if (!isUnreached) return false;
-      }
-
-      // Search query
-      const matchesSearch =
-        !search ||
-        p.companyName.toLowerCase().includes(search.toLowerCase()) ||
-        (p.contactName && p.contactName.toLowerCase().includes(search.toLowerCase())) ||
-        p.phone.includes(search) ||
-        (p.email && p.email.toLowerCase().includes(search.toLowerCase())) ||
-        getRemarksSearchText(mergeLegacyFieldsIntoRemarks(p.notes, p.response)).includes(search.toLowerCase()) ||
-        getRemarksSearchText(p.notes).includes(search.toLowerCase()) ||
-        (p.assignedTo?.name && p.assignedTo.name.toLowerCase().includes(search.toLowerCase()));
-
-      const matchesSector = !selectedSector || p.sector === selectedSector;
-      const matchesWilaya = !selectedWilaya || p.wilaya === selectedWilaya;
-      const matchesStatus = !selectedStatus || p.status === selectedStatus;
-      const rawCall = (p.callStatus || "").trim().toUpperCase();
-      const matchesCallStatus =
-        !selectedCallStatus ||
-        (selectedCallStatus === "— Appel —" || selectedCallStatus === "NON EFFECTUE"
-          ? !p.callStatus ||
-            rawCall === "" ||
-            rawCall === "—" ||
-            rawCall === "-" ||
-            rawCall === "— APPEL —" ||
-            rawCall === "NON EFFECTUE"
-          : selectedCallStatus === "EFFECTUE"
-          ? rawCall.includes("EFFECTU") || rawCall === "OK"
-          : selectedCallStatus === "PAS DE REPONSE"
-          ? rawCall.includes("REPEND") || rawCall.includes("REPOND") || rawCall.includes("REPONSE")
-          : selectedCallStatus === "INJOIGNABLE"
-          ? rawCall.includes("INJOIGNABLE")
-          : selectedCallStatus === "OCCUPE"
-          ? rawCall.includes("OCCUP")
-          : selectedCallStatus === "A RAPPELER"
-          ? rawCall.includes("RAPPEL")
-          : selectedCallStatus === "PAS DE CONTACT"
-          ? rawCall.includes("PAS DE CONTACT") || rawCall.includes("A CONTACTER")
-          : rawCall === selectedCallStatus.toUpperCase());
-      const matchesCommercial =
-        !selectedCommercial ||
-        (selectedCommercial === "unassigned" ? !p.assignedTo : p.assignedTo?.id === selectedCommercial);
-
-      return (
-        matchesSearch &&
-        matchesSector &&
-        matchesWilaya &&
-        matchesStatus &&
-        matchesCallStatus &&
-        matchesCommercial
-      );
-    });
-  }, [prospects, categoryTab, search, selectedSector, selectedWilaya, selectedStatus, selectedCallStatus, selectedCommercial]);
-
-  // Client Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | "all">(50);
+  const filterKey = [search, selectedSector, selectedWilaya, selectedStatus, selectedCallStatus, selectedCommercial, categoryTab].join("|");
+  const previousFilterKey = useRef(filterKey);
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [search, selectedSector, selectedWilaya, selectedStatus, selectedCallStatus, selectedCommercial, categoryTab]);
+    if (previousFilterKey.current !== filterKey) {
+      previousFilterKey.current = filterKey;
+      if (currentPage !== 1) {
+        setCurrentPage(1);
+        return;
+      }
+    }
 
-  const totalPages = pageSize === "all" ? 1 : Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paginatedProspects = useMemo(() => {
-    if (pageSize === "all") return filtered;
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+    if (!directoryReady.current) {
+      directoryReady.current = true;
+      return;
+    }
+
+    const requestId = ++directoryRequest.current;
+    const handle = window.setTimeout(() => {
+      void getProspectDirectoryPageAction({
+        list: "base",
+        isGlobalView: true,
+        search: search || undefined,
+        sector: selectedSector || undefined,
+        wilaya: selectedWilaya || undefined,
+        status: selectedStatus || undefined,
+        callStatus: selectedCallStatus || undefined,
+        commercialId: selectedCommercial || undefined,
+        category: categoryTab,
+        page: currentPage,
+        pageSize,
+      }).then((result) => {
+        if (requestId !== directoryRequest.current) return;
+        setProspects(result.items as ProspectItem[]);
+        setMatchTotal(result.total);
+      });
+    }, search ? 250 : 0);
+
+    return () => window.clearTimeout(handle);
+  }, [filterKey, currentPage, pageSize, search, selectedSector, selectedWilaya, selectedStatus, selectedCallStatus, selectedCommercial, categoryTab]);
+
+  const totalPages = pageSize === "all" ? 1 : Math.max(1, Math.ceil(matchTotal / pageSize));
+  const paginatedProspects = filtered;
 
   // Handle New Prospect Submit
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -926,7 +890,7 @@ export function BaseProspectsClient({
               <h1 className="text-2xl font-bold tracking-tight text-neutral-100 flex items-center gap-2">
                 Base de Données Globale des Prospects
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-semibold">
-                  {filtered.length} / {prospects.length} total
+                  {matchTotal} / {baseTotal} total
                 </span>
               </h1>
               <p className="text-xs text-neutral-400 mt-0.5">
@@ -977,7 +941,7 @@ export function BaseProspectsClient({
             title="Exporter les prospects filtrés au format Excel (.xlsx)"
           >
             <Download className="w-3.5 h-3.5 text-neutral-400" />
-            <span>Exporter ({filtered.length})</span>
+            <span>Exporter ({matchTotal})</span>
           </Button>
 
           <Button
@@ -1288,7 +1252,7 @@ export function BaseProspectsClient({
         <div className="md:hidden divide-y divide-neutral-800">
           {paginatedProspects.length === 0 ? (
             <p className="py-10 text-center text-xs text-neutral-500">
-              {prospects.length === 0
+              {baseTotal === 0
                 ? "Aucun prospect n'est encore enregistré dans la base."
                 : "Aucun prospect ne correspond aux filtres sélectionnés."}
             </p>
@@ -1347,7 +1311,7 @@ export function BaseProspectsClient({
               {paginatedProspects.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-neutral-500">
-                    {prospects.length === 0
+                    {baseTotal === 0
                       ? "Aucun prospect n'est encore enregistré dans la base."
                       : "Aucun prospect ne correspond aux filtres sélectionnés."}
                   </td>
@@ -1634,10 +1598,10 @@ export function BaseProspectsClient({
               <option value={25}>25</option>
               <option value={50}>50</option>
               <option value={100}>100</option>
-              <option value="all">Tous ({filtered.length})</option>
+              <option value="all">Tous ({matchTotal})</option>
             </select>
             <span className="text-neutral-500">
-              ({filtered.length} prospect{filtered.length > 1 ? "s" : ""} trouvé{filtered.length > 1 ? "s" : ""})
+              ({matchTotal} prospect{matchTotal > 1 ? "s" : ""} trouvé{matchTotal > 1 ? "s" : ""})
             </span>
           </div>
 
