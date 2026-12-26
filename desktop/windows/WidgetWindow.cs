@@ -19,7 +19,7 @@ namespace VectoraAgenda
 {
     using Data = Dictionary<string, object>;
 
-    class WidgetWindow : Window
+    partial class WidgetWindow : Window
     {
         const string Ink = "#0F172A";
         const string Muted = "#64748B";
@@ -61,6 +61,7 @@ namespace VectoraAgenda
         HashSet<string> notified = new HashSet<string>();
         bool closed;
         TodayTasksView tasksView;
+        ScrollViewer tasksScroll;
         Grid contentGrid;
         UniformGrid navigation;
         TextBlock headerTitle;
@@ -84,12 +85,11 @@ namespace VectoraAgenda
             Background = Brushes.Transparent;
             FontFamily = new FontFamily("Segoe UI");
             ResizeMode = ResizeMode.CanResize;
-            MinWidth = 360;
-            MinHeight = 520;
+            MinWidth = ExpandedMinWidth;
+            MinHeight = ExpandedMinHeight;
             Rect area = SystemParameters.WorkArea;
-            Width = Math.Min(Number("width", 420), area.Width);
-            Height = Math.Min(Number("height", 760), area.Height - 16);
-            if (Height < MinHeight) Height = MinHeight;
+            Width = Clamp(Number("width", 420), MinWidth, area.Width);
+            Height = Clamp(Number("height", 760), MinHeight, area.Height - 16);
             Left = area.Right - Width - 16;
             Top = area.Top + 8;
             if (J.Get(settings, "left") != null && J.Get(settings, "top") != null)
@@ -120,18 +120,20 @@ namespace VectoraAgenda
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            outer.Child = root;
+            var layers = new Grid();
+            layers.Children.Add(root);
+            outer.Child = layers;
             Content = outer;
 
             BuildHeader();
             navigation = new UniformGrid { Columns = 2, Margin = new Thickness(12, 10, 12, 0) };
             Grid.SetRow(navigation, 1);
             root.Children.Add(navigation);
-            contentGrid = new Grid();
+            contentGrid = new Grid { ClipToBounds = true };
             Grid.SetRow(contentGrid, 2);
             root.Children.Add(contentGrid);
             body = new Grid { Margin = new Thickness(12, 10, 12, 6) };
-            contentGrid.Children.Add(body);
+            contentGrid.Children.Add(AdaptiveScroll(body));
             BuildFooter();
             BuildTray();
 
@@ -164,7 +166,11 @@ namespace VectoraAgenda
                 (!Environment.GetCommandLineArgs().Contains("--calendar") && J.S(settings, "activeView") == "tasks");
             if (token == "") Store.Delete("tasks-cache.dat");
             tasksView = new TodayTasksView(this);
-            contentGrid.Children.Add(tasksView.Element);
+            tasksScroll = AdaptiveScroll(tasksView.Element);
+            tasksScroll.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = tasksView.Element });
+            contentGrid.Children.Add(tasksScroll);
+            InitializeLayout();
+            layers.Children.Add(resizeLayer);
             tasksShowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\VectoraAgenda.ShowTasks");
             calendarShowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\VectoraAgenda.ShowCalendar");
 
@@ -256,11 +262,12 @@ namespace VectoraAgenda
             {
                 if (WindowState == WindowState.Normal)
                 {
-                    settings["left"] = Left;
+                    settings["left"] = collapsed ? Left - collapsedShift : Left;
                     settings["top"] = Top;
-                    settings["width"] = ActualWidth > 0 ? ActualWidth : Width;
-                    settings["height"] = ActualHeight > 0 ? ActualHeight : Height;
+                    settings["width"] = collapsed ? expandedWidth : Width;
+                    settings["height"] = collapsed ? expandedHeight : Height;
                 }
+                settings["collapsed"] = collapsed;
                 settings["topmost"] = Topmost;
                 settings["scope"] = scope;
                 settings["activeView"] = showingTasks ? "tasks" : "calendar";
@@ -272,8 +279,8 @@ namespace VectoraAgenda
         void BuildHeader()
         {
             var header = new Border {
-                CornerRadius = new CornerRadius(15, 15, 0, 0),
-                Padding = new Thickness(16, 12, 10, 12),
+                CornerRadius = collapsed ? new CornerRadius(15) : new CornerRadius(15, 15, 0, 0),
+                Padding = collapsed ? new Thickness(14, 6, 8, 6) : new Thickness(16, 12, 10, 12),
                 Background = new LinearGradientBrush(
                     (Color)ColorConverter.ConvertFromString("#2563EB"),
                     (Color)ColorConverter.ConvertFromString("#6D28D9"), 0)
@@ -281,13 +288,20 @@ namespace VectoraAgenda
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var titles = new StackPanel { Background = Brushes.Transparent };
-            titles.Children.Add(UI.Text("VECTORA DIGITAL", 10, "#E0E7FF", true));
-            headerTitle = UI.Text(showingTasks ? "Tâches du jour" : "Mon agenda", 21, "#FFFFFF", true);
+            var titles = new StackPanel { Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
+            if (!collapsed) titles.Children.Add(UI.Line("VECTORA DIGITAL", 10, "#E0E7FF", true));
+            headerTitle = UI.Line(showingTasks ? "Tâches du jour" : "Mon agenda", collapsed ? 14 : 21, "#FFFFFF", true);
             titles.Children.Add(headerTitle);
             grid.Children.Add(titles);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var fold = UI.Button(collapsed ? "Déplier" : "Plier", collapsed ? "Déplier le widget" : "Plier le widget",
+                ToggleCollapsed, "#5558D6", "#FFFFFF");
+            fold.Padding = new Thickness(7, 5, 7, 5);
+            fold.Margin = new Thickness(0, 0, 3, 0);
+            fold.ToolTip = collapsed ? "Déplier le widget et retrouver sa taille précédente" : "Plier le widget pour libérer de l'espace sur le bureau";
+            actions.Children.Add(fold);
+
             Button pin = null;
             pin = UI.Button(Topmost ? "Épinglé" : "Épingler", "Toujours au premier plan", delegate
             {
@@ -296,11 +310,13 @@ namespace VectoraAgenda
                 pin.Content = Topmost ? "Épinglé" : "Épingler";
                 SaveSettings();
             }, "#5558D6", "#FFFFFF");
+            pin.Padding = new Thickness(7, 5, 7, 5);
             pin.Margin = new Thickness(0, 0, 3, 0);
-            actions.Children.Add(pin);
+            if (!collapsed) actions.Children.Add(pin);
             var minimize = UI.Button("—", "Réduire", delegate { HideWidget(); }, "Transparent", "#FFFFFF");
+            minimize.Padding = new Thickness(6, 5, 6, 5);
             minimize.ToolTip = "Masquer en arrière-plan";
-            actions.Children.Add(minimize);
+            if (!collapsed) actions.Children.Add(minimize);
             var hide = UI.Button("×", "Fermer", delegate { HideWidget(); }, "Transparent", "#FFFFFF");
             hide.ToolTip = "Masquer en arrière-plan";
             actions.Children.Add(hide);
@@ -314,6 +330,11 @@ namespace VectoraAgenda
                     try { DragMove(); SaveSettings(); } catch (InvalidOperationException) { }
                 }
             };
+            header.MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e)
+            {
+                OpenHeaderMenu(header);
+                e.Handled = true;
+            };
             header.Child = grid;
             headerElement = header;
             root.Children.Add(header);
@@ -321,45 +342,39 @@ namespace VectoraAgenda
 
         void BuildFooter()
         {
-            footer = new Grid { Margin = new Thickness(12, 2, 14, 8) };
+            footer = new Grid { Margin = new Thickness(12, 2, 18, 8) };
             footer.ColumnDefinitions.Add(new ColumnDefinition());
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             footerText = UI.Line("", 11, Muted, false);
             footer.Children.Add(footerText);
             var refresh = UI.Button("Actualiser", "Actualiser", delegate { if (token != "") SyncAll(); }, "Transparent", Blue);
+            refresh.Padding = new Thickness(5, 5, 5, 5);
             Grid.SetColumn(refresh, 1);
             footer.Children.Add(refresh);
+            var size = UI.Button("Taille", "Taille du widget", null, "Transparent", "#334155");
+            size.Padding = new Thickness(5, 5, 5, 5);
+            size.Click += delegate
+            {
+                var sizeMenu = new ContextMenu();
+                AddSizeItems(sizeMenu);
+                sizeMenu.PlacementTarget = size;
+                sizeMenu.Placement = PlacementMode.Top;
+                sizeMenu.IsOpen = true;
+            };
+            Grid.SetColumn(size, 2);
+            footer.Children.Add(size);
             var menu = UI.Button("Options", "Options", null, "Transparent", "#334155");
+            menu.Padding = new Thickness(5, 5, 5, 5);
             menu.Click += delegate { OpenMenu(menu); };
-            Grid.SetColumn(menu, 2);
+            Grid.SetColumn(menu, 3);
             footer.Children.Add(menu);
 
-            var wrapper = new Grid();
-            wrapper.Children.Add(footer);
-            var grip = new Thumb {
-                Width = 12,
-                Height = 12,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Cursor = Cursors.SizeNWSE,
-                Opacity = 0.55,
-                ToolTip = "Redimensionner"
-            };
-            grip.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
-                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Thumb'>" +
-                "<Border Background='Transparent'><Path Data='M 2,10 L 10,2 M 6,10 L 10,6' Stroke='#64748B' StrokeThickness='1.3'/></Border>" +
-                "</ControlTemplate>");
-            UI.Name(grip, "Redimensionner");
-            grip.DragDelta += delegate(object sender, DragDeltaEventArgs e)
-            {
-                Width = Math.Max(MinWidth, Width + e.HorizontalChange);
-                Height = Math.Max(MinHeight, Height + e.VerticalChange);
-            };
-            grip.DragCompleted += delegate { SaveSettings(); if (token != "" && detailId == "") Render(); };
-            wrapper.Children.Add(grip);
-            Grid.SetRow(wrapper, 3);
-            root.Children.Add(wrapper);
+            footerWrapper = new Grid();
+            footerWrapper.Children.Add(footer);
+            Grid.SetRow(footerWrapper, 3);
+            root.Children.Add(footerWrapper);
         }
 
         void BuildTray()
@@ -371,6 +386,11 @@ namespace VectoraAgenda
             tray.Text = "Vectora Agenda";
             var menu = new System.Windows.Forms.ContextMenuStrip();
             menu.Items.Add("Afficher le widget", null, delegate { Dispatcher.BeginInvoke(new Action(ShowWidget)); });
+            var foldItem = menu.Items.Add("Plier le widget", null, delegate
+            {
+                Dispatcher.BeginInvoke(new Action(delegate { ToggleCollapsed(); ShowWidget(); }));
+            });
+            menu.Opening += delegate { foldItem.Text = collapsed ? "Déplier le widget" : "Plier le widget"; };
             menu.Items.Add("Actualiser", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { if (token != "") SyncAll(); })); });
             menu.Items.Add("Quitter", null, delegate { Dispatcher.BeginInvoke(new Action(ExitWidget)); });
             tray.ContextMenuStrip = menu;
@@ -433,6 +453,8 @@ namespace VectoraAgenda
             var menu = new ContextMenu();
             Menu(menu, "Ouvrir Vectora ERP", delegate { OpenErp("/dashboard"); }, null);
             menu.Items.Add(new Separator());
+            Menu(menu, collapsed ? "Déplier le widget" : "Plier le widget", ToggleCollapsed, null);
+            AddSizeMenu(menu);
             Menu(menu, "Garder le widget sur le bureau", delegate
             {
                 bool enabled = !J.B(settings, "desktop");
@@ -560,8 +582,8 @@ namespace VectoraAgenda
             if (closed) return;
             if (exitEvent.WaitOne(0)) { ExitWidget(); return; }
             if (showEvent.WaitOne(0)) ShowWidget();
-            if (tasksShowEvent.WaitOne(0)) { SwitchView(true); ShowWidget(); }
-            if (calendarShowEvent.WaitOne(0)) { SwitchView(false); ShowWidget(); }
+            if (tasksShowEvent.WaitOne(0)) { SwitchView(true); SetCollapsed(false, true); ShowWidget(); }
+            if (calendarShowEvent.WaitOne(0)) { SwitchView(false); SetCollapsed(false, true); ShowWidget(); }
             if (sessionEvent.WaitOne(0))
             {
                 Data session = Store.Load("session.dat", true);
@@ -1111,7 +1133,8 @@ namespace VectoraAgenda
             DateTime first = month.AddDays(-startOffset);
             int weeks = (int)Math.Ceiling((startOffset + DateTime.DaysInMonth(month.Year, month.Month)) / 7.0);
             var byDay = Filtered().GroupBy(i => J.S(i, "date")).ToDictionary(g => g.Key, g => g.ToList());
-            bool compact = ActualHeight > 0 && ActualHeight < 650;
+            double layoutHeight = collapsed ? expandedHeight : Height;
+            bool compact = layoutHeight > 0 && layoutHeight < 650;
 
             for (int n = 0; n < weeks * 7; n++)
             {
@@ -1190,9 +1213,7 @@ namespace VectoraAgenda
             AddFilter(filters, "reminder", "Rappels", KindColor("reminder"));
             AddRow(filters, false);
 
-            var toolbar = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            toolbar.ColumnDefinitions.Add(new ColumnDefinition());
-            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var toolbar = new AdaptiveToolbar { Margin = new Thickness(0, 0, 0, 6) };
             var views = new StackPanel { Orientation = Orientation.Horizontal };
             int overdueCount = Filtered().Count(IsOverdue);
             AddView(views, "day", "Jour");
@@ -1212,7 +1233,6 @@ namespace VectoraAgenda
                 menu.PlacementTarget = scopeButton;
                 menu.IsOpen = true;
             };
-            Grid.SetColumn(scopeButton, 1);
             toolbar.Children.Add(scopeButton);
             AddRow(toolbar, false);
 
@@ -1555,7 +1575,7 @@ namespace VectoraAgenda
             if (navigation == null) return;
             if (headerTitle != null) headerTitle.Text = showingTasks ? "Tâches du jour" : "Mon agenda";
             bool signedIn = token != "";
-            navigation.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
+            navigation.Visibility = signedIn && !collapsed ? Visibility.Visible : Visibility.Collapsed;
             body.Visibility = !signedIn || !showingTasks ? Visibility.Visible : Visibility.Collapsed;
             if (tasksView != null)
                 tasksView.Element.Visibility = signedIn && showingTasks ? Visibility.Visible : Visibility.Collapsed;
