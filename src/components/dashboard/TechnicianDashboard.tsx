@@ -52,50 +52,54 @@ export function TechnicianDashboard({ metrics, userName }: TechnicianDashboardPr
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-neutral-900 to-blue-950/30 border border-emerald-500/20 shadow-lg">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase tracking-wider border border-emerald-500/30">
-              Espace Production & Technique
-            </span>
-            <span className="text-xs text-neutral-400 capitalize">{currentDate}</span>
+      {/* Top Banner + pointage */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] gap-3 items-stretch">
+        <div className="flex flex-col justify-center gap-4 min-w-0 p-5 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-neutral-900 to-blue-950/30 border border-emerald-500/20 shadow-lg">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase tracking-wider border border-emerald-500/30">
+                Espace Production & Technique
+              </span>
+              <span className="text-xs text-neutral-400 capitalize">{currentDate}</span>
+            </div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-neutral-100 mt-1 flex items-center gap-2">
+              Bonjour {userName || "Technicien"} 🛠️
+            </h1>
+            <p className="text-xs text-neutral-400 mt-0.5">
+              Pilotage de vos tâches de création, montage vidéo, design, développement et suivi des abonnements clients.
+            </p>
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-neutral-100 mt-1 flex items-center gap-2">
-            Bonjour {userName || "Technicien"} 🛠️
-          </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
-            Pilotage de vos tâches de création, montage vidéo, design, développement et suivi des abonnements clients.
-          </p>
+
+          {/* Quick Actions */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link href="/rendez-vous">
+              <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/25 cursor-pointer">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Calendrier Tâches</span>
+              </Button>
+            </Link>
+            <Link href="/production">
+              <Button variant="secondary" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer">
+                <Kanban className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Tableau Kanban</span>
+              </Button>
+            </Link>
+            <Link href="/projets">
+              <Button variant="secondary" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer">
+                <Briefcase className="w-3.5 h-3.5 text-blue-400" />
+                <span>Projets</span>
+              </Button>
+            </Link>
+            <Link href="/abonnements">
+              <Button variant="outline" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer">
+                <Repeat className="w-3.5 h-3.5 text-purple-400" />
+                <span>Abonnements</span>
+              </Button>
+            </Link>
+          </div>
         </div>
 
-        {/* Quick Actions */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link href="/rendez-vous">
-            <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/25 cursor-pointer">
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Calendrier Tâches</span>
-            </Button>
-          </Link>
-          <Link href="/production">
-            <Button variant="secondary" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer">
-              <Kanban className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Tableau Kanban</span>
-            </Button>
-          </Link>
-          <Link href="/projets">
-            <Button variant="secondary" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer">
-              <Briefcase className="w-3.5 h-3.5 text-blue-400" />
-              <span>Projets</span>
-            </Button>
-          </Link>
-          <Link href="/abonnements">
-            <Button variant="outline" size="sm" className="gap-1.5 border-neutral-700 cursor-pointer">
-              <Repeat className="w-3.5 h-3.5 text-purple-400" />
-              <span>Abonnements</span>
-            </Button>
-          </Link>
-        </div>
+        <DailyAttendanceWidget beside />
       </div>
 
       {/* Row 1: Key Production KPIs */}
@@ -337,8 +341,6 @@ export function TechnicianDashboard({ metrics, userName }: TechnicianDashboardPr
           </div>
         </div>
       </div>
-
-      <DailyAttendanceWidget />
 
       <MonthlyGoalsWidget
         goals={
