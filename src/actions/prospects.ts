@@ -1039,36 +1039,16 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
 
     if (isEligible) {
       if (p.followUps.length === 0 && targetUserId) {
-        await prisma.followUp.createMany({
-          data: [
-            {
-              prospectId: p.id,
-              userId: targetUserId,
-              stepNumber: 1,
-              sourceType: "PROSPECTION",
-              scheduledAt: new Date(now + 3 * 24 * 60 * 60 * 1000),
-              status: FollowUpStatus.SCHEDULED,
-              notes: "Relance Étape 1 (+3j) : Prospect contacté en prospection",
-            },
-            {
-              prospectId: p.id,
-              userId: targetUserId,
-              stepNumber: 2,
-              sourceType: "PROSPECTION",
-              scheduledAt: new Date(now + 7 * 24 * 60 * 60 * 1000),
-              status: FollowUpStatus.SCHEDULED,
-              notes: "Relance Étape 2 (+7j)",
-            },
-            {
-              prospectId: p.id,
-              userId: targetUserId,
-              stepNumber: 3,
-              sourceType: "PROSPECTION",
-              scheduledAt: new Date(now + 15 * 24 * 60 * 60 * 1000),
-              status: FollowUpStatus.SCHEDULED,
-              notes: "Relance Étape 3 (+15j)",
-            },
-          ],
+        await prisma.followUp.create({
+          data: {
+            prospectId: p.id,
+            userId: targetUserId,
+            stepNumber: 1,
+            sourceType: "PROSPECTION",
+            scheduledAt: new Date(now + 3 * 24 * 60 * 60 * 1000),
+            status: FollowUpStatus.SCHEDULED,
+            notes: "Relance Étape 1 (+3j) : Prospect contacté en prospection",
+          },
         });
       }
     } else {
@@ -1149,36 +1129,16 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
       if (isProspectContactedForRelance(p.rawState, p.callStatus, p.status)) {
         const targetUserId = p.assignedToId || fallbackUserId;
         if (targetUserId) {
-          await prisma.followUp.createMany({
-            data: [
-              {
-                prospectId: p.id,
-                userId: targetUserId,
-                stepNumber: 1,
-                sourceType: "PROSPECTION",
-                scheduledAt: new Date(now + 3 * 24 * 60 * 60 * 1000),
-                status: FollowUpStatus.SCHEDULED,
-                notes: "Relance Étape 1 (+3j) : Prospect contacté en prospection",
-              },
-              {
-                prospectId: p.id,
-                userId: targetUserId,
-                stepNumber: 2,
-                sourceType: "PROSPECTION",
-                scheduledAt: new Date(now + 7 * 24 * 60 * 60 * 1000),
-                status: FollowUpStatus.SCHEDULED,
-                notes: "Relance Étape 2 (+7j)",
-              },
-              {
-                prospectId: p.id,
-                userId: targetUserId,
-                stepNumber: 3,
-                sourceType: "PROSPECTION",
-                scheduledAt: new Date(now + 15 * 24 * 60 * 60 * 1000),
-                status: FollowUpStatus.SCHEDULED,
-                notes: "Relance Étape 3 (+15j)",
-              },
-            ],
+          await prisma.followUp.create({
+            data: {
+              prospectId: p.id,
+              userId: targetUserId,
+              stepNumber: 1,
+              sourceType: "PROSPECTION",
+              scheduledAt: new Date(now + 3 * 24 * 60 * 60 * 1000),
+              status: FollowUpStatus.SCHEDULED,
+              notes: "Relance Étape 1 (+3j) : Prospect contacté en prospection",
+            },
           });
           synced++;
         }
@@ -1546,7 +1506,7 @@ export async function bulkImportProspects(
           }
         }
 
-        // Relance automatique (+3j, +7j, +15j)
+        // Relance automatique : uniquement la prochaine étape (+3j)
         const isContactedEligible = !item.isVirginProspect && isProspectContactedForRelance(
           item.rawState || undefined,
           item.callStatus || undefined,
@@ -1554,32 +1514,14 @@ export async function bulkImportProspects(
         );
 
         if (isContactedEligible) {
-          followUpsToCreate.push(
-            {
-              prospectId: created.id,
-              userId: item.assignedToId,
-              stepNumber: 1,
-              scheduledAt: new Date(now + 3 * 24 * 60 * 60 * 1000),
-              status: FollowUpStatus.SCHEDULED,
-              notes: "Relance Étape 1 (+3j) : Prospect contacté lors de l'import",
-            },
-            {
-              prospectId: created.id,
-              userId: item.assignedToId,
-              stepNumber: 2,
-              scheduledAt: new Date(now + 7 * 24 * 60 * 60 * 1000),
-              status: FollowUpStatus.SCHEDULED,
-              notes: "Relance Étape 2 (+7j)",
-            },
-            {
-              prospectId: created.id,
-              userId: item.assignedToId,
-              stepNumber: 3,
-              scheduledAt: new Date(now + 15 * 24 * 60 * 60 * 1000),
-              status: FollowUpStatus.SCHEDULED,
-              notes: "Relance Étape 3 (+15j)",
-            }
-          );
+          followUpsToCreate.push({
+            prospectId: created.id,
+            userId: item.assignedToId,
+            stepNumber: 1,
+            scheduledAt: new Date(now + 3 * 24 * 60 * 60 * 1000),
+            status: FollowUpStatus.SCHEDULED,
+            notes: "Relance Étape 1 (+3j) : Prospect contacté lors de l'import",
+          });
           autoRelancesCreated++;
         }
       }

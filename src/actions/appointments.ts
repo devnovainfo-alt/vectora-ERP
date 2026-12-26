@@ -36,8 +36,8 @@ async function sendCalendarInvite(appointmentId: string, method: "REQUEST" | "CA
 
 /**
  * Crée (de manière idempotente) les relances post-RDV :
- * - Passage / RDV Effectué : +1 semaine, +1 mois, +3 mois
- * - RDV Annulé : +1 jour, +2 jours, +3 jours
+ * - Passage / RDV Effectué : prochaine étape seulement (+1 semaine, puis +1 mois, puis +3 mois)
+ * - RDV Annulé : prochaine étape seulement (+1 jour, puis +2 jours, puis +3 jours)
  */
 async function syncSingleAppointmentFollowUps(params: {
   appointmentId: string;
@@ -96,28 +96,32 @@ async function syncSingleAppointmentFollowUps(params: {
     return 0;
   }
 
-  const schedule = buildRdvFollowUpSchedule(
+  const nextStep = buildRdvFollowUpSchedule(
     status === AppointmentStatus.COMPLETED ? "COMPLETED" : "CANCELLED",
     refDate,
     remark
-  );
+  )[0];
 
-  await prisma.followUp.createMany({
-    data: schedule.map((item) => ({
+  if (!nextStep) {
+    return 0;
+  }
+
+  await prisma.followUp.create({
+    data: {
       prospectId,
       clientId,
       appointmentId,
       userId,
-      stepNumber: item.stepNumber,
-      sourceType: item.sourceType,
-      delayLabel: item.delayLabel,
-      scheduledAt: item.scheduledAt,
+      stepNumber: nextStep.stepNumber,
+      sourceType: nextStep.sourceType,
+      delayLabel: nextStep.delayLabel,
+      scheduledAt: nextStep.scheduledAt,
       status: FollowUpStatus.SCHEDULED,
-      notes: item.notes,
-    })),
+      notes: nextStep.notes,
+    },
   });
 
-  return schedule.length;
+  return 1;
 }
 
 export async function syncPostAppointmentFollowUpsInternal(fallbackUserId?: string) {
