@@ -28,7 +28,6 @@ import { mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 import {
   updateProspect,
   updateProspectField,
-  assignProspect,
   deleteProspect,
   searchProspectPickerAction,
   getProspectDirectoryPageAction,
@@ -545,37 +544,6 @@ export function CallsClient({
     }
   };
 
-  // Quick Commercial Reassignment from Table
-  const handleQuickAssign = async (prospectId: string, newUserId: string) => {
-    const targetUser = salesUsers.find((u) => u.id === newUserId);
-    // Optimistic UI update
-    setProspects((prev) =>
-      prev.map((p) =>
-        p.id === prospectId
-          ? {
-              ...p,
-              assignedTo: targetUser ? { id: targetUser.id, name: targetUser.name } : null,
-            }
-          : p
-      )
-    );
-
-    try {
-      await assignProspect(prospectId, newUserId || null);
-      setFeedbackMessage({
-        type: "success",
-        text: targetUser
-          ? `Prospect synchronisé avec ${targetUser.name} !`
-          : "Prospect désassigné.",
-      });
-    } catch (err: any) {
-      setFeedbackMessage({
-        type: "error",
-        text: err?.message || "Erreur lors de l'assignation du commercial.",
-      });
-    }
-  };
-
   // Full Edit Modal Save
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1020,22 +988,19 @@ export function CallsClient({
                     <th className="py-3 px-3">CLIENT</th>
                     <th className="py-3 px-3">NUMERO</th>
                     <th className="py-3 px-2 text-center text-emerald-400 w-12" title="WhatsApp direct">WA</th>
-                    <th className="py-3 px-3">DATE</th>
                     <th className="py-3 px-3">TYPE</th>
                     <th className="py-3 px-3">ADRESS</th>
                     <th className="py-3 px-3">APPEL</th>
                     <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
                     <th className="py-3 px-3">PERSONNE CONTACTÉE</th>
-                    <th className="py-3 px-3">MAIL</th>
                     <th className="py-3 px-3">REMARQUE</th>
-                    <th className="py-3 px-3 text-blue-400 bg-blue-950/20">COMMERCIAL</th>
                     <th className="py-3 px-3 text-right">ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
                   {filtered.length === 0 && (
                     <tr>
-                      <td colSpan={14} className="py-12 text-center text-neutral-500 font-normal">
+                      <td colSpan={10} className="py-12 text-center text-neutral-500 font-normal">
                         Aucun prospect dans les appels. Marquez un appel comme "EFFECTUE" depuis la prospection pour le transférer ici.
                       </td>
                     </tr>
@@ -1096,17 +1061,6 @@ export function CallsClient({
                           </a>
                         ) : (
                           <span className="text-neutral-600 text-xs">—</span>
-                        )}
-                      </td>
-
-                      {/* 3. DATE (Vide au début, se marque automatiquement à la date du jour lors du contact) */}
-                      <td className="py-2.5 px-3 text-[11px]">
-                        {prospect.prospectionDate ? (
-                          <span className="text-neutral-300 font-mono">
-                            {formatDate(prospect.prospectionDate)}
-                          </span>
-                        ) : (
-                          <span className="text-neutral-600 font-mono">—</span>
                         )}
                       </td>
 
@@ -1214,11 +1168,6 @@ export function CallsClient({
                         />
                       </td>
 
-                      {/* 8. MAIL */}
-                      <td className="py-2.5 px-3 text-neutral-400 text-[11px] max-w-[140px] truncate">
-                        {prospect.email || "—"}
-                      </td>
-
                       {/* 9. REMARQUE (Historique: ajouter + date/heure) */}
                       <td className="py-2 px-2 align-top">
                         <RemarkCell
@@ -1227,26 +1176,6 @@ export function CallsClient({
                           placeholder="Nouvelle remarque..."
                           onAdd={(nextValue) => handleInlineFieldChange(prospect.id, "notes", nextValue)}
                         />
-                      </td>
-
-{/* 11. COLONNE COMMERCIALE (Synchronisation directe) */}
-                      <td className="py-2.5 px-3 bg-blue-950/10">
-                        <div className="flex items-center gap-1.5">
-                          <User className="w-3 h-3 text-blue-400 shrink-0" />
-                          <select
-                            value={prospect.assignedTo?.id || ""}
-                            onChange={(e) => handleQuickAssign(prospect.id, e.target.value)}
-                            className="h-7 px-2 text-[11px] font-medium bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-200 focus:border-blue-500 focus:outline-none cursor-pointer hover:border-neutral-700 max-w-[130px]"
-                            title="Changer le commercial assigné"
-                          >
-                            <option value="" className="text-neutral-500">Non assigné</option>
-                            {salesUsers.map((u) => (
-                              <option key={u.id} value={u.id} className="text-neutral-200">
-                                {u.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
                       </td>
 
                       {/* 12. ACTIONS */}
