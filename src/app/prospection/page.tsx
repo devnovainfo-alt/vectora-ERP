@@ -1,6 +1,11 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { getProspects, getLocalProspectionFileInfo, getProspectsOverviewStats } from "@/actions/prospects";
+import {
+  getLocalProspectionFileInfo,
+  getProspectAssignmentCountsAction,
+  getProspectDirectoryPageAction,
+  getProspectsOverviewStats,
+} from "@/actions/prospects";
 import { prisma } from "@/lib/prisma";
 import { ProspectsClient } from "@/components/prospection/ProspectsClient";
 import { enforceDirectionPage } from "@/lib/directionAccess";
@@ -17,9 +22,13 @@ export default async function ProspectionPage({ searchParams }: ProspectionPageP
 
   const resolvedParams = searchParams ? await searchParams : {};
   const hasSearch = Boolean(resolvedParams.search);
+  const listQuery = hasSearch
+    ? { list: "prospection" as const, search: resolvedParams.search, isGlobalView: true }
+    : { list: "prospection" as const, onlyVirgin: true };
 
-  const [prospects, overviewStats, localFileInfo, salesUsers] = await Promise.all([
-    getProspects(hasSearch ? { search: resolvedParams.search, isGlobalView: true } : { onlyVirgin: true }),
+  const [directory, assignmentCounts, overviewStats, localFileInfo, salesUsers] = await Promise.all([
+    getProspectDirectoryPageAction({ ...listQuery, page: 1, pageSize: 50 }),
+    getProspectAssignmentCountsAction(listQuery),
     getProspectsOverviewStats(),
     getLocalProspectionFileInfo(),
     prisma.user.findMany({
@@ -34,7 +43,9 @@ export default async function ProspectionPage({ searchParams }: ProspectionPageP
   return (
     <AppShell>
       <ProspectsClient
-        initialProspects={prospects}
+        initialProspects={directory.items}
+        initialTotal={directory.total}
+        assignmentCounts={assignmentCounts.counts}
         salesUsers={salesUsers}
         currentUserId={user.id}
         canDelete={canDelete}

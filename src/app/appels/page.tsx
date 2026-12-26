@@ -1,7 +1,7 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getRecentCalls, getCallStats } from "@/actions/calls";
-import { getCalledProspects, searchProspectPickerAction } from "@/actions/prospects";
+import { getProspectDirectoryPageAction, searchProspectPickerAction } from "@/actions/prospects";
 import { prisma } from "@/lib/prisma";
 import { CallsClient } from "@/components/appels/CallsClient";
 import { enforceDirectionPage } from "@/lib/directionAccess";
@@ -9,10 +9,10 @@ import { enforceDirectionPage } from "@/lib/directionAccess";
 export default async function AppelsPage() {
   const user = await enforceDirectionPage("APPELS");
 
-  const [calls, stats, calledProspects, salesUsers, picker] = await Promise.all([
+  const [calls, stats, calledDirectory, salesUsers, picker] = await Promise.all([
     getRecentCalls(100),
     getCallStats(),
-    getCalledProspects(),
+    getProspectDirectoryPageAction({ list: "called", page: 1, pageSize: 50 }),
     prisma.user.findMany({
       where: { isActive: true, role: { in: ["ADMIN", "SALES_DIRECTOR", "SALES_REP"] } },
       select: { id: true, name: true },
@@ -28,7 +28,8 @@ export default async function AppelsPage() {
       <CallsClient
         calls={calls}
         stats={stats}
-        calledProspects={calledProspects}
+        calledProspects={calledDirectory.items}
+        calledProspectsTotal={calledDirectory.total}
         prospectsList={picker.items.map((item) => ({
           id: item.id,
           companyName: item.companyName,

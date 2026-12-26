@@ -16,6 +16,12 @@ import {
   normalizeFollowUpLabel,
   unreachableFollowUpDate,
 } from "@/lib/followup-eligibility";
+import {
+  queryBaseProspectCategoryCounts,
+  queryProspectAssignmentCounts,
+  queryProspectDirectory,
+  type ProspectDirectoryQuery,
+} from "@/lib/prospect-directory";
 import { closeNotInterestedFollowUps } from "@/lib/close-not-interested-followups";
 import { awardClientSigningCommissionAction } from "@/actions/rh";
 import * as XLSX from "xlsx";
@@ -390,6 +396,23 @@ export async function getCalledProspects(params: ProspectFilterParams = {}) {
       calls: [],
     };
   });
+}
+
+export async function getProspectDirectoryPageAction(query: ProspectDirectoryQuery) {
+  const user = await requireAuth();
+  return queryProspectDirectory(user, query);
+}
+
+export async function getProspectAssignmentCountsAction(
+  query: Pick<ProspectDirectoryQuery, "list" | "onlyVirgin" | "isGlobalView">
+) {
+  const user = await requireAuth();
+  return queryProspectAssignmentCounts(user, query);
+}
+
+export async function getBaseProspectCategoryCountsAction() {
+  const user = await requireAuth();
+  return queryBaseProspectCategoryCounts(user);
 }
 
 export async function createProspect(data: {

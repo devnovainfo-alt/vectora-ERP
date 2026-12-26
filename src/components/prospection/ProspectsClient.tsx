@@ -1,18 +1,18 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { SECTORS, WILAYAS, PROSPECT_STATUSES, CALL_RESULTS, APPOINTMENT_TYPES } from "@/lib/constants";
 import { ProspectStatus, CallResult, AppointmentType } from "@prisma/client";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
-import { formatDate, toLocalDateString, buildWhatsAppUrl, isVirginProspect } from "@/lib/utils";
+import { formatDate, toLocalDateString, buildWhatsAppUrl } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/common/WhatsAppIcon";
 import { trackCommunicationClick } from "@/lib/tracking";
 import { RemarkCell } from "@/components/common/RemarkHistory";
 import { RemarksSidebar, RemarksSidebarHandle } from "@/components/common/RemarksSidebar";
-import { getLatestRemarkText, getRemarksSearchText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
+import { getLatestRemarkText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
 import {
   createProspect,
   updateProspect,
@@ -23,6 +23,7 @@ import {
   importLocalProspectionFile,
   syncContactedProspectsToFollowUpsAction,
   transferProspectToAppelsAction,
+  getProspectDirectoryPageAction,
 } from "@/actions/prospects";
 import { logCallAction } from "@/actions/calls";
 import { createAppointmentAction } from "@/actions/appointments";
@@ -98,6 +99,8 @@ interface UserOption {
 
 interface Props {
   initialProspects: ProspectItem[];
+  initialTotal: number;
+  assignmentCounts?: Record<string, number>;
   overviewStats?: {
     total: number;
     virgin: number;
@@ -119,6 +122,8 @@ interface Props {
 
 export function ProspectsClient({
   initialProspects,
+  initialTotal,
+  assignmentCounts = {},
   overviewStats,
   salesUsers,
   currentUserId,
@@ -127,10 +132,13 @@ export function ProspectsClient({
   initialSearch = "",
 }: Props) {
   const [prospects, setProspects] = useState<ProspectItem[]>(initialProspects);
+  const [matchTotal, setMatchTotal] = useState(initialTotal);
+  const [commercialCounts] = useState(assignmentCounts);
+  const directoryRequest = useRef(0);
+  const directoryReady = useRef(false);
   const [remarksOpen, setRemarksOpen] = useState(false);
   const remarksSidebarRef = useRef<RemarksSidebarHandle>(null);
   const [filterScope, setFilterScope] = useState<"VIRGIN" | "ALL">(initialSearch ? "ALL" : "VIRGIN");
-  const virginCount = useMemo(() => prospects.filter(isVirginProspect).length, [prospects]);
   const [search, setSearch] = useState(initialSearch);
 
   useEffect(() => {
@@ -799,67 +807,54 @@ export function ProspectsClient({
     setFeedbackMessage({ type: "success", text: "Prospect supprimé avec succès." });
   };
 
-  // Filter prospects : les prospects restent dans la file même en cours de saisie ;
-  // seul le clic sur "+ Appels" les retire et les déplace vers la section Appels
-  const filtered = prospects.filter((p) => {
-    if (
-      p.rawState === "TRANSFERE_APPELS" ||
-      p.callStatus === "TRANSFERE_APPELS" ||
-      p.status === "CONVERTED"
-    ) {
-      return false;
-    }
+  // The server already applies search and filters. This page only holds the current slice.
+  const filtered = prospects;
 
-    const matchesSearch =
-      !search ||
-      p.companyName.toLowerCase().includes(search.toLowerCase()) ||
-      (p.contactName && p.contactName.toLowerCase().includes(search.toLowerCase())) ||
-      p.phone.includes(search) ||
-      (p.email && p.email.toLowerCase().includes(search.toLowerCase())) ||
-      getRemarksSearchText(mergeLegacyFieldsIntoRemarks(p.notes, p.response)).includes(search.toLowerCase()) ||
-      (p.assignedTo?.name && p.assignedTo.name.toLowerCase().includes(search.toLowerCase()));
-
-    const matchesSector = !selectedSector || p.sector === selectedSector;
-    const matchesWilaya = !selectedWilaya || p.wilaya === selectedWilaya;
-    const matchesStatus = !selectedStatus || p.status === selectedStatus;
-    const matchesCommercial =
-      !selectedCommercial ||
-      (selectedCommercial === "unassigned" ? !p.assignedTo : p.assignedTo?.id === selectedCommercial);
-    const matchesCallStatus =
-      !selectedCallStatus ||
-      (selectedCallStatus === "— Appel —"
-        ? !p.callStatus ||
-          p.callStatus === "" ||
-          p.callStatus === "—" ||
-          p.callStatus === "-" ||
-          p.callStatus === "— Appel —" ||
-          p.callStatus === "NON EFFECTUE" ||
-          p.callStatus.trim() === ""
-        : selectedCallStatus === "NON EFFECTUE"
-        ? !p.callStatus ||
-          p.callStatus === "" ||
-          p.callStatus === "NON EFFECTUE" ||
-          p.callStatus.trim() === ""
-        : p.callStatus === selectedCallStatus);
-
-    return matchesSearch && matchesSector && matchesWilaya && matchesStatus && matchesCommercial && matchesCallStatus;
-  });
-
-  // Client Pagination (50 par page par défaut pour des performances instantanées)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | "all">(50);
+  const filterKey = [search, selectedSector, selectedWilaya, selectedStatus, selectedCommercial, selectedCallStatus, filterScope].join("|");
+  const previousFilterKey = useRef(filterKey);
 
-  // Revenir à la première page quand les filtres changent
   useEffect(() => {
-    setCurrentPage(1);
-  }, [search, selectedSector, selectedWilaya, selectedStatus, selectedCommercial, selectedCallStatus, filterScope]);
+    if (previousFilterKey.current !== filterKey) {
+      previousFilterKey.current = filterKey;
+      if (currentPage !== 1) {
+        setCurrentPage(1);
+        return;
+      }
+    }
 
-  const totalPages = pageSize === "all" ? 1 : Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paginatedProspects = useMemo(() => {
-    if (pageSize === "all") return filtered;
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+    if (!directoryReady.current) {
+      directoryReady.current = true;
+      return;
+    }
+
+    const requestId = ++directoryRequest.current;
+    const handle = window.setTimeout(() => {
+      void getProspectDirectoryPageAction({
+        list: "prospection",
+        search: search || undefined,
+        sector: selectedSector || undefined,
+        wilaya: selectedWilaya || undefined,
+        status: selectedStatus || undefined,
+        callStatus: selectedCallStatus || undefined,
+        commercialId: selectedCommercial || undefined,
+        onlyVirgin: !initialSearch,
+        isGlobalView: Boolean(initialSearch),
+        page: currentPage,
+        pageSize,
+      }).then((result) => {
+        if (requestId !== directoryRequest.current) return;
+        setProspects(result.items as ProspectItem[]);
+        setMatchTotal(result.total);
+      });
+    }, search ? 250 : 0);
+
+    return () => window.clearTimeout(handle);
+  }, [filterKey, currentPage, pageSize, search, selectedSector, selectedWilaya, selectedStatus, selectedCommercial, selectedCallStatus, initialSearch]);
+
+  const totalPages = pageSize === "all" ? 1 : Math.max(1, Math.ceil(matchTotal / pageSize));
+  const paginatedProspects = filtered;
 
   // Handle New Prospect Submit
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -956,7 +951,7 @@ export function ProspectsClient({
             Prospection Commerciale
             <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
               <Flame className="w-3 h-3 text-emerald-400" />
-              <span>{filtered.length} fiches vierges prêtes</span>
+              <span>{matchTotal} fiches vierges prêtes</span>
             </span>
           </h1>
           <p className="text-xs text-neutral-400 mt-1">
@@ -968,7 +963,7 @@ export function ProspectsClient({
           {/* Badge Fiches Vierges */}
           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-900/90 border border-amber-500/30 rounded-xl text-xs shadow-xs">
             <Flame className="w-3.5 h-3.5 text-amber-400" />
-            <span className="font-semibold text-amber-300">Listes Vierges ({filtered.length})</span>
+            <span className="font-semibold text-amber-300">Listes Vierges ({matchTotal})</span>
           </div>
 
           {/* View Mode Toggle */}
@@ -1127,7 +1122,7 @@ export function ProspectsClient({
         ) : (
           <div className="h-9 px-3 text-xs bg-neutral-900/90 border border-neutral-800 rounded-xl text-emerald-400 flex items-center gap-1.5 font-semibold justify-center">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span className="truncate">Ma liste vierge ({filtered.length})</span>
+            <span className="truncate">Ma liste vierge ({matchTotal})</span>
           </div>
         )}
       </div>
@@ -1144,10 +1139,10 @@ export function ProspectsClient({
                 : "bg-neutral-950 text-neutral-400 border-neutral-800 hover:text-white"
             }`}
           >
-            Tous ({prospects.length})
+            Tous ({initialTotal})
           </button>
           {salesUsers.map((u) => {
-            const countForUser = prospects.filter((p) => p.assignedTo?.id === u.id).length;
+            const countForUser = commercialCounts[u.id] || 0;
             return (
               <button
                 key={u.id}
@@ -1586,8 +1581,8 @@ export function ProspectsClient({
           <div className="flex flex-wrap items-center gap-3 text-neutral-400">
             <span>
               Affichage de <strong className="text-neutral-100">{pageSize === "all" ? 1 : (currentPage - 1) * pageSize + 1}</strong> à{" "}
-              <strong className="text-neutral-100">{pageSize === "all" ? filtered.length : Math.min(currentPage * pageSize, filtered.length)}</strong> sur{" "}
-              <strong className="text-blue-400">{filtered.length.toLocaleString("fr-FR")}</strong> prospects
+              <strong className="text-neutral-100">{pageSize === "all" ? matchTotal : Math.min(currentPage * pageSize, matchTotal)}</strong> sur{" "}
+              <strong className="text-blue-400">{matchTotal.toLocaleString("fr-FR")}</strong> prospects
             </span>
             <div className="flex items-center gap-1.5 ml-2 border-l border-neutral-800 pl-3">
               <span className="text-[11px] text-neutral-500">Par page :</span>
@@ -1604,7 +1599,7 @@ export function ProspectsClient({
                 <option value={50}>50 (recommandé)</option>
                 <option value={100}>100</option>
                 <option value={200}>200</option>
-                <option value="all">Tous ({filtered.length})</option>
+                <option value="all">Tous ({matchTotal})</option>
               </select>
             </div>
           </div>
