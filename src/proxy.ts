@@ -26,6 +26,7 @@ const PUBLIC_PREFIXES = [
   "/icon",
   "/offline",
   "/sw.js",
+  "/api/mobile",
 ];
 
 export async function proxy(request: NextRequest) {

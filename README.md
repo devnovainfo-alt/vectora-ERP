@@ -32,6 +32,10 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
+## Android and iOS apps
+
+The phone apps live in `mobile/`. They open the deployed ERP, including login and the current pages. After the website is deployed, the installed apps reload the new content without a new install. See `mobile/README.md` for build and update details.
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.

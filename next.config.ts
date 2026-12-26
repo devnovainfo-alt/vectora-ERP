@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
   experimental: {
     useOffline: true,
     serverActions: {
-      allowedOrigins: ["erp.boostera.digital", "boostera.digital", "www.boostera.digital", "zidane-dev.dz", "www.zidane-dev.dz"],
+      allowedOrigins: ["erp.boostera.digital", "boostera.digital", "www.boostera.digital", "zidane-dev.dz", "www.zidane-dev.dz", "vectora-erp-taupe.vercel.app"],
       bodySizeLimit: "8mb",
     },
   },
