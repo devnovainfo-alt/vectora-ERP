@@ -353,6 +353,79 @@ export function CommercialSalesDesk({ prospects, clients, followUps, tasks }: Pr
         </div>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="glass-card rounded-2xl p-4 space-y-2">
+          <div className="flex items-center gap-2">
+            <PhoneCall className="w-4 h-4 text-blue-400" />
+            <h3 className="text-sm font-bold text-neutral-100">Programmer un appel ou une relance</h3>
+          </div>
+          <input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} placeholder="Rechercher un prospect ou un client" className="w-full h-9 px-3 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
+          <select value={target} onChange={(e) => setTarget(e.target.value)} className="w-full h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100">
+            <option value="">Prospect ou client</option>
+            {visibleContacts.map((contact) => (
+              <option key={`${contact.group}-${contact.id}`} value={`${contact.group}:${contact.id}`}>
+                {contact.group === "prospect" ? "Prospect" : "Client"} · {contact.companyName}
+                {contact.contactName ? ` · ${contact.contactName}` : ""}
+              </option>
+            ))}
+          </select>
+          {visibleContacts.length === 0 && (
+            <p className="text-[11px] text-neutral-500">Aucun contact assigné ne correspond à cette recherche.</p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <select value={kind} onChange={(e) => setKind(e.target.value as "CALL" | "FOLLOWUP")} className="h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100">
+              <option value="CALL">Appel</option>
+              <option value="FOLLOWUP">Relance</option>
+            </select>
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
+          </div>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Objectif de l'appel ou de la relance" className="w-full h-9 px-3 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={pending} onClick={() => schedule()} className="px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white disabled:opacity-50">
+              Ajouter au {selectedDay}
+            </button>
+            <button type="button" disabled={pending} onClick={() => schedule(today, time, "CALL")} className="px-3 py-2 rounded-xl text-xs font-bold border border-neutral-800 text-neutral-200 disabled:opacity-50">
+              Appel aujourd'hui
+            </button>
+            <button type="button" disabled={pending} onClick={() => schedule(addDays(today, 1), "10:00", "FOLLOWUP")} className="px-3 py-2 rounded-xl text-xs font-bold border border-neutral-800 text-neutral-200 disabled:opacity-50">
+              Relance demain 10h
+            </button>
+          </div>
+        </div>
+
+        <div className="glass-card rounded-2xl p-4 space-y-2">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-amber-300" />
+            <h3 className="text-sm font-bold text-neutral-100">Ajouter une remarque</h3>
+          </div>
+          <p className="text-[11px] text-neutral-400">
+            La remarque s'ajoute à la fiche même si des tâches sont déjà ouvertes. Le contact choisi dans le formulaire d'appel est utilisé ici aussi.
+          </p>
+          {selectedContact ? (
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-neutral-200">{selectedContact.companyName}</p>
+              {selectedContact.remarks.length === 0 ? (
+                <p className="text-[11px] text-neutral-500">Aucune remarque pour le moment.</p>
+              ) : (
+                selectedContact.remarks.map((entry, index) => (
+                  <p key={`${entry.t || "note"}-${index}`} className="text-[11px] text-neutral-300">
+                    {entry.by ? `${entry.by} · ` : ""}{entry.text}
+                  </p>
+                ))
+              )}
+            </div>
+          ) : (
+            <p className="text-[11px] text-neutral-500">Choisissez un prospect ou un client pour voir ses dernières remarques.</p>
+          )}
+          <textarea value={remark} onChange={(e) => setRemark(e.target.value)} rows={3} placeholder="Remarque commerciale..." className="w-full p-2.5 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
+          <button type="button" disabled={pending} onClick={saveRemark} className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/30 disabled:opacity-50">
+            Enregistrer la remarque
+          </button>
+        </div>
+      </div>
+
+      {message && <p className="text-xs text-cyan-300">{message}</p>}
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="glass-card rounded-2xl p-4">
           <p className="text-[11px] text-neutral-400">Appels et relances du jour</p>
@@ -456,79 +529,6 @@ export function CommercialSalesDesk({ prospects, clients, followUps, tasks }: Pr
           ))}
         </div>
       )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <div className="glass-card rounded-2xl p-4 space-y-2">
-          <div className="flex items-center gap-2">
-            <PhoneCall className="w-4 h-4 text-blue-400" />
-            <h3 className="text-sm font-bold text-neutral-100">Programmer un appel ou une relance</h3>
-          </div>
-          <input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} placeholder="Rechercher un prospect ou un client" className="w-full h-9 px-3 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
-          <select value={target} onChange={(e) => setTarget(e.target.value)} className="w-full h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100">
-            <option value="">Prospect ou client</option>
-            {visibleContacts.map((contact) => (
-              <option key={`${contact.group}-${contact.id}`} value={`${contact.group}:${contact.id}`}>
-                {contact.group === "prospect" ? "Prospect" : "Client"} · {contact.companyName}
-                {contact.contactName ? ` · ${contact.contactName}` : ""}
-              </option>
-            ))}
-          </select>
-          {visibleContacts.length === 0 && (
-            <p className="text-[11px] text-neutral-500">Aucun contact assigné ne correspond à cette recherche.</p>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            <select value={kind} onChange={(e) => setKind(e.target.value as "CALL" | "FOLLOWUP")} className="h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100">
-              <option value="CALL">Appel</option>
-              <option value="FOLLOWUP">Relance</option>
-            </select>
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
-          </div>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Objectif de l'appel ou de la relance" className="w-full h-9 px-3 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={pending} onClick={() => schedule()} className="px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white disabled:opacity-50">
-              Ajouter au {selectedDay}
-            </button>
-            <button type="button" disabled={pending} onClick={() => schedule(today, time, "CALL")} className="px-3 py-2 rounded-xl text-xs font-bold border border-neutral-800 text-neutral-200 disabled:opacity-50">
-              Appel aujourd'hui
-            </button>
-            <button type="button" disabled={pending} onClick={() => schedule(addDays(today, 1), "10:00", "FOLLOWUP")} className="px-3 py-2 rounded-xl text-xs font-bold border border-neutral-800 text-neutral-200 disabled:opacity-50">
-              Relance demain 10h
-            </button>
-          </div>
-        </div>
-
-        <div className="glass-card rounded-2xl p-4 space-y-2">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-amber-300" />
-            <h3 className="text-sm font-bold text-neutral-100">Ajouter une remarque</h3>
-          </div>
-          <p className="text-[11px] text-neutral-400">
-            La remarque s'ajoute à la fiche même si des tâches sont déjà ouvertes. Le contact choisi dans le formulaire d'appel est utilisé ici aussi.
-          </p>
-          {selectedContact ? (
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-neutral-200">{selectedContact.companyName}</p>
-              {selectedContact.remarks.length === 0 ? (
-                <p className="text-[11px] text-neutral-500">Aucune remarque pour le moment.</p>
-              ) : (
-                selectedContact.remarks.map((entry, index) => (
-                  <p key={`${entry.t || "note"}-${index}`} className="text-[11px] text-neutral-300">
-                    {entry.by ? `${entry.by} · ` : ""}{entry.text}
-                  </p>
-                ))
-              )}
-            </div>
-          ) : (
-            <p className="text-[11px] text-neutral-500">Choisissez un prospect ou un client pour voir ses dernières remarques.</p>
-          )}
-          <textarea value={remark} onChange={(e) => setRemark(e.target.value)} rows={3} placeholder="Remarque commerciale..." className="w-full p-2.5 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
-          <button type="button" disabled={pending} onClick={saveRemark} className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/30 disabled:opacity-50">
-            Enregistrer la remarque
-          </button>
-        </div>
-      </div>
-
-      {message && <p className="text-xs text-cyan-300">{message}</p>}
     </section>
   );
 }
