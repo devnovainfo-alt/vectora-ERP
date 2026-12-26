@@ -19,9 +19,6 @@ import {
   Target,
   RotateCcw,
   Key,
-  Eye,
-  Camera,
-  Video,
   Mic,
   Globe,
   ExternalLink,
@@ -47,7 +44,6 @@ import {
 import {
   generateEditorialPlanAction,
   convertProposalToTaskAction,
-  sendWeeklyContentNotificationAction,
   saveGeminiApiKeyAction,
   getGeminiApiKeyStatusAction,
   saveOpenAiApiKeyAction,
@@ -121,7 +117,6 @@ export function AiEditorialPlanner({
   const [isSavingThemes, setIsSavingThemes] = useState<boolean>(false);
   const [isGeneratingThemesAi, setIsGeneratingThemesAi] = useState<boolean>(false);
   const [themeNotice, setThemeNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
-  const [showPackDetails, setShowPackDetails] = useState<boolean>(true);
   const [selectedGoal, setSelectedGoal] = useState<string>("ALL_ROUND");
   const [selectedWeek, setSelectedWeek] = useState<number | "ALL">("ALL");
   const [expandedPubId, setExpandedPubId] = useState<string | null>(null);
@@ -204,12 +199,6 @@ export function AiEditorialPlanner({
     });
     setIsSocialModalOpen(true);
   };
-
-  // Notification feedback state
-  const [notificationStatus, setNotificationStatus] = useState<{
-    type: "idle" | "sending" | "success" | "error";
-    message?: string;
-  }>({ type: "idle" });
 
   // Initialisation au montage : Charger le plan enregistré du mois ou le générer automatiquement une seule fois
   useEffect(() => {
@@ -721,35 +710,6 @@ export function AiEditorialPlanner({
     });
   };
 
-  const handleSendWeeklyNotification = (weekNum: number) => {
-    if (!plan) return;
-    setNotificationStatus({ type: "sending" });
-
-    startTransition(async () => {
-      const res = await sendWeeklyContentNotificationAction({
-        projectId: project?.id,
-        clientId: client?.id,
-        weekNumber: weekNum,
-        posts: plan.publications,
-      });
-
-      if (res.success) {
-        setNotificationStatus({
-          type: "success",
-          message: `Notification envoyée avec succès pour la Semaine ${weekNum} (${quotaConfig.weekly} publication(s)) !`,
-        });
-        setTimeout(() => {
-          setNotificationStatus({ type: "idle" });
-        }, 5000);
-      } else {
-        setNotificationStatus({
-          type: "error",
-          message: res.error || "Échec de l'envoi de la notification",
-        });
-      }
-    });
-  };
-
   const toggleExpand = (id: string) => {
     setExpandedPubId((prev) => (prev === id ? null : id));
   };
@@ -920,104 +880,6 @@ export function AiEditorialPlanner({
         </div>
       </div>
 
-      {/* FICHE CONTRACTUELLE DU PACK OFFICIEL (STARTER, SILVER, GOLD) */}
-      <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 shadow-md space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-            <h4 className="text-xs font-bold text-neutral-200 uppercase tracking-wider flex items-center gap-2">
-              Contrat & Prestations Officielles : {quotaConfig.label}
-              <span className="text-[10px] lowercase font-normal text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
-                {quotaConfig.features.tagline}
-              </span>
-            </h4>
-          </div>
-
-          <button
-            onClick={() => setShowPackDetails(!showPackDetails)}
-            className="text-[11px] text-neutral-400 hover:text-neutral-200 flex items-center gap-1 cursor-pointer"
-          >
-            <span>{showPackDetails ? "Masquer détails" : "Afficher détails"}</span>
-            {showPackDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-
-        {showPackDetails && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-neutral-800/80">
-            {/* Vues garanties */}
-            <div className="p-2.5 rounded-xl bg-neutral-950/80 border border-neutral-800 flex flex-col justify-between">
-              <span className="text-[10px] text-neutral-400 flex items-center gap-1">
-                <Eye className="w-3 h-3 text-amber-400" /> Objectif Vues
-              </span>
-              <span className="text-sm font-extrabold text-amber-300 mt-1">
-                {quotaConfig.features.viewsTarget}
-              </span>
-            </div>
-
-            {/* Carrousels & Maquettes */}
-            <div className="p-2.5 rounded-xl bg-neutral-950/80 border border-neutral-800 flex flex-col justify-between">
-              <span className="text-[10px] text-neutral-400 flex items-center gap-1">
-                <Layers className="w-3 h-3 text-blue-400" /> Carrousels & Maquettes
-              </span>
-              <span className="text-xs font-bold text-neutral-200 mt-1">
-                {quotaConfig.deliverables.carousels} Carrousels • {quotaConfig.deliverables.maquettes} Maquettes
-              </span>
-            </div>
-
-            {/* Vidéos Reels & Voix Off */}
-            <div className="p-2.5 rounded-xl bg-neutral-950/80 border border-neutral-800 flex flex-col justify-between">
-              <span className="text-[10px] text-neutral-400 flex items-center gap-1">
-                <Film className="w-3 h-3 text-rose-400" /> Reels & Voix Off
-              </span>
-              <span className="text-xs font-bold text-neutral-200 mt-1">
-                {quotaConfig.deliverables.reels > 0 ? (
-                  <>
-                    {quotaConfig.deliverables.reels} Reels (
-                    {quotaConfig.deliverables.voiceOver > 0
-                      ? `${quotaConfig.deliverables.voiceOver} Voix off`
-                      : "Sans voix off"}
-                    )
-                  </>
-                ) : (
-                  <span className="text-neutral-500">0 Reels (Sans Reels)</span>
-                )}
-              </span>
-            </div>
-
-            {/* Shootings / an */}
-            <div className="p-2.5 rounded-xl bg-neutral-950/80 border border-neutral-800 flex flex-col justify-between">
-              <span className="text-[10px] text-neutral-400 flex items-center gap-1">
-                <Camera className="w-3 h-3 text-emerald-400" /> Shootings Photo
-              </span>
-              <span className="text-xs font-bold text-emerald-300 mt-1">
-                {quotaConfig.features.shootingsPerYear} Shooting{quotaConfig.features.shootingsPerYear > 1 ? "s" : ""} / an
-              </span>
-            </div>
-
-            {/* Vidéo Pro & Sponsor */}
-            <div className="p-2.5 rounded-xl bg-neutral-950/80 border border-neutral-800 flex flex-col justify-between">
-              <span className="text-[10px] text-neutral-400 flex items-center gap-1">
-                <Video className="w-3 h-3 text-purple-400" /> Vidéo Pro + Sponsor
-              </span>
-              <span className="text-xs font-bold text-purple-300 mt-1">
-                {quotaConfig.features.videoProPerYear} Vidéo{quotaConfig.features.videoProPerYear > 1 ? "s" : ""} Pro / an
-              </span>
-            </div>
-
-            {/* SEO & Certification */}
-            <div className="p-2.5 rounded-xl bg-neutral-950/80 border border-neutral-800 flex flex-col justify-between">
-              <span className="text-[10px] text-neutral-400 flex items-center gap-1">
-                <Globe className="w-3 h-3 text-cyan-400" /> SEO & Google
-              </span>
-              <span className="text-xs font-bold text-cyan-300 mt-1">
-                Certif. Google & SEO
-                {quotaConfig.features.proWebsite && " + Site Web"}
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-
       {/* Message de succès lors de la régénération */}
       {regenerationNotice && (
         <div className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 text-xs font-medium flex items-center justify-between gap-3 shadow-md">
@@ -1028,58 +890,6 @@ export function AiEditorialPlanner({
           <span className="text-[10px] font-mono font-bold bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 px-2 py-0.5 rounded-full shrink-0">
             {quotaConfig.details}
           </span>
-        </div>
-      )}
-
-      {/* BANNIÈRE NOTIFICATION DE DÉBUT DE SEMAINE */}
-      <div className="p-4 rounded-2xl bg-neutral-900/90 border border-blue-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center justify-center shrink-0">
-            <Calendar className="w-4 h-4" />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-neutral-200">
-              Notification Début de Semaine (Planning de Publication)
-            </h4>
-            <p className="text-[11px] text-neutral-400 mt-0.5">
-              Rappeler à l'équipe le quota de la semaine ({quotaConfig.weekly} publication{quotaConfig.weekly > 1 ? "s" : ""} pour l'offre {offerType}) et les sujets à préparer.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {[1, 2, 3, 4].map((wk) => (
-            <Button
-              key={wk}
-              size="sm"
-              variant="outline"
-              disabled={notificationStatus.type === "sending"}
-              onClick={() => handleSendWeeklyNotification(wk)}
-              className="text-[11px] h-8 px-2.5 border-neutral-700 hover:border-blue-500 text-neutral-300 hover:text-white cursor-pointer"
-              title={`Envoyer les notifications pour la Semaine ${wk}`}
-            >
-              <span>Notif S{wk}</span>
-            </Button>
-          ))}
-        </div>
-      </div>
-
-      {notificationStatus.type !== "idle" && notificationStatus.message && (
-        <div
-          className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
-            notificationStatus.type === "success"
-              ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-200"
-              : notificationStatus.type === "error"
-              ? "bg-rose-500/15 border-rose-500/30 text-rose-200"
-              : "bg-blue-500/15 border-blue-500/30 text-blue-200"
-          }`}
-        >
-          {notificationStatus.type === "success" ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          ) : (
-            <Clock className="w-4 h-4 text-blue-400 shrink-0 animate-spin" />
-          )}
-          <span>{notificationStatus.message}</span>
         </div>
       )}
 
