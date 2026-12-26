@@ -187,6 +187,10 @@ interface Props {
 
 export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }: Props) {
   const [followUps, setFollowUps] = useState<FollowUpItem[]>(initialFollowUps);
+
+  useEffect(() => {
+    setFollowUps(initialFollowUps);
+  }, [initialFollowUps]);
   const [activeSection, setActiveSection] = useState<"prospection" | "rdv">(initialTab);
   const [rdvCategoryFilter, setRdvCategoryFilter] = useState<"ALL" | "RDV_COMPLETED" | "RDV_CANCELLED">("ALL");
   const [viewMode, setViewMode] = useState<"cards" | "list">("list");
@@ -408,6 +412,21 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
       });
 
       if (res.success) {
+        const savedNotes = res.notes ?? newProspectNotes;
+        setFollowUps((prev) =>
+          prev.map((f) => {
+            const fContact = getContactInfo(f);
+            const sameTarget = fContact.kind === contact.kind && fContact.id === contact.id;
+            if (!sameTarget && f.id !== targetRemarksItem.id) return f;
+            return {
+              ...f,
+              prospect: f.prospect
+                ? { ...f.prospect, notes: savedNotes, response: null }
+                : null,
+              client: f.client ? { ...f.client, notes: savedNotes } : null,
+            };
+          })
+        );
         setFeedbackMessage({
           type: "success",
           text: `✓ Remarques pour "${contact.companyName}" enregistrées avec succès.`,
@@ -2803,23 +2822,32 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
         recordName={remarksContact?.companyName || "Contact"}
         value={
           remarksContact?.isProspect
-            ? mergeLegacyFieldsIntoRemarks(remarksContact.notes, remarksContact.response)
-            : remarksContact?.notes
+            ? mergeLegacyFieldsIntoRemarks(
+                remarksContact.notes,
+                remarksContact.response,
+                followUps.find((item) => item.prospect?.id === remarksContact.id)?.notes
+              )
+            : mergeLegacyFieldsIntoRemarks(
+                remarksContact?.notes,
+                null,
+                followUps.find((item) => item.client?.id === remarksContact?.id)?.notes
+              )
         }
         prospectId={remarksContact?.isProspect ? remarksContact.id : null}
         onClose={() => setRemarksContact(null)}
         onSave={async (next) => {
           if (!remarksContact) return;
           if (remarksContact.isProspect) {
-            await updateProspectField(remarksContact.id, "notes", next);
+            const saved = await updateProspectField(remarksContact.id, "notes", next);
+            const savedNotes = saved.prospect?.notes ?? next;
             setFollowUps((prev) =>
               prev.map((item) =>
                 item.prospect?.id === remarksContact.id
-                  ? { ...item, prospect: { ...item.prospect, notes: next, response: null } }
+                  ? { ...item, prospect: { ...item.prospect, notes: savedNotes, response: null } }
                   : item
               )
             );
-            setRemarksContact((prev) => (prev ? { ...prev, notes: next, response: null } : prev));
+            setRemarksContact((prev) => (prev ? { ...prev, notes: savedNotes, response: null } : prev));
             return;
           }
           const res = await updateClientRemarksAction(remarksContact.id, next);
