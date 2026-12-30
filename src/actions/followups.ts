@@ -9,6 +9,7 @@ import { autoSyncFollowUpsInternal } from "@/actions/prospects";
 import { syncPostAppointmentFollowUpsInternal } from "@/actions/appointments";
 import { isRdvFollowUp, nextRdvFollowUpStep } from "@/lib/followups-rdv";
 import { keepNextScheduledFollowUp } from "@/lib/next-followup";
+import type { RelancesPageData } from "@/lib/relances-page-data";
 import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata } from "@/lib/remarks";
 import { isProspectNotInterested } from "@/lib/followup-eligibility";
 import {
@@ -40,21 +41,215 @@ async function appendClientRemark(clientId: string | null | undefined, texts: Ar
   });
 }
 
+const FOLLOW_UP_LIST_SELECT = {
+  id: true,
+  prospectId: true,
+  clientId: true,
+  appointmentId: true,
+  userId: true,
+  stepNumber: true,
+  sourceType: true,
+  delayLabel: true,
+  scheduledAt: true,
+  status: true,
+  notes: true,
+  completedAt: true,
+} as const;
+
+const RELANCE_PROSPECT_SELECT = {
+  id: true,
+  companyName: true,
+  contactName: true,
+  phone: true,
+  sector: true,
+  wilaya: true,
+  address: true,
+  notes: true,
+  response: true,
+  rawState: true,
+  callStatus: true,
+  status: true,
+} as const;
+
+async function findManyByIds<T>(ids: string[], chunkSize: number, load: (chunk: string[]) => Promise<T[]>) {
+  if (ids.length === 0) return [] as T[];
+  if (ids.length <= chunkSize) return load(ids);
+  const chunks: string[][] = [];
+  for (let index = 0; index < ids.length; index += chunkSize) chunks.push(ids.slice(index, index + chunkSize));
+  return (await Promise.all(chunks.map((chunk) => load(chunk)))).flat();
+}
+
+async function loadRelancesRelations(followUps: Array<{
+  prospectId: string | null;
+  clientId: string | null;
+  appointmentId: string | null;
+  userId: string;
+}>) {
+  const prospectIds = [...new Set(followUps.map((followUp) => followUp.prospectId).filter((id): id is string => Boolean(id)))];
+  const clientIds = [...new Set(followUps.map((followUp) => followUp.clientId).filter((id): id is string => Boolean(id)))];
+  const appointmentIds = [...new Set(followUps.map((followUp) => followUp.appointmentId).filter((id): id is string => Boolean(id)))];
+  const userIds = [...new Set(followUps.map((followUp) => followUp.userId).filter(Boolean))];
+
+  const [prospects, clients, appointments, users] = await Promise.all([
+    findManyByIds(prospectIds, 250, (chunk) =>
+      prisma.prospect.findMany({
+        where: { id: { in: chunk } },
+        select: RELANCE_PROSPECT_SELECT,
+      })
+    ),
+    findManyByIds(clientIds, 250, (chunk) =>
+      prisma.client.findMany({
+        where: { id: { in: chunk } },
+        select: {
+          id: true,
+          companyName: true,
+          contactName: true,
+          phone: true,
+          sector: true,
+          wilaya: true,
+          address: true,
+          notes: true,
+          status: true,
+        },
+      })
+    ),
+    findManyByIds(appointmentIds, 250, (chunk) =>
+      prisma.appointment.findMany({
+        where: { id: { in: chunk } },
+        select: {
+          id: true,
+          title: true,
+          type: true,
+          status: true,
+          startTime: true,
+          location: true,
+        },
+      })
+    ),
+    findManyByIds(userIds, 250, (chunk) =>
+      prisma.user.findMany({
+        where: { id: { in: chunk } },
+        select: { id: true, name: true },
+      })
+    ),
+  ]);
+
+  return {
+    prospects,
+    clients,
+    appointments,
+    users,
+  } as Pick<RelancesPageData, "prospects" | "clients" | "appointments" | "users">;
+}
+
+function assembleRelancesPageData(
+  followUps: RelancesPageData["followUps"],
+  relations: Pick<RelancesPageData, "prospects" | "clients" | "appointments" | "users">
+): RelancesPageData {
+  const prospectById = new Map(relations.prospects.map((prospect) => [prospect.id, prospect]));
+  const visibleFollowUps = followUps.filter((followUp) => {
+    if (followUp.status !== FollowUpStatus.SCHEDULED) return true;
+    const prospect = followUp.prospectId ? prospectById.get(followUp.prospectId) : null;
+    if (prospect && isProspectNotInterested(prospect)) return false;
+    return true;
+  });
+  const keptFollowUps = keepNextScheduledFollowUp(visibleFollowUps);
+  const keptProspectIds = new Set(keptFollowUps.map((followUp) => followUp.prospectId).filter((id): id is string => Boolean(id)));
+  const keptClientIds = new Set(keptFollowUps.map((followUp) => followUp.clientId).filter((id): id is string => Boolean(id)));
+  const keptAppointmentIds = new Set(keptFollowUps.map((followUp) => followUp.appointmentId).filter((id): id is string => Boolean(id)));
+  const keptUserIds = new Set(keptFollowUps.map((followUp) => followUp.userId));
+
+  return {
+    followUps: keptFollowUps,
+    prospects: relations.prospects.filter((prospect) => keptProspectIds.has(prospect.id)),
+    clients: relations.clients.filter((client) => keptClientIds.has(client.id)),
+    appointments: relations.appointments.filter((appointment) => keptAppointmentIds.has(appointment.id)),
+    users: relations.users.filter((user) => keptUserIds.has(user.id)),
+  };
+}
+
+async function loadRelancesPageData(whereClause: Record<string, unknown>): Promise<RelancesPageData> {
+  const followUps = await prisma.followUp.findMany({
+    where: whereClause,
+    select: FOLLOW_UP_LIST_SELECT,
+    orderBy: { scheduledAt: "asc" },
+  });
+  const relations = await loadRelancesRelations(followUps);
+  return assembleRelancesPageData(followUps, relations);
+}
+
+async function refreshChangedRelances(
+  current: RelancesPageData,
+  whereClause: Record<string, unknown>,
+  changedProspectIds: string[],
+  changedClientIds: string[],
+  changedAppointmentIds: string[]
+): Promise<RelancesPageData> {
+  const prospectIds = [...new Set(changedProspectIds)];
+  const clientIds = [...new Set(changedClientIds)];
+  const appointmentIds = [...new Set(changedAppointmentIds)];
+  if (prospectIds.length === 0 && clientIds.length === 0 && appointmentIds.length === 0) return current;
+
+  const changedFollowUps = await prisma.followUp.findMany({
+    where: {
+      ...whereClause,
+      OR: [
+        ...(prospectIds.length ? [{ prospectId: { in: prospectIds } }] : []),
+        ...(clientIds.length ? [{ clientId: { in: clientIds } }] : []),
+        ...(appointmentIds.length ? [{ appointmentId: { in: appointmentIds } }] : []),
+      ],
+    },
+    select: FOLLOW_UP_LIST_SELECT,
+    orderBy: { scheduledAt: "asc" },
+  });
+
+  const prospectSet = new Set(prospectIds);
+  const clientSet = new Set(clientIds);
+  const appointmentSet = new Set(appointmentIds);
+  const untouched = current.followUps.filter((followUp) => {
+    if (followUp.prospectId && prospectSet.has(followUp.prospectId)) return false;
+    if (followUp.clientId && clientSet.has(followUp.clientId)) return false;
+    if (followUp.appointmentId && appointmentSet.has(followUp.appointmentId)) return false;
+    return true;
+  });
+
+  const mergedFollowUps = [...untouched, ...changedFollowUps].sort(
+    (left, right) => new Date(left.scheduledAt).getTime() - new Date(right.scheduledAt).getTime()
+  );
+  const missingProspectIds = prospectIds.filter((id) => !current.prospects.some((prospect) => prospect.id === id));
+  const missingClientIds = clientIds.filter((id) => !current.clients.some((client) => client.id === id));
+  const missingAppointmentIds = [
+    ...new Set(changedFollowUps.map((followUp) => followUp.appointmentId).filter((id): id is string => Boolean(id))),
+  ].filter((id) => !current.appointments.some((appointment) => appointment.id === id));
+  const missingUserIds = [
+    ...new Set(changedFollowUps.map((followUp) => followUp.userId).filter(Boolean)),
+  ].filter((id) => !current.users.some((user) => user.id === id));
+
+  const extra = await loadRelancesRelations(
+    changedFollowUps.length
+      ? changedFollowUps
+      : [
+          ...missingProspectIds.map((prospectId) => ({ prospectId, clientId: null, appointmentId: null, userId: "" })),
+          ...missingClientIds.map((clientId) => ({ prospectId: null, clientId, appointmentId: null, userId: "" })),
+        ]
+  );
+
+  return assembleRelancesPageData(mergedFollowUps, {
+    prospects: [...current.prospects, ...extra.prospects.filter((prospect) => !current.prospects.some((row) => row.id === prospect.id))],
+    clients: [...current.clients, ...extra.clients.filter((client) => !current.clients.some((row) => row.id === client.id))],
+    appointments: [
+      ...current.appointments,
+      ...extra.appointments.filter((appointment) => !current.appointments.some((row) => row.id === appointment.id)),
+    ],
+    users: [...current.users, ...extra.users.filter((user) => !current.users.some((row) => row.id === user.id))],
+  });
+}
+
 export async function getFollowUps(params: { status?: FollowUpStatus; userId?: string } = {}) {
   const user = await requireAuth();
-
-  // Actualisation automatique transparente des relances (Prospection + Post-RDV)
-  try {
-    await Promise.all([
-      autoSyncFollowUpsInternal(user.id),
-      syncPostAppointmentFollowUpsInternal(user.id),
-    ]);
-  } catch (syncErr) {
-    console.error("Auto-sync follow-ups error in getFollowUps:", syncErr);
-  }
   const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
 
-  const whereClause: any = {};
+  const whereClause: Record<string, unknown> = {};
   if (!isPrivileged) {
     whereClause.userId = user.id;
   } else if (params.userId) {
@@ -65,60 +260,30 @@ export async function getFollowUps(params: { status?: FollowUpStatus; userId?: s
     whereClause.status = params.status;
   }
 
-  const followUps = await prisma.followUp.findMany({
-    where: whereClause,
-    include: {
-      prospect: {
-        select: {
-          id: true,
-          companyName: true,
-          contactName: true,
-          phone: true,
-          sector: true,
-          wilaya: true,
-          address: true,
-          notes: true,
-          response: true,
-          rawState: true,
-          callStatus: true,
-          status: true,
-        },
-      },
-      client: {
-        select: {
-          id: true,
-          companyName: true,
-          contactName: true,
-          phone: true,
-          sector: true,
-          wilaya: true,
-          address: true,
-          notes: true,
-          status: true,
-        },
-      },
-      appointment: {
-        select: {
-          id: true,
-          title: true,
-          type: true,
-          status: true,
-          startTime: true,
-          location: true,
-        },
-      },
-      user: { select: { id: true, name: true } },
-    },
-    orderBy: { scheduledAt: "asc" },
+  const listingPromise = loadRelancesPageData(whereClause);
+  let syncFailed = false;
+  const syncPromise = Promise.all([
+    autoSyncFollowUpsInternal(user.id),
+    syncPostAppointmentFollowUpsInternal(user.id),
+  ]).catch((syncErr) => {
+    syncFailed = true;
+    console.error("Auto-sync follow-ups error in getFollowUps:", syncErr);
+    return [
+      { synced: 0, cancelled: 0, failed: true, changedProspectIds: [] as string[], changedClientIds: [] as string[] },
+      { synced: 0, failed: true, changedAppointmentIds: [] as string[], changedProspectIds: [] as string[], changedClientIds: [] as string[] },
+    ] as const;
   });
 
-  const visibleFollowUps = followUps.filter((followUp) => {
-    if (followUp.status !== FollowUpStatus.SCHEDULED) return true;
-    if (followUp.prospect && isProspectNotInterested(followUp.prospect)) return false;
-    return true;
-  });
+  const [listed, [prospectSync, appointmentSync]] = await Promise.all([listingPromise, syncPromise]);
+  if (syncFailed || prospectSync.failed || appointmentSync.failed) return loadRelancesPageData(whereClause);
 
-  return keepNextScheduledFollowUp(visibleFollowUps);
+  return refreshChangedRelances(
+    listed,
+    whereClause,
+    [...prospectSync.changedProspectIds, ...appointmentSync.changedProspectIds],
+    [...prospectSync.changedClientIds, ...appointmentSync.changedClientIds],
+    appointmentSync.changedAppointmentIds
+  );
 }
 
 async function findOtherScheduledFollowUp(followUp: {

@@ -68,7 +68,11 @@ export async function closeScheduledFollowUpsForContact(params: {
   return result.count;
 }
 
-export async function closeNotInterestedFollowUps(): Promise<number> {
+export async function closeNotInterestedFollowUpsDetailed(): Promise<{
+  count: number;
+  prospectIds: string[];
+  clientIds: string[];
+}> {
   const scheduled = await prisma.followUp.findMany({
     where: {
       status: FollowUpStatus.SCHEDULED,
@@ -125,7 +129,7 @@ export async function closeNotInterestedFollowUps(): Promise<number> {
     .map((followUp) => followUp.id);
 
   const ids = [...new Set([...prospectFollowUpIds, ...clientFollowUpIds])];
-  if (ids.length === 0) return 0;
+  if (ids.length === 0) return { count: 0, prospectIds: [], clientIds: [] };
 
   const result = await prisma.followUp.updateMany({
     where: { id: { in: ids }, status: FollowUpStatus.SCHEDULED },
@@ -134,5 +138,15 @@ export async function closeNotInterestedFollowUps(): Promise<number> {
       notes: NOT_INTERESTED_FOLLOW_UP_NOTE,
     },
   });
+  const closed = scheduled.filter((followUp) => ids.includes(followUp.id));
+  return {
+    count: result.count,
+    prospectIds: [...new Set(closed.map((followUp) => followUp.prospectId).filter((id): id is string => Boolean(id)))],
+    clientIds: [...new Set(closed.map((followUp) => followUp.clientId).filter((id): id is string => Boolean(id)))],
+  };
+}
+
+export async function closeNotInterestedFollowUps(): Promise<number> {
+  const result = await closeNotInterestedFollowUpsDetailed();
   return result.count;
 }

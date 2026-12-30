@@ -11,7 +11,7 @@ import { syncAppointmentCalendarInvite } from "@/lib/appointmentCalendarSync";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { addRemarkEntry, getLatestRemarkText } from "@/lib/remarks";
 import { buildRdvFollowUpSchedule, RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
-import { isProspectNotInterested } from "@/lib/followup-eligibility";
+import { isCancelledRdvCallComment, isProspectNotInterested } from "@/lib/followup-eligibility";
 import { closeNotInterestedFollowUps, isClientNotInterested } from "@/lib/close-not-interested-followups";
 
 function parseAppointmentDateTime(value: string) {
@@ -47,6 +47,8 @@ async function syncSingleAppointmentFollowUps(params: {
   userId: string;
   refDate: Date;
   remark: string;
+  prospectNotInterested?: boolean;
+  clientNotInterested?: boolean;
 }) {
   const { appointmentId, status, prospectId, clientId, userId, refDate, remark } = params;
   if (status !== AppointmentStatus.COMPLETED && status !== AppointmentStatus.CANCELLED) {
@@ -57,15 +59,19 @@ async function syncSingleAppointmentFollowUps(params: {
   }
 
   if (prospectId) {
-    const prospect = await prisma.prospect.findUnique({
-      where: { id: prospectId },
-      select: { rawState: true, callStatus: true, status: true },
-    });
-    if (prospect && isProspectNotInterested(prospect)) {
+    const prospectNotInterested =
+      params.prospectNotInterested ??
+      Boolean(
+        await prisma.prospect.findUnique({
+          where: { id: prospectId },
+          select: { rawState: true, callStatus: true, status: true },
+        }).then((prospect) => prospect && isProspectNotInterested(prospect))
+      );
+    if (prospectNotInterested) {
       return 0;
     }
   }
-  if (clientId && (await isClientNotInterested(clientId))) {
+  if (clientId && (params.clientNotInterested ?? (await isClientNotInterested(clientId)))) {
     return 0;
   }
 
@@ -171,7 +177,37 @@ export async function syncPostAppointmentFollowUpsInternal(fallbackUserId?: stri
       followUpsByProspect.set(followUp.prospectId, current);
     }
 
+    const clientIds = [
+      ...new Set(finishedAppts.map((appt) => appt.clientId).filter((id): id is string => Boolean(id))),
+    ];
+    const [prospects, clientCalls] = await Promise.all([
+      prospectIds.length
+        ? prisma.prospect.findMany({
+            where: { id: { in: prospectIds } },
+            select: { id: true, rawState: true, callStatus: true, status: true },
+          })
+        : Promise.resolve([]),
+      clientIds.length
+        ? prisma.call.findMany({
+            where: { clientId: { in: clientIds } },
+            orderBy: { calledAt: "desc" },
+            select: { clientId: true, result: true, comment: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const prospectNotInterested = new Set(
+      prospects.filter((prospect) => isProspectNotInterested(prospect)).map((prospect) => prospect.id)
+    );
+    const latestClientCall = new Map<string, { result: string; comment: string | null }>();
+    for (const call of clientCalls) {
+      if (!call.clientId || latestClientCall.has(call.clientId)) continue;
+      latestClientCall.set(call.clientId, { result: call.result, comment: call.comment });
+    }
+
     let synced = 0;
+    const changedAppointmentIds: string[] = [];
+    const changedProspectIds: string[] = [];
+    const changedClientIds: string[] = [];
     for (const appt of finishedAppts) {
       const hasLegacyRdv = Boolean(
         (appt.prospectId ? followUpsByProspect.get(appt.prospectId) : undefined)?.some(
@@ -188,6 +224,10 @@ export async function syncPostAppointmentFollowUpsInternal(fallbackUserId?: stri
       const remark =
         getLatestRemarkText(appt.notes) ||
         (isCompleted ? "Passage / RDV effectué" : "Rendez-vous annulé");
+      const latestCall = appt.clientId ? latestClientCall.get(appt.clientId) : undefined;
+      const clientNotInterested = Boolean(
+        latestCall && latestCall.result === CallResult.NOT_INTERESTED && !isCancelledRdvCallComment(latestCall.comment)
+      );
 
       const created = await syncSingleAppointmentFollowUps({
         appointmentId: appt.id,
@@ -197,14 +237,24 @@ export async function syncPostAppointmentFollowUpsInternal(fallbackUserId?: stri
         userId: appt.userId || fallbackUserId || "",
         refDate: appt.startTime || appt.updatedAt || new Date(),
         remark,
+        prospectNotInterested: appt.prospectId ? prospectNotInterested.has(appt.prospectId) : false,
+        clientNotInterested,
       });
+      const skipped =
+        (appt.prospectId ? prospectNotInterested.has(appt.prospectId) : false) ||
+        Boolean(appt.clientId && clientNotInterested);
+      if (!skipped) {
+        changedAppointmentIds.push(appt.id);
+        if (appt.prospectId) changedProspectIds.push(appt.prospectId);
+        if (appt.clientId) changedClientIds.push(appt.clientId);
+      }
       if (created > 0) synced++;
     }
 
-    return { synced };
+    return { synced, failed: false, changedAppointmentIds, changedProspectIds, changedClientIds };
   } catch (e) {
     console.warn("Auto sync post appointment followups error:", e);
-    return { synced: 0 };
+    return { synced: 0, failed: true, changedAppointmentIds: [] as string[], changedProspectIds: [] as string[], changedClientIds: [] as string[] };
   }
 }
 

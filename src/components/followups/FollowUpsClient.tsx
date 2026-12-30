@@ -22,6 +22,7 @@ import { updateProspectField } from "@/actions/prospects";
 import { isNotInterestedLabel } from "@/lib/followup-eligibility";
 import { updateClientRemarksAction } from "@/actions/clients";
 import { RemarksSidebar } from "@/components/common/RemarksSidebar";
+import { expandRelancesPageData, type RelancesPageData } from "@/lib/relances-page-data";
 import { Modal } from "@/components/ui/Modal";
 import { RemarkHistory, RemarkHistoryHandle } from "@/components/common/RemarkHistory";
 import { getLatestRemarkText, getRemarksSearchText, mergeLegacyFieldsIntoRemarks } from "@/lib/remarks";
@@ -181,11 +182,12 @@ function getContactInfo(item: FollowUpItem): NormalizedContact {
 }
 
 interface Props {
-  initialFollowUps: FollowUpItem[];
+  initialData: RelancesPageData;
   initialTab?: "prospection" | "rdv";
 }
 
-export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }: Props) {
+export function FollowUpsClient({ initialData, initialTab = "prospection" }: Props) {
+  const initialFollowUps = useMemo(() => expandRelancesPageData(initialData) as FollowUpItem[], [initialData]);
   const [followUps, setFollowUps] = useState<FollowUpItem[]>(initialFollowUps);
 
   useEffect(() => {
@@ -240,6 +242,9 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
   const [remarksError, setRemarksError] = useState<string | null>(null);
   const [remarksContact, setRemarksContact] = useState<NormalizedContact | null>(null);
   const [remarksBesidePage, setRemarksBesidePage] = useState(false);
+  const remarksOpenBesidePage = Boolean(remarksContact && remarksBesidePage);
+  const compactRelancesTable = remarksOpenBesidePage;
+  const relancesTableRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
@@ -248,6 +253,20 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
+
+  useEffect(() => {
+    if (!remarksOpenBesidePage) return;
+    const wrap = relancesTableRef.current;
+    if (!wrap) return;
+    wrap.scrollLeft = 0;
+    const appel = wrap.querySelector<HTMLElement>("[data-relances-appel]");
+    if (!appel) return;
+    const wrapBox = wrap.getBoundingClientRect();
+    const appelBox = appel.getBoundingClientRect();
+    if (appelBox.right > wrapBox.right - 2) {
+      wrap.scrollLeft += appelBox.right - wrapBox.right + 8;
+    }
+  }, [remarksOpenBesidePage, viewMode]);
 
   // Partition Prospection vs Rendez-vous (Partie Spéciale)
   const prospectionFollowUps = useMemo(
@@ -889,7 +908,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
     <div
       className={
         remarksContact && remarksBesidePage
-          ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]"
+          ? "grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_300px]"
           : "space-y-6"
       }
     >
@@ -1205,7 +1224,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
           </div>
 
           {/* Quick Status Buttons & Filter Toggles */}
-          <div className="flex items-center gap-1.5 overflow-x-auto w-full lg:w-auto text-xs pb-1 lg:pb-0 scrollbar-none">
+          <div className={`flex items-center gap-1.5 w-full lg:w-auto text-xs pb-1 lg:pb-0 scrollbar-none ${remarksOpenBesidePage ? "flex-wrap" : "overflow-x-auto"}`}>
             <button
               onClick={() => setSelectedFilter("ALL")}
               className={`px-3 py-1.5 font-semibold rounded-xl transition-colors shrink-0 cursor-pointer ${
@@ -1752,7 +1771,10 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
       {/* 2. VUE LISTE DETAILLEE */}
       {viewMode === "list" && (
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
-          <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700">
+          <div
+            ref={relancesTableRef}
+            className={`overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700 ${compactRelancesTable ? "relances-table-compact" : ""}`}
+          >
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                 <tr>
@@ -1760,7 +1782,12 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                   <th className="py-3 px-3">TÉLÉPHONE</th>
                   <th className="py-3 px-3">TYPE</th>
                   <th className="py-3 px-3">ADRESS</th>
-                  <th className="py-3 px-3">APPEL</th>
+                  <th
+                    data-relances-appel=""
+                    className={`py-3 px-3 ${compactRelancesTable ? "relances-appel-col min-w-[156px] bg-neutral-950" : ""}`}
+                  >
+                    APPEL
+                  </th>
                   <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
                   <th className="py-3 px-3 min-w-[220px] max-w-[320px] text-amber-700 dark:text-amber-400 font-bold">REMARQUES</th>
                   <th className="py-3 px-3">DATE PRÉVUE</th>
@@ -1801,7 +1828,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                     >
                       {/* 1. Prospect / Client */}
                       <td className="py-3 px-3">
-                        <div className="flex items-center gap-1.5 max-w-[220px] truncate">
+                        <div className={`flex items-center gap-1.5 truncate ${compactRelancesTable ? "max-w-[128px]" : "max-w-[220px]"}`}>
                           <Building className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                           <button
                             type="button"
@@ -1886,17 +1913,20 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                       </td>
 
                       {/* 3. TYPE */}
-                      <td className="py-3 px-3 text-blue-400 font-medium max-w-[140px] truncate">
+                      <td className={`py-3 px-3 text-blue-400 font-medium truncate ${compactRelancesTable ? "max-w-[72px]" : "max-w-[140px]"}`}>
                         {contact.sector || "—"}
                       </td>
 
                       {/* 4. ADRESS */}
-                      <td className="py-3 px-3 text-neutral-300 max-w-[150px] truncate">
+                      <td className={`py-3 px-3 text-neutral-300 truncate ${compactRelancesTable ? "max-w-[72px]" : "max-w-[150px]"}`}>
                         {contact.address || contact.wilaya || "—"}
                       </td>
 
                       {/* 5. APPEL */}
-                      <td className="py-2 px-2">
+                      <td
+                        data-relances-appel=""
+                        className={`py-2 px-2 ${compactRelancesTable ? "relances-appel-col min-w-[156px] bg-neutral-900" : ""}`}
+                      >
                         {contact.isProspect ? (
                           <select
                             value={contact.callStatus || ""}
@@ -1914,7 +1944,7 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
                               );
                               await updateProspectField(contact.id, "callStatus", val);
                             }}
-                            className={`h-7 px-2 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
+                            className={`h-7 px-2 pr-6 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${compactRelancesTable ? "w-[148px] min-w-[148px]" : ""} ${
                               contact.callStatus === "EFFECTUE"
                                 ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
                                 : contact.callStatus?.includes("PAS") || contact.callStatus?.includes("OCCUPE")
