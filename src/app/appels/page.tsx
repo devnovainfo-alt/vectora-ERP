@@ -2,9 +2,9 @@ import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getRecentCalls, getCallStats } from "@/actions/calls";
 import { getProspectDirectoryPageAction, searchProspectPickerAction } from "@/actions/prospects";
-import { prisma } from "@/lib/prisma";
 import { CallsClient } from "@/components/appels/CallsClient";
 import { enforceDirectionPage } from "@/lib/directionAccess";
+import { getCommercialFilterUsers } from "@/lib/commercial-users";
 
 export default async function AppelsPage() {
   const user = await enforceDirectionPage("APPELS");
@@ -13,11 +13,7 @@ export default async function AppelsPage() {
     getRecentCalls(100),
     getCallStats(),
     getProspectDirectoryPageAction({ list: "called", page: 1, pageSize: 50 }),
-    prisma.user.findMany({
-      where: { isActive: true, role: { in: ["ADMIN", "SALES_DIRECTOR", "SALES_REP"] } },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
+    getCommercialFilterUsers(),
     searchProspectPickerAction("", 60),
   ]);
 
