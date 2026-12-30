@@ -219,22 +219,24 @@ async function loadSalesRepLeaderboard() {
 const VIRGIN_PROSPECT_WHERE = {
   AND: [
     { status: { not: ProspectStatus.CONVERTED } },
-    { OR: [{ rawState: null }, { rawState: { not: "TRANSFERE_APPELS" } }] },
-    { OR: [{ callStatus: null }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
+    { OR: [{ rawState: null }, { rawState: { isSet: false } }, { rawState: { not: "TRANSFERE_APPELS" } }] },
+    { OR: [{ callStatus: null }, { callStatus: { isSet: false } }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
     {
       OR: [
         { callStatus: null },
+        { callStatus: { isSet: false } },
         { callStatus: { in: ["", "—", "-", "VIERGE", "AUCUN", "NON EFFECTUE", "NON EFFECTUÉ"] } },
       ],
     },
     {
       OR: [
         { rawState: null },
+        { rawState: { isSet: false } },
         { rawState: { in: ["", "NOUVEAU", "NEW", "AUCUN", "VIERGE", "—", "-"] } },
       ],
     },
-    { OR: [{ response: null }, { response: "" }] },
-    { OR: [{ notes: null }, { notes: "" }] },
+    { OR: [{ response: null }, { response: { isSet: false } }, { response: "" }] },
+    { OR: [{ notes: null }, { notes: { isSet: false } }, { notes: "" }] },
   ],
 };
 
