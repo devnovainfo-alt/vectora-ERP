@@ -684,18 +684,18 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
 
       {/* Clients Table */}
       <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl w-full min-w-0">
-        <div className="w-full overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700 min-w-0">
-          <table className="w-full text-left text-xs">
+        <div className="crm-table-scroll w-full scrollbar-thin scrollbar-thumb-neutral-700 min-w-0">
+          <table className="crm-data-table text-left text-xs">
             <thead className="bg-neutral-950/80 border-b border-neutral-800 text-neutral-400">
               <tr>
-                <th className="py-3 px-4 font-semibold min-w-[220px]">Entreprise & Marque</th>
+                <th className="crm-col-client py-3 px-4 font-semibold min-w-[220px]">Entreprise & Marque</th>
                 <th className="py-3 px-4 font-semibold min-w-[140px]">Secteur / Wilaya</th>
                 <th className="py-3 px-4 font-semibold min-w-[150px]">Commercial en charge</th>
                 <th className="py-3 px-4 font-semibold min-w-[160px]">Offre Commerciale</th>
                 <th className="py-3 px-4 font-semibold min-w-[180px] whitespace-nowrap">Contrat & Forfait</th>
                 <th className="py-3 px-4 font-semibold min-w-[140px] whitespace-nowrap">Statut</th>
                 {!isCommercial && (
-                  <th className="py-3 px-4 font-semibold text-right min-w-[120px] whitespace-nowrap">Actions</th>
+                  <th className="crm-col-actions py-3 px-4 font-semibold text-right min-w-[120px] whitespace-nowrap">Actions</th>
                 )}
               </tr>
             </thead>
@@ -718,22 +718,22 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
 
                 return (
                   <tr key={client.id} className="hover:bg-neutral-800/30 transition-colors group">
-                    <td className="py-3 px-4">
+                    <td className="crm-col-client py-3 px-4">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0 shadow-2xs">
                           <Building className="w-4 h-4" />
                         </div>
-                        <div className="min-w-0 max-w-xs">
+                        <div className="min-w-[180px]">
                           <button
                             type="button"
                             onClick={() => setRemarksClient(client)}
-                            className="font-bold text-neutral-100 truncate text-xs text-left hover:text-blue-400 hover:underline cursor-pointer"
-                            title="Ouvrir les remarques du client"
+                            className="crm-cell-wrap font-bold text-neutral-100 text-xs text-left hover:text-blue-400 hover:underline cursor-pointer"
+                            title={client.companyName}
                           >
                             {client.companyName}
                           </button>
                           {client.brandName && (
-                            <p className="text-[11px] text-neutral-400 truncate" title={client.brandName}>
+                            <p className="crm-cell-wrap text-[11px] text-neutral-400" title={client.brandName}>
                               {client.brandName}
                             </p>
                           )}
@@ -741,14 +741,14 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
                       </div>
                     </td>
 
-                    <td className="py-3 px-4">
-                      <p className="font-medium text-neutral-200">{client.sector}</p>
-                      <p className="text-[10px] text-neutral-500">{client.wilaya || "Algérie"}</p>
+                    <td className="crm-col-address py-3 px-4">
+                      <p className="crm-cell-wrap font-medium text-neutral-200" title={client.sector || ""}>{client.sector}</p>
+                      <p className="crm-cell-wrap text-[10px] text-neutral-500" title={client.wilaya || "Algérie"}>{client.wilaya || "Algérie"}</p>
                     </td>
 
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="crm-col-commercial py-3 px-4 whitespace-nowrap">
                       {client.assignedTo ? (
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border shadow-2xs ${commBadge.bg} ${commBadge.text} ${commBadge.border}`}>
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border shadow-2xs ${commBadge.bg} ${commBadge.text} ${commBadge.border}`} title={client.assignedTo.name}>
                           <User className="w-3 h-3 shrink-0" />
                           <span>{client.assignedTo.name}</span>
                         </span>
@@ -791,7 +791,7 @@ export function ClientsClient({ initialClients, salesUsers, userRole, currentUse
                     </td>
 
                     {!isCommercial && (
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <td className="crm-col-actions py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5 justify-end">
                           <Link
                             href={`/clients/${client.id}`}
