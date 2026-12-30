@@ -13,7 +13,6 @@ import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata
 import { isProspectNotInterested } from "@/lib/followup-eligibility";
 import {
   assertCanAddToFollowUp,
-  closeNotInterestedFollowUps,
   closeScheduledFollowUpsForContact,
 } from "@/lib/close-not-interested-followups";
 
@@ -52,11 +51,6 @@ export async function getFollowUps(params: { status?: FollowUpStatus; userId?: s
     ]);
   } catch (syncErr) {
     console.error("Auto-sync follow-ups error in getFollowUps:", syncErr);
-  }
-  try {
-    await closeNotInterestedFollowUps();
-  } catch (closeErr) {
-    console.error("Close not-interested follow-ups error in getFollowUps:", closeErr);
   }
   const isPrivileged = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);
 
@@ -111,7 +105,6 @@ export async function getFollowUps(params: { status?: FollowUpStatus; userId?: s
           status: true,
           startTime: true,
           location: true,
-          notes: true,
         },
       },
       user: { select: { id: true, name: true } },

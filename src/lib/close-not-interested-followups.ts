@@ -78,14 +78,25 @@ export async function closeNotInterestedFollowUps(): Promise<number> {
       id: true,
       prospectId: true,
       clientId: true,
-      prospect: {
-        select: { rawState: true, callStatus: true, status: true },
-      },
     },
   });
 
+  const prospectIds = [
+    ...new Set(scheduled.map((followUp) => followUp.prospectId).filter((id): id is string => Boolean(id))),
+  ];
+  const prospects = prospectIds.length
+    ? await prisma.prospect.findMany({
+        where: { id: { in: prospectIds } },
+        select: { id: true, rawState: true, callStatus: true, status: true },
+      })
+    : [];
+  const prospectById = new Map(prospects.map((prospect) => [prospect.id, prospect]));
+
   const prospectFollowUpIds = scheduled
-    .filter((followUp) => followUp.prospect && isProspectNotInterested(followUp.prospect))
+    .filter((followUp) => {
+      const prospect = followUp.prospectId ? prospectById.get(followUp.prospectId) : null;
+      return Boolean(prospect && isProspectNotInterested(prospect));
+    })
     .map((followUp) => followUp.id);
 
   const clientIds = [

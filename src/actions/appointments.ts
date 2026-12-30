@@ -126,30 +126,55 @@ async function syncSingleAppointmentFollowUps(params: {
 
 export async function syncPostAppointmentFollowUpsInternal(fallbackUserId?: string) {
   try {
+    const linkedFollowUps = await prisma.followUp.findMany({
+      where: { appointmentId: { not: null } },
+      select: { appointmentId: true },
+    });
+    const linkedAppointmentIds = [
+      ...new Set(linkedFollowUps.map((row) => row.appointmentId).filter((id): id is string => Boolean(id))),
+    ];
+
     const finishedAppts = await prisma.appointment.findMany({
       where: {
         status: { in: [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED] },
         OR: [{ prospectId: { not: null } }, { clientId: { not: null } }],
-        followUps: { none: {} },
+        ...(linkedAppointmentIds.length > 0 ? { id: { notIn: linkedAppointmentIds } } : {}),
         ...NON_RELANCE_APPOINTMENT_WHERE,
       },
-      include: {
-        prospect: {
-          select: {
-            id: true,
-            followUps: {
-              select: { id: true, notes: true, sourceType: true },
-            },
-          },
-        },
+      select: {
+        id: true,
+        status: true,
+        notes: true,
+        prospectId: true,
+        clientId: true,
+        userId: true,
+        startTime: true,
+        updatedAt: true,
       },
       take: 100,
     });
 
+    const prospectIds = [
+      ...new Set(finishedAppts.map((appt) => appt.prospectId).filter((id): id is string => Boolean(id))),
+    ];
+    const prospectFollowUps = prospectIds.length
+      ? await prisma.followUp.findMany({
+          where: { prospectId: { in: prospectIds } },
+          select: { prospectId: true, notes: true, sourceType: true },
+        })
+      : [];
+    const followUpsByProspect = new Map<string, typeof prospectFollowUps>();
+    for (const followUp of prospectFollowUps) {
+      if (!followUp.prospectId) continue;
+      const current = followUpsByProspect.get(followUp.prospectId) || [];
+      current.push(followUp);
+      followUpsByProspect.set(followUp.prospectId, current);
+    }
+
     let synced = 0;
     for (const appt of finishedAppts) {
       const hasLegacyRdv = Boolean(
-        appt.prospect?.followUps?.some(
+        (appt.prospectId ? followUpsByProspect.get(appt.prospectId) : undefined)?.some(
           (f) =>
             f.sourceType === "RDV_COMPLETED" ||
             f.sourceType === "RDV_CANCELLED" ||

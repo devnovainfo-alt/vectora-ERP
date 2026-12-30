@@ -374,11 +374,20 @@ export function CommercialSalesDesk({ prospects, clients, followUps, tasks }: Pr
           {visibleContacts.length === 0 && (
             <p className="text-[11px] text-neutral-500">Aucun contact assigné ne correspond à cette recherche.</p>
           )}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <select value={kind} onChange={(e) => setKind(e.target.value as "CALL" | "FOLLOWUP")} className="h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100">
               <option value="CALL">Appel</option>
               <option value="FOLLOWUP">Relance</option>
             </select>
+            <input
+              type="date"
+              value={selectedDay}
+              onChange={(e) => {
+                if (e.target.value) setSelectedDay(e.target.value);
+              }}
+              aria-label="Date de l'appel"
+              className="h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100"
+            />
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="h-9 px-2 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />
           </div>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Objectif de l'appel ou de la relance" className="w-full h-9 px-3 text-xs rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-100" />

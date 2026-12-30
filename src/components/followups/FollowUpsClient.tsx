@@ -239,6 +239,15 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
   const [isSavingRemarks, setIsSavingRemarks] = useState(false);
   const [remarksError, setRemarksError] = useState<string | null>(null);
   const [remarksContact, setRemarksContact] = useState<NormalizedContact | null>(null);
+  const [remarksBesidePage, setRemarksBesidePage] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setRemarksBesidePage(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   // Partition Prospection vs Rendez-vous (Partie Spéciale)
   const prospectionFollowUps = useMemo(
@@ -877,7 +886,14 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
   };
 
   return (
-    <div className="space-y-6">
+    <div
+      className={
+        remarksContact && remarksBesidePage
+          ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]"
+          : "space-y-6"
+      }
+    >
+    <div className="space-y-6 min-w-0">
       {/* Top Banner with KPIs */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -2817,8 +2833,12 @@ export function FollowUpsClient({ initialFollowUps, initialTab = "prospection" }
         })()}
       </Modal>
 
+    </div>
+
       <RemarksSidebar
         open={Boolean(remarksContact)}
+        placement={remarksBesidePage ? "inline" : "overlay"}
+        overlayBelowHeader
         recordName={remarksContact?.companyName || "Contact"}
         value={
           remarksContact?.isProspect
