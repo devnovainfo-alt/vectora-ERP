@@ -204,6 +204,7 @@ export function CollaborateursClient({
   });
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [deletePassword, setDeletePassword] = useState("");
+  const [keepArchivedDatabase, setKeepArchivedDatabase] = useState(true);
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [newUserName, setNewUserName] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
@@ -1390,6 +1391,7 @@ export function CollaborateursClient({
                       onClick={() => {
                         setDeleteTarget({ id: collaboratorDetail.id, name: collaboratorDetail.name });
                         setDeletePassword("");
+                        setKeepArchivedDatabase(true);
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-xs font-medium transition-colors cursor-pointer"
                       title="Supprimer ce collaborateur"
@@ -1458,7 +1460,10 @@ export function CollaborateursClient({
 
       {deleteTarget && (
         <div
-          onClick={() => setDeleteTarget(null)}
+          onClick={() => {
+            setDeleteTarget(null);
+            setKeepArchivedDatabase(true);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer"
         >
           <form
@@ -1467,14 +1472,35 @@ export function CollaborateursClient({
               e.preventDefault();
               startTransition(async () => {
                 try {
-                  await deleteCollaboratorAction(deleteTarget.id, deletePassword);
-                  setCollaborators((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+                  if (!keepArchivedDatabase) {
+                    throw new Error(
+                      "La suppression sans conservation de la base de données n'est pas autorisée. Cochez l'option pour archiver le collaborateur et conserver ses prospects, clients, appels et historique dans le CRM."
+                    );
+                  }
+                  await deleteCollaboratorAction(deleteTarget.id, deletePassword, {
+                    keepArchivedDatabase: true,
+                  });
+                  setCollaborators((prev) =>
+                    prev.map((item) =>
+                      item.id === deleteTarget.id
+                        ? {
+                            ...item,
+                            status: "ARCHIVED",
+                            isActive: false,
+                            email: `deleted-${item.id}@deleted.local`,
+                          }
+                        : item
+                    )
+                  );
                   setDeleteTarget(null);
                   setDeletePassword("");
+                  setKeepArchivedDatabase(true);
                   setDetailCollaboratorId(null);
                   setCollaboratorDetail(null);
                   setDetailEditing(false);
-                  showFeedback("Collaborateur supprimé. Ses clients, prospects et son historique sont conservés.");
+                  showFeedback(
+                    "Collaborateur archivé. Sa base de données reste conservée et visible dans le CRM."
+                  );
                   router.refresh();
                 } catch (err: any) {
                   showFeedback(err?.message || "Suppression impossible.", "error");
@@ -1485,8 +1511,27 @@ export function CollaborateursClient({
           >
             <h3 className="text-sm font-bold text-neutral-100">Supprimer {deleteTarget.name}</h3>
             <p className="text-xs text-neutral-400">
-              Le compte sera retiré. Ses clients, ses prospects et son historique restent dans le CRM.
+              Le compte sera archivé et ne pourra plus se connecter. Ses prospects, clients, appels et son historique restent dans le CRM.
             </p>
+            <label className="flex items-start gap-2 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-200">
+              <input
+                type="checkbox"
+                checked={keepArchivedDatabase}
+                onChange={(e) => setKeepArchivedDatabase(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                Conserver la base de données archivée et l&apos;afficher dans le CRM
+                <span className="mt-1 block text-[11px] text-neutral-400">
+                  Les prospects, clients, appels et l&apos;historique restent assignés à ce collaborateur et restent visibles dans les filtres.
+                </span>
+              </span>
+            </label>
+            {!keepArchivedDatabase && (
+              <p className="text-[11px] text-amber-300">
+                Sans cette option, la suppression est refusée. Les prospects, clients, appels et remarques ne sont jamais détruits.
+              </p>
+            )}
             <label className="block text-xs text-neutral-300">
               Confirmez avec votre mot de passe
               <input
@@ -1498,7 +1543,17 @@ export function CollaborateursClient({
               />
             </label>
             <div className="flex justify-end gap-2 pt-1">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDeleteTarget(null)}>Annuler</Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setKeepArchivedDatabase(true);
+                }}
+              >
+                Annuler
+              </Button>
               <Button type="submit" size="sm" disabled={isPending || !deletePassword.trim()} className="bg-rose-600 hover:bg-rose-500 text-white">
                 Supprimer
               </Button>

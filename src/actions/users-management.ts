@@ -714,7 +714,11 @@ export async function updateUserRoleAction(userId: string, role: Role) {
   return { success: true };
 }
 
-export async function deleteCollaboratorAction(userId: string, adminPassword: string) {
+export async function deleteCollaboratorAction(
+  userId: string,
+  adminPassword: string,
+  options?: { keepArchivedDatabase?: boolean }
+) {
   const admin = await requireAdminUser();
   const password = adminPassword.trim();
   if (!password) {
@@ -727,6 +731,13 @@ export async function deleteCollaboratorAction(userId: string, adminPassword: st
   });
   if (!adminRecord || !(await verifyPassword(password, adminRecord.passwordHash))) {
     throw new Error("Mot de passe incorrect.");
+  }
+
+  const keepArchivedDatabase = options?.keepArchivedDatabase !== false;
+  if (!keepArchivedDatabase) {
+    throw new Error(
+      "La suppression sans conservation de la base de données n'est pas autorisée. Cochez l'option pour archiver le collaborateur et conserver ses prospects, clients, appels et historique dans le CRM."
+    );
   }
 
   if (userId === admin.id) {
@@ -787,11 +798,14 @@ export async function deleteCollaboratorAction(userId: string, adminPassword: st
       prospectsKept: true,
       assignmentsKept: true,
       historyKept: true,
+      keepArchivedDatabase: true,
     },
   });
 
   revalidatePath("/collaborateurs");
   revalidatePath("/clients");
   revalidatePath("/prospection");
-  return { success: true };
+  revalidatePath("/base-prospects");
+  revalidatePath("/appels");
+  return { success: true, archived: true, assignmentsKept: true };
 }
