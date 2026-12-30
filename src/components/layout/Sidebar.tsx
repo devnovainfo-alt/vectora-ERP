@@ -88,7 +88,6 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     gradient: "from-emerald-500/20 to-cyan-500/20",
     items: [
       { label: "Production", href: "/production", icon: Kanban, accentColor: "text-emerald-400" },
-      { label: "Production Commerciale", href: "/production-commerciale", icon: Kanban, accentColor: "text-emerald-400" },
       { label: "Clients", href: "/clients", icon: Users, accentColor: "text-cyan-400" },
       { label: "Documents", href: "/documents", icon: FileText, accentColor: "text-neutral-400" },
     ],
@@ -161,13 +160,6 @@ const COMMERCIAL_NAV_GROUPS: NavGroup[] = [
       { label: "Calendrier", href: "/rendez-vous", icon: Calendar, accentColor: "text-violet-400" },
       { label: "Relances", href: "/relances", icon: Clock, accentColor: "text-amber-400" },
       { label: "Import Google Maps", href: "/direction/google-maps", icon: MapPin, badge: "DZ", accentColor: "text-emerald-400" },
-    ],
-  },
-  {
-    groupTitle: "PRODUCTION COMMERCIALE",
-    gradient: "from-emerald-500/20 to-blue-500/20",
-    items: [
-      { label: "Production Commerciale", href: "/production-commerciale", icon: Kanban, accentColor: "text-emerald-400" },
     ],
   },
   {

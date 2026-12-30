@@ -1049,7 +1049,7 @@ export async function updateTaskAssigneeAction(
   });
 
   revalidatePath("/production");
-  revalidatePath("/production-commerciale");
+  revalidatePath("/relances");
   revalidatePath("/calendrier-technicien");
   revalidatePath("/calendrier-commercial");
   revalidatePath("/rendez-vous");

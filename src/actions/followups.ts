@@ -1048,6 +1048,10 @@ export async function logFollowUpCallAction(data: {
       updateData.rawState = "TRANSFERE_APPELS";
       updateData.source = "APPELS";
     }
+    if (!isConverted && !rdvMode && data.result !== CallResult.NOT_INTERESTED) {
+      updateData.rawState = updateData.rawState || "TRANSFERE_APPELS";
+      updateData.source = "APPELS";
+    }
     if (!isConverted && newStatus) updateData.status = newStatus;
     if (data.comment?.trim()) {
       updateData.notes = await notesWithRemark(
@@ -1253,7 +1257,7 @@ export async function directCompleteFollowUpCallAction(followUpId: string) {
       where: { id: prospectId },
       data: {
         callStatus: "EFFECTUE",
-        ...(!isConverted && !rdvMode ? { rawState: "TRANSFERE_APPELS" } : {}),
+        ...(!isConverted && !rdvMode ? { rawState: "TRANSFERE_APPELS", source: "APPELS" } : {}),
         prospectionDate: now,
         assignedToId: followUp.userId || user.id,
       },
