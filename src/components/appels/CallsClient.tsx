@@ -39,10 +39,12 @@ import {
   RescheduleFollowUpModal,
   RescheduleFollowUpTarget,
 } from "@/components/followups/RescheduleFollowUpModal";
+import { transferSelectedProspectsToRelancesAction } from "@/actions/appels-relances";
 import {
   PhoneCall,
   Phone,
   CheckCircle2,
+  ArrowRightLeft,
   TrendingUp,
   BarChart,
   Plus,
@@ -202,6 +204,8 @@ export function CallsClient({
   const [selectedStatus, setSelectedStatus] = useState("");
   const [selectedCommercial, setSelectedCommercial] = useState("");
   const [selectedCallStatus, setSelectedCallStatus] = useState("");
+  const [selectedProspectIds, setSelectedProspectIds] = useState<string[]>([]);
+  const [isTransferringToRelances, setIsTransferringToRelances] = useState(false);
 
   // Modals state
   const [callModalOpen, setCallModalOpen] = useState(false);
@@ -746,6 +750,49 @@ export function CallsClient({
 
   const totalPages = pageSize === "all" ? 1 : Math.max(1, Math.ceil(matchTotal / pageSize));
   const paginatedProspects = filtered;
+  const pageProspectIds = paginatedProspects.map((prospect) => prospect.id);
+  const allPageSelected =
+    pageProspectIds.length > 0 && pageProspectIds.every((id) => selectedProspectIds.includes(id));
+
+  const toggleProspectSelection = (prospectId: string) => {
+    setSelectedProspectIds((prev) =>
+      prev.includes(prospectId) ? prev.filter((id) => id !== prospectId) : [...prev, prospectId]
+    );
+  };
+
+  const toggleCurrentPageSelection = () => {
+    setSelectedProspectIds((prev) => {
+      if (allPageSelected) {
+        return prev.filter((id) => !pageProspectIds.includes(id));
+      }
+      return [...new Set([...prev, ...pageProspectIds])];
+    });
+  };
+
+  const handleTransferSelectedToRelances = async () => {
+    if (selectedProspectIds.length === 0 || isTransferringToRelances) return;
+    setIsTransferringToRelances(true);
+    setFeedbackMessage(null);
+    try {
+      const result = await transferSelectedProspectsToRelancesAction(selectedProspectIds);
+      setFeedbackMessage({
+        type: result.success ? "success" : "error",
+        text: result.success
+          ? `${result.message}. Ouvrez Relances pour faire le suivi.`
+          : result.message,
+      });
+      if (result.success) {
+        setSelectedProspectIds([]);
+      }
+    } catch (error: any) {
+      setFeedbackMessage({
+        type: "error",
+        text: error?.message || "Impossible de transférer les prospects vers les relances.",
+      });
+    } finally {
+      setIsTransferringToRelances(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -960,6 +1007,46 @@ export function CallsClient({
           </div>
           </CrmMobileFilters>
 
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-neutral-900/80 border border-neutral-800 rounded-2xl">
+            <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allPageSelected}
+                onChange={toggleCurrentPageSelection}
+                className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+              />
+              <span>
+                {selectedProspectIds.length > 0
+                  ? `${selectedProspectIds.length} prospect(s) sélectionné(s)`
+                  : "Sélectionner les prospects de cette page"}
+              </span>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedProspectIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedProspectIds([])}
+                  className="px-3 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950 text-xs text-neutral-300 hover:text-white"
+                >
+                  Effacer la sélection
+                </button>
+              )}
+              <Button
+                size="sm"
+                onClick={handleTransferSelectedToRelances}
+                disabled={selectedProspectIds.length === 0 || isTransferringToRelances}
+                className="gap-1.5 text-xs"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>
+                  {isTransferringToRelances
+                    ? "Transfert..."
+                    : "Transférer vers Relances"}
+                </span>
+              </Button>
+            </div>
+          </div>
+
           {/* TABLEAU EXACTEMENT IDENTIQUE A PROSPECTION */}
           <div className="bg-neutral-900/80 border border-neutral-800/80 rounded-2xl overflow-hidden shadow-xl w-full min-w-0">
             <div className="md:hidden divide-y divide-neutral-800">
@@ -969,15 +1056,23 @@ export function CallsClient({
                 </p>
               ) : (
                 paginatedProspects.map((prospect) => (
-                  <button
-                    key={prospect.id}
-                    type="button"
-                    onClick={() => openEditModal(prospect)}
-                    className="w-full text-left p-3"
-                  >
-                    <div className="font-bold text-sm text-neutral-100">{prospect.companyName}</div>
-                    <div className="text-xs text-neutral-400">{prospect.phone} · {prospect.callStatus || "Appel"}</div>
-                  </button>
+                  <div key={prospect.id} className="flex items-start gap-2 p-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedProspectIds.includes(prospect.id)}
+                      onChange={() => toggleProspectSelection(prospect.id)}
+                      className="mt-1 rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+                      aria-label={`Sélectionner ${prospect.companyName}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(prospect)}
+                      className="flex-1 text-left"
+                    >
+                      <div className="font-bold text-sm text-neutral-100">{prospect.companyName}</div>
+                      <div className="text-xs text-neutral-400">{prospect.phone} · {prospect.callStatus || "Appel"}</div>
+                    </button>
+                  </div>
                 ))
               )}
             </div>
@@ -985,6 +1080,15 @@ export function CallsClient({
               <table className="w-full text-left text-xs whitespace-nowrap">
                 <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                   <tr>
+                    <th className="py-3 px-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={allPageSelected}
+                        onChange={toggleCurrentPageSelection}
+                        className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+                        aria-label="Sélectionner tous les prospects de cette page"
+                      />
+                    </th>
                     <th className="py-3 px-3">CLIENT</th>
                     <th className="py-3 px-3">NUMERO</th>
                     <th className="py-3 px-2 text-center text-emerald-400 w-12" title="WhatsApp direct">WA</th>
@@ -1000,14 +1104,28 @@ export function CallsClient({
                 <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
                   {filtered.length === 0 && (
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-neutral-500 font-normal">
+                      <td colSpan={11} className="py-12 text-center text-neutral-500 font-normal">
                         Aucun prospect dans les appels. Marquez un appel comme "EFFECTUE" depuis la prospection pour le transférer ici.
                       </td>
                     </tr>
                   )}
 
                   {paginatedProspects.map((prospect) => (
-                    <tr key={prospect.id} className="hover:bg-neutral-800/40 transition-colors">
+                    <tr
+                      key={prospect.id}
+                      className={`hover:bg-neutral-800/40 transition-colors ${
+                        selectedProspectIds.includes(prospect.id) ? "bg-blue-950/20" : ""
+                      }`}
+                    >
+                      <td className="py-2.5 px-3">
+                        <input
+                          type="checkbox"
+                          checked={selectedProspectIds.includes(prospect.id)}
+                          onChange={() => toggleProspectSelection(prospect.id)}
+                          className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+                          aria-label={`Sélectionner ${prospect.companyName}`}
+                        />
+                      </td>
                       {/* 1. CLIENT (Cliquable pour ouvrir la fiche) */}
                       <td
                         onClick={() => openEditModal(prospect)}

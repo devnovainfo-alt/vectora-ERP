@@ -1,10 +1,10 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getClients } from "@/actions/clients";
-import { prisma } from "@/lib/prisma";
 import { ClientsClient } from "@/components/clients/ClientsClient";
 import { redirect } from "next/navigation";
 import { enforceDirectionPage, getDirectionAccess } from "@/lib/directionAccess";
+import { getCommercialFilterUsers } from "@/lib/commercial-users";
 
 interface ClientsPageProps {
   searchParams?: Promise<{ search?: string; offer?: string; website?: string }>;
@@ -21,17 +21,13 @@ export default async function ClientsPage({ searchParams }: ClientsPageProps) {
   const resolvedParams = searchParams ? await searchParams : {};
   const clients = await getClients();
 
-  const salesUsers = await prisma.user.findMany({
-    where: { isActive: true, role: { in: ["ADMIN", "SALES_DIRECTOR", "SALES_REP"] } },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  });
+  const salesUsers = await getCommercialFilterUsers();
 
   const knownIds = new Set(salesUsers.map((user) => user.id));
   for (const client of clients as Array<{ assignedTo?: { id: string; name: string } | null }>) {
     const assignee = client.assignedTo;
     if (assignee && !knownIds.has(assignee.id)) {
-      salesUsers.push({ id: assignee.id, name: assignee.name });
+      salesUsers.push({ id: assignee.id, name: assignee.name, role: "SALES_REP" });
       knownIds.add(assignee.id);
     }
   }
