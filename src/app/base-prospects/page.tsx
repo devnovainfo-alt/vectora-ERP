@@ -6,9 +6,9 @@ import {
   getProspectDirectoryPageAction,
   getProspectsOverviewStats,
 } from "@/actions/prospects";
-import { prisma } from "@/lib/prisma";
 import { BaseProspectsClient } from "@/components/prospection/BaseProspectsClient";
 import { enforceDirectionPage } from "@/lib/directionAccess";
+import { getCommercialFilterUsers } from "@/lib/commercial-users";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -31,11 +31,7 @@ export default async function BaseProspectsPage() {
     getBaseProspectCategoryCountsAction(),
     getProspectsOverviewStats(),
     getLocalProspectionFileInfo(),
-    prisma.user.findMany({
-      where: { isActive: true, role: { in: ["ADMIN", "SALES_DIRECTOR", "SALES_REP"] } },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
+    getCommercialFilterUsers(),
   ]);
 
   const canDelete = ["ADMIN", "SALES_DIRECTOR"].includes(user.role);

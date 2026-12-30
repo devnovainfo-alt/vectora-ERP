@@ -2,9 +2,9 @@ import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getClientDetail } from "@/actions/clients";
 import { ClientDetailView } from "@/components/clients/ClientDetailView";
-import { prisma } from "@/lib/prisma";
 import { notFound, redirect } from "next/navigation";
 import { enforceDirectionPage, getDirectionAccess } from "@/lib/directionAccess";
+import { getCommercialFilterUsers } from "@/lib/commercial-users";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -25,11 +25,7 @@ export default async function ClientDetailPage({ params }: PageProps) {
     notFound();
   }
 
-  const salesUsers = await prisma.user.findMany({
-    where: { isActive: true },
-    select: { id: true, name: true, role: true },
-    orderBy: { name: "asc" },
-  });
+  const salesUsers = await getCommercialFilterUsers();
 
   return (
     <AppShell>
