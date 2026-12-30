@@ -62,12 +62,14 @@ export async function getProspects(params: ProspectFilterParams = {}) {
       {
         OR: [
           { rawState: null },
+          { rawState: { isSet: false } },
           { rawState: { not: "TRANSFERE_APPELS" } },
         ],
       },
       {
         OR: [
           { callStatus: null },
+          { callStatus: { isSet: false } },
           { callStatus: { not: "TRANSFERE_APPELS" } },
         ],
       }
@@ -197,12 +199,14 @@ export async function getProspectsOverviewStats() {
           {
             OR: [
               { rawState: null },
+              { rawState: { isSet: false } },
               { rawState: { not: "TRANSFERE_APPELS" } },
             ],
           },
           {
             OR: [
               { callStatus: null },
+              { callStatus: { isSet: false } },
               { callStatus: { not: "TRANSFERE_APPELS" } },
             ],
           },
@@ -459,6 +463,8 @@ export async function createProspect(data: {
       assignedToId: data.assignedToId || user.id,
       createdById: user.id,
       status: ProspectStatus.NEW,
+      rawState: null,
+      callStatus: null,
     },
   });
 

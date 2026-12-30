@@ -85,13 +85,18 @@ function callStatusWhere(
       return {
         OR: [
           { callStatus: null },
+          { callStatus: { isSet: false } },
           { callStatus: { in: EMPTY_CALL_ALIASES } },
         ],
       };
     }
     if (selected === "NON EFFECTUE") {
       return {
-        OR: [{ callStatus: null }, { callStatus: { in: ["", "NON EFFECTUE"] } }],
+        OR: [
+          { callStatus: null },
+          { callStatus: { isSet: false } },
+          { callStatus: { in: ["", "NON EFFECTUE"] } },
+        ],
       };
     }
     return { callStatus: selected };
@@ -102,6 +107,7 @@ function callStatusWhere(
     return {
       OR: [
         { callStatus: null },
+        { callStatus: { isSet: false } },
         { callStatus: { in: ["", "—", "-", "— Appel —", "— APPEL —", "NON EFFECTUE", "NON EFFECTUÉ"] } },
       ],
     };
@@ -187,6 +193,16 @@ function calledWhere(): Prisma.ProspectWhereInput {
   };
 }
 
+function emptyOrNotTransferred(field: "rawState" | "callStatus"): Prisma.ProspectWhereInput {
+  return {
+    OR: [
+      { [field]: null },
+      { [field]: { isSet: false } },
+      { [field]: { not: "TRANSFERE_APPELS" } },
+    ],
+  };
+}
+
 function virginQueueWhere(): Prisma.ProspectWhereInput {
   return {
     AND: [
@@ -197,8 +213,8 @@ function virginQueueWhere(): Prisma.ProspectWhereInput {
           {
             AND: [
               { source: { not: "APPELS" } },
-              { OR: [{ rawState: null }, { rawState: { not: "TRANSFERE_APPELS" } }] },
-              { OR: [{ callStatus: null }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
+              emptyOrNotTransferred("rawState"),
+              emptyOrNotTransferred("callStatus"),
             ],
           },
         ],
@@ -216,8 +232,8 @@ function prospectionSearchWhere(): Prisma.ProspectWhereInput {
           { source: "RETOUR_PROSPECTION" },
           {
             AND: [
-              { OR: [{ rawState: null }, { rawState: { not: "TRANSFERE_APPELS" } }] },
-              { OR: [{ callStatus: null }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
+              emptyOrNotTransferred("rawState"),
+              emptyOrNotTransferred("callStatus"),
             ],
           },
         ],
