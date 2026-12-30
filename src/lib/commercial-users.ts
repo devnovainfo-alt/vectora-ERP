@@ -5,11 +5,24 @@ const SALES_ROLES = ["ADMIN", "SALES_DIRECTOR", "SALES_REP"] as const;
 export async function getCommercialFilterUsers() {
   const users = await prisma.user.findMany({
     where: {
-      role: { in: [...SALES_ROLES] },
       OR: [
-        { isActive: true, status: { notIn: ["ARCHIVED", "REJECTED"] } },
-        { assignedProspects: { some: {} } },
-        { managedClients: { some: {} } },
+        {
+          role: { in: [...SALES_ROLES] },
+          OR: [
+            { isActive: true, status: { notIn: ["ARCHIVED", "REJECTED"] } },
+            { assignedProspects: { some: {} } },
+            { managedClients: { some: {} } },
+            { loggedCalls: { some: {} } },
+          ],
+        },
+        {
+          status: "ARCHIVED",
+          OR: [
+            { assignedProspects: { some: {} } },
+            { managedClients: { some: {} } },
+            { loggedCalls: { some: {} } },
+          ],
+        },
       ],
     },
     select: { id: true, name: true, role: true, isActive: true, status: true },
