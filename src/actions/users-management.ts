@@ -213,8 +213,6 @@ export async function getCollaboratorsListAction(filters: CollaboratorFilterPara
 
   if (filters.status && filters.status !== "ALL") {
     whereClause.status = filters.status as UserStatus;
-  } else {
-    whereClause.status = { not: "ARCHIVED" };
   }
 
   if (filters.department && filters.department !== "ALL") {
@@ -752,14 +750,6 @@ export async function deleteCollaboratorAction(userId: string, adminPassword: st
     }
   }
 
-  await prisma.prospect.updateMany({
-    where: { assignedToId: userId },
-    data: { assignedToId: null },
-  });
-  await prisma.client.updateMany({
-    where: { assignedToId: userId },
-    data: { assignedToId: null },
-  });
   const assignedTasks = await prisma.projectTask.findMany({
     where: taskAssignedTo(userId),
     select: { id: true, assigneeId: true, additionalAssigneeIds: true },
@@ -795,6 +785,7 @@ export async function deleteCollaboratorAction(userId: string, adminPassword: st
       previousName: target.name,
       clientsKept: true,
       prospectsKept: true,
+      assignmentsKept: true,
       historyKept: true,
     },
   });

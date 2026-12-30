@@ -723,6 +723,7 @@ export function CollaborateursClient({
                   <option value="PENDING">En attente d'approbation</option>
                   <option value="SUSPENDED">Suspendus</option>
                   <option value="REJECTED">Refusés</option>
+                  <option value="ARCHIVED">Archivés</option>
                   <option value="EMAIL_UNVERIFIED">E-mail non vérifié</option>
                 </select>
               </div>
@@ -848,6 +849,11 @@ export function CollaborateursClient({
                               Refusé
                             </span>
                           )}
+                          {c.status === "ARCHIVED" && (
+                            <span className="px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-300 border border-neutral-600 text-[10px] font-bold">
+                              Archivé
+                            </span>
+                          )}
                         </td>
 
                         <td className="py-3 px-4 text-neutral-400">
@@ -872,18 +878,20 @@ export function CollaborateursClient({
                               Fiche
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => handleToggleSuspension(c.id, c.status === "SUSPENDED")}
-                              className={`px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                                c.status === "SUSPENDED"
-                                  ? "bg-emerald-600/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-600/25"
-                                  : "bg-amber-600/15 text-amber-300 border-amber-500/30 hover:bg-amber-600/25"
-                              }`}
-                              title={c.status === "SUSPENDED" ? "Réactiver le compte" : "Suspendre le compte"}
-                            >
-                              {c.status === "SUSPENDED" ? "Activer" : "Suspendre"}
-                            </button>
+                            {c.status !== "ARCHIVED" && (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSuspension(c.id, c.status === "SUSPENDED")}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                                  c.status === "SUSPENDED"
+                                    ? "bg-emerald-600/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-600/25"
+                                    : "bg-amber-600/15 text-amber-300 border-amber-500/30 hover:bg-amber-600/25"
+                                }`}
+                                title={c.status === "SUSPENDED" ? "Réactiver le compte" : "Suspendre le compte"}
+                              >
+                                {c.status === "SUSPENDED" ? "Activer" : "Suspendre"}
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1375,20 +1383,22 @@ export function CollaborateursClient({
                   </div>
                 </div>
 
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeleteTarget({ id: collaboratorDetail.id, name: collaboratorDetail.name });
-                      setDeletePassword("");
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-xs font-medium transition-colors cursor-pointer"
-                    title="Supprimer ce collaborateur"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Supprimer</span>
-                  </button>
-                </div>
+                {collaboratorDetail.status !== "ARCHIVED" && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteTarget({ id: collaboratorDetail.id, name: collaboratorDetail.name });
+                        setDeletePassword("");
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-xs font-medium transition-colors cursor-pointer"
+                      title="Supprimer ce collaborateur"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Supprimer</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
