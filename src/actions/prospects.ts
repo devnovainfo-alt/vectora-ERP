@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { mapCallStatusToCallData } from "@/lib/utils";
 import { NON_RELANCE_APPOINTMENT_WHERE } from "@/lib/appointment-filters";
 import { RDV_FOLLOWUP_WHERE_OR } from "@/lib/followups-rdv";
+import { AUTO_CLOSE_PROTECTED_FOLLOWUP_WHERE_OR } from "@/lib/manual-followup";
 import { appendRemarkToNotes, mergeLegacyFieldsIntoRemarks, preserveNoteMetadata } from "@/lib/remarks";
 import {
   isProspectContactedForRelance,
@@ -1176,7 +1177,7 @@ export async function syncSingleProspectFollowUp(prospectId: string, assignedUse
               ? {}
               : {
                   NOT: {
-                    OR: RDV_FOLLOWUP_WHERE_OR,
+                    OR: AUTO_CLOSE_PROTECTED_FOLLOWUP_WHERE_OR,
                   },
                 }),
           },
@@ -1293,7 +1294,7 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
           some: {
             status: FollowUpStatus.SCHEDULED,
             NOT: {
-              OR: RDV_FOLLOWUP_WHERE_OR,
+              OR: AUTO_CLOSE_PROTECTED_FOLLOWUP_WHERE_OR,
             },
           },
         },
@@ -1311,20 +1312,50 @@ export async function autoSyncFollowUpsInternal(fallbackUserId?: string) {
 
     const closable = ineligibles.filter((prospect) => !isProspectUnreachable(prospect));
     if (closable.length > 0) {
-      const ids = closable.map((p) => p.id);
-      await prisma.followUp.updateMany({
-        where: {
-          prospectId: { in: ids },
-          status: FollowUpStatus.SCHEDULED,
-          NOT: {
-            OR: RDV_FOLLOWUP_WHERE_OR,
+      const terminalIds = closable
+        .filter(
+          (prospect) =>
+            prospect.status === ProspectStatus.CONVERTED || isProspectNotInterested(prospect)
+        )
+        .map((prospect) => prospect.id);
+      const unreachableContactIds = closable
+        .filter(
+          (prospect) =>
+            prospect.status !== ProspectStatus.CONVERTED && !isProspectNotInterested(prospect)
+        )
+        .map((prospect) => prospect.id);
+
+      if (terminalIds.length > 0) {
+        await prisma.followUp.updateMany({
+          where: {
+            prospectId: { in: terminalIds },
+            status: FollowUpStatus.SCHEDULED,
+            NOT: {
+              OR: RDV_FOLLOWUP_WHERE_OR,
+            },
           },
-        },
-        data: {
-          status: FollowUpStatus.LOST,
-          notes: "Relance clôturée automatiquement : Statut 'Pas de contact' ou 'Pas intéressé'",
-        },
-      });
+          data: {
+            status: FollowUpStatus.LOST,
+            notes: "Relance clôturée automatiquement : Statut 'Pas de contact' ou 'Pas intéressé'",
+          },
+        });
+      }
+
+      if (unreachableContactIds.length > 0) {
+        await prisma.followUp.updateMany({
+          where: {
+            prospectId: { in: unreachableContactIds },
+            status: FollowUpStatus.SCHEDULED,
+            NOT: {
+              OR: AUTO_CLOSE_PROTECTED_FOLLOWUP_WHERE_OR,
+            },
+          },
+          data: {
+            status: FollowUpStatus.LOST,
+            notes: "Relance clôturée automatiquement : Statut 'Pas de contact' ou 'Pas intéressé'",
+          },
+        });
+      }
     }
 
     const closedNotInterested = await closeNotInterestedFollowUps();
