@@ -1641,7 +1641,7 @@ html.glass .rounded-xl {
 }
 
 .crm-data-table {
-  width: 100%;
+  width: max-content;
   min-width: 100%;
   table-layout: auto;
 }
@@ -1662,37 +1662,18 @@ html.glass .rounded-xl {
 .crm-col-call { min-width: 132px; }
 .crm-col-result { min-width: 124px; }
 .crm-col-contact { min-width: 148px; }
-.crm-col-remark { min-width: 168px; max-width: 260px; }
+.crm-col-remark {
+  min-width: 220px;
+  width: 220px;
+  max-width: 320px;
+  white-space: normal;
+}
 .crm-col-date { min-width: 112px; }
 .crm-col-status { min-width: 104px; }
 .crm-col-commercial { min-width: 120px; }
 .crm-col-actions {
-  min-width: 196px;
-  position: sticky;
-  right: 0;
-  z-index: 3;
-  background: var(--surface, #ffffff);
-  box-shadow: -10px 0 14px rgba(15, 23, 42, 0.08);
-}
-
-.crm-data-table thead .crm-col-actions {
-  z-index: 4;
-  background: var(--surface-elevated, #ffffff);
-}
-
-html.glass .crm-col-actions,
-[data-theme="glass"] .crm-col-actions {
-  background: rgba(255, 255, 255, 0.92);
-}
-
-html.dark:not(.glass) .crm-col-actions,
-[data-theme="dark"] .crm-col-actions {
-  background: #111318;
-}
-
-html.dark:not(.glass) .crm-data-table thead .crm-col-actions,
-[data-theme="dark"] .crm-data-table thead .crm-col-actions {
-  background: #0b0e15;
+  min-width: 300px;
+  white-space: nowrap;
 }
 
 .crm-cell-wrap {

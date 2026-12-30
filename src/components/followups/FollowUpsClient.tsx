@@ -1905,7 +1905,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                   <th className="crm-col-status py-3 px-3 text-center">{activeSection === "rdv" ? "DÉLAI / RDV" : "ÉTAPE"}</th>
                   <th className="crm-col-status py-3 px-3">STATUT</th>
                   <th className="crm-col-commercial py-3 px-3 text-blue-400">COMMERCIAL</th>
-                  <th className="crm-col-actions py-3 px-3 text-center min-w-[190px]">ACTIONS (+ APPEL)</th>
+                  <th className="crm-col-actions py-3 px-3 text-center">ACTIONS (+ APPEL)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
@@ -2150,7 +2150,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 4. Remarques du prospect */}
-                      <td className="crm-col-remark py-2.5 px-3 min-w-[240px]">
+                      <td className="crm-col-remark py-2.5 px-3">
                         <div className="flex items-start justify-between gap-1.5 group">
                           <div className="space-y-1 flex-1 min-w-0">
                             {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes)) ? (
