@@ -10,6 +10,7 @@ interface RemarksSidebarProps {
   value: string | null | undefined;
   prospectId?: string | null;
   placement?: "overlay" | "inline";
+  overlayBelowHeader?: boolean;
   onClose: () => void;
   onSave: (next: string) => Promise<void> | void;
 }
@@ -24,6 +25,7 @@ export const RemarksSidebar = forwardRef<RemarksSidebarHandle, RemarksSidebarPro
   value,
   prospectId,
   placement = "overlay",
+  overlayBelowHeader = false,
   onClose,
   onSave,
 }: RemarksSidebarProps, ref) {
@@ -69,7 +71,9 @@ export const RemarksSidebar = forwardRef<RemarksSidebarHandle, RemarksSidebarPro
       className={
         placement === "inline"
           ? "remarks-sidebar remarks-sidebar-inline sticky top-4 flex h-[calc(100dvh-7rem)] w-full flex-col rounded-3xl border border-neutral-800 bg-neutral-950 shadow-xl"
-          : "remarks-sidebar fixed top-0 right-0 z-[80] flex h-dvh w-full max-w-[380px] flex-col border-l border-neutral-800 bg-neutral-950 shadow-2xl"
+          : overlayBelowHeader
+            ? "remarks-sidebar fixed top-16 right-0 z-[80] flex h-[calc(100dvh-4rem)] w-full max-w-[380px] flex-col border-l border-neutral-800 bg-neutral-950 shadow-2xl"
+            : "remarks-sidebar fixed top-0 right-0 z-[80] flex h-dvh w-full max-w-[380px] flex-col border-l border-neutral-800 bg-neutral-950 shadow-2xl"
       }
       aria-label={`Remarques de ${recordName}`}
     >
@@ -79,7 +83,7 @@ export const RemarksSidebar = forwardRef<RemarksSidebarHandle, RemarksSidebarPro
             <MessageSquare className="h-3.5 w-3.5" />
             Remarques
           </p>
-          <h2 className="mt-1 truncate text-sm font-bold text-neutral-100">{recordName}</h2>
+          <h2 className="mt-1 break-words text-sm font-bold text-neutral-100">{recordName}</h2>
         </div>
         <button
           type="button"
