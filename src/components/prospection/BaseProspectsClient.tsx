@@ -1293,18 +1293,18 @@ export function BaseProspectsClient({
             ))
           )}
         </div>
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+        <div className="crm-table-scroll hidden md:block">
+          <table className="crm-data-table text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
-                <th className="py-3 px-3">Prospect / Entreprise</th>
-                <th className="py-3 px-3">Contact & Téléphone</th>
-                <th className="py-3 px-3">Secteur / Wilaya</th>
-                <th className="py-3 px-3">Statut CRM</th>
-                <th className="py-3 px-3">Statut Appel</th>
-                <th className="py-3 px-3">Résultat Appel</th>
-                <th className="py-3 px-3">Commercial</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap min-w-[180px]">Actions</th>
+                <th className="crm-col-client py-3 px-3">Prospect / Entreprise</th>
+                <th className="crm-col-phone py-3 px-3">Contact & Téléphone</th>
+                <th className="crm-col-address py-3 px-3">Secteur / Wilaya</th>
+                <th className="crm-col-status py-3 px-3">Statut CRM</th>
+                <th className="crm-col-call py-3 px-3">Statut Appel</th>
+                <th className="crm-col-result py-3 px-3">Résultat Appel</th>
+                <th className="crm-col-commercial py-3 px-3">Commercial</th>
+                <th className="crm-col-actions py-3 px-3 text-right whitespace-nowrap min-w-[180px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-800/60">
@@ -1330,15 +1330,15 @@ export function BaseProspectsClient({
                       className="hover:bg-neutral-800/30 transition-colors group"
                     >
                       {/* Entreprise */}
-                      <td className="py-3 px-3">
+                      <td className="crm-col-client py-3 px-3">
                         <div className="flex items-center gap-2">
                           <div>
-                            <div className="font-bold text-neutral-200 flex items-center gap-1.5">
+                            <div className="font-bold text-neutral-200 flex items-start gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => handleOpenEditModal(prospect)}
-                                className="truncate text-left hover:text-blue-400 hover:underline cursor-pointer"
-                                title="Ouvrir la fiche et les remarques"
+                                className="crm-cell-wrap text-left hover:text-blue-400 hover:underline cursor-pointer"
+                                title={prospect.companyName}
                               >
                                 {prospect.companyName}
                               </button>
@@ -1349,7 +1349,7 @@ export function BaseProspectsClient({
                               )}
                             </div>
                             {getLatestRemarkText(prospect.notes) && (
-                              <p className="text-[11px] text-neutral-400 line-clamp-1 mt-0.5 italic">
+                              <p className="crm-cell-wrap text-[11px] text-neutral-400 mt-0.5 italic" title={getLatestRemarkText(prospect.notes)}>
                                 {getLatestRemarkText(prospect.notes)}
                               </p>
                             )}
@@ -1358,10 +1358,10 @@ export function BaseProspectsClient({
                       </td>
 
                       {/* Contact & Phone */}
-                      <td className="py-3 px-3">
+                      <td className="crm-col-contact py-3 px-3">
                         <div className="flex flex-col">
                           {prospect.contactName && (
-                            <span className="font-medium text-neutral-300">
+                            <span className="crm-cell-wrap font-medium text-neutral-300" title={prospect.contactName}>
                               {prospect.contactName}
                             </span>
                           )}
@@ -1377,7 +1377,7 @@ export function BaseProspectsClient({
                                   entityId: prospect.id,
                                 });
                               }}
-                              className="font-mono text-neutral-200 hover:text-emerald-400 font-semibold w-24 shrink-0 tracking-tight transition-colors cursor-pointer"
+                              className="font-mono text-neutral-200 hover:text-emerald-400 font-semibold min-w-[7.5rem] shrink-0 tracking-tight transition-colors cursor-pointer whitespace-nowrap"
                               title="Appeler ce numéro"
                             >
                               {prospect.phone}
@@ -1414,21 +1414,21 @@ export function BaseProspectsClient({
                       </td>
 
                       {/* Secteur & Wilaya */}
-                      <td className="py-3 px-3">
+                      <td className="crm-col-address py-3 px-3">
                         <div className="flex flex-col">
-                          <span className="text-neutral-300 font-medium">{prospect.sector}</span>
-                          <span className="text-[11px] text-neutral-500 font-mono">
+                          <span className="crm-cell-wrap text-neutral-300 font-medium" title={prospect.sector || ""}>{prospect.sector}</span>
+                          <span className="crm-cell-wrap text-[11px] text-neutral-500 font-mono" title={formatLocation(prospect.wilaya, prospect.address)}>
                             {formatLocation(prospect.wilaya, prospect.address)}
                           </span>
                         </div>
                       </td>
 
                       {/* Statut CRM */}
-                      <td className="py-3 px-3">
+                      <td className="crm-col-status py-3 px-3">
                         <select
                           value={prospect.status}
                           onChange={(e) => handleInlineFieldChange(prospect.id, "status", e.target.value)}
-                          className={`h-7 px-2 text-[11px] font-bold rounded-lg border focus:outline-none cursor-pointer transition-all ${statusInfo.color}`}
+                          className={`crm-field-full h-7 px-2 text-[11px] font-bold rounded-lg border focus:outline-none cursor-pointer transition-all ${statusInfo.color}`}
                         >
                           {Object.entries(PROSPECT_STATUSES).map(([key, val]) => (
                             <option key={key} value={key} className="bg-neutral-950 text-neutral-200">
@@ -1439,11 +1439,11 @@ export function BaseProspectsClient({
                       </td>
 
                       {/* Statut Appel */}
-                      <td className="py-3 px-3">
+                      <td className="crm-col-call py-3 px-3">
                         <select
                           value={prospect.callStatus || ""}
                           onChange={(e) => handleInlineFieldChange(prospect.id, "callStatus", e.target.value)}
-                          className={`h-7 px-2 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
+                          className={`crm-field-full h-7 px-2 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
                             prospect.callStatus === "EFFECTUE"
                               ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-bold"
                               : prospect.callStatus?.includes("PAS") || prospect.callStatus?.includes("OCCUPE")
@@ -1463,7 +1463,7 @@ export function BaseProspectsClient({
                       </td>
 
                       {/* Résultat Appel */}
-                      <td className="py-3 px-3">
+                      <td className="crm-col-result py-3 px-3">
                         {(() => {
                           const latestResult =
                             prospect.calls?.[0]?.result ||
@@ -1483,7 +1483,7 @@ export function BaseProspectsClient({
                             <select
                               value={latestResult || ""}
                               onChange={(e) => handleInlineFieldChange(prospect.id, "callResult", e.target.value)}
-                              className={`h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all max-w-[130px] ${
+                              className={`crm-field-full h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
                                 latestResult === CallResult.INTERESTED
                                   ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-bold"
                                   : latestResult === CallResult.APPOINTMENT_BOOKED
@@ -1509,11 +1509,11 @@ export function BaseProspectsClient({
                       </td>
 
                       {/* Commercial */}
-                      <td className="py-3 px-3">
+                      <td className="crm-col-commercial py-3 px-3">
                         <select
                           value={prospect.assignedTo?.id || ""}
                           onChange={(e) => handleInlineFieldChange(prospect.id, "assignedToId", e.target.value)}
-                          className="h-7 px-2 text-[11px] bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-300 focus:outline-none focus:border-blue-500 cursor-pointer max-w-[130px]"
+                          className="crm-field-full h-7 px-2 text-[11px] bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-300 focus:outline-none focus:border-blue-500 cursor-pointer"
                         >
                           <option value="">Non assigné</option>
                           {salesUsers.map((u) => (
@@ -1525,7 +1525,7 @@ export function BaseProspectsClient({
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <td className="crm-col-actions py-3 px-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
 
                           {/* Bouton + Appel */}

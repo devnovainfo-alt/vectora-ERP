@@ -1773,28 +1773,28 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
           <div
             ref={relancesTableRef}
-            className={`overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700 ${compactRelancesTable ? "relances-table-compact" : ""}`}
+            className={`crm-table-scroll scrollbar-thin scrollbar-thumb-neutral-700 ${compactRelancesTable ? "relances-table-compact" : ""}`}
           >
-            <table className="w-full text-left text-xs whitespace-nowrap">
+            <table className="crm-data-table text-left text-xs">
               <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                 <tr>
-                  <th className="py-3 px-3">PROSPECT / CLIENT</th>
-                  <th className="py-3 px-3">TÉLÉPHONE</th>
-                  <th className="py-3 px-3">TYPE</th>
-                  <th className="py-3 px-3">ADRESS</th>
+                  <th className="crm-col-client py-3 px-3">PROSPECT / CLIENT</th>
+                  <th className="crm-col-phone py-3 px-3">TÉLÉPHONE</th>
+                  <th className="crm-col-type py-3 px-3">TYPE</th>
+                  <th className="crm-col-address py-3 px-3">ADRESS</th>
                   <th
                     data-relances-appel=""
-                    className={`py-3 px-3 ${compactRelancesTable ? "relances-appel-col min-w-[156px] bg-neutral-950" : ""}`}
+                    className="crm-col-call py-3 px-3"
                   >
                     APPEL
                   </th>
-                  <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
-                  <th className="py-3 px-3 min-w-[220px] max-w-[320px] text-amber-700 dark:text-amber-400 font-bold">REMARQUES</th>
-                  <th className="py-3 px-3">DATE PRÉVUE</th>
-                  <th className="py-3 px-3 text-center">{activeSection === "rdv" ? "DÉLAI / RDV" : "ÉTAPE"}</th>
-                  <th className="py-3 px-3">STATUT</th>
-                  <th className="py-3 px-3 text-blue-400">COMMERCIAL</th>
-                  <th className="py-3 px-3 text-center min-w-[190px]">ACTIONS (+ APPEL)</th>
+                  <th className="crm-col-result py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
+                  <th className="crm-col-remark py-3 px-3 text-amber-700 dark:text-amber-400 font-bold">REMARQUES</th>
+                  <th className="crm-col-date py-3 px-3">DATE PRÉVUE</th>
+                  <th className="crm-col-status py-3 px-3 text-center">{activeSection === "rdv" ? "DÉLAI / RDV" : "ÉTAPE"}</th>
+                  <th className="crm-col-status py-3 px-3">STATUT</th>
+                  <th className="crm-col-commercial py-3 px-3 text-blue-400">COMMERCIAL</th>
+                  <th className="crm-col-actions py-3 px-3 text-center min-w-[190px]">ACTIONS (+ APPEL)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
@@ -1827,14 +1827,14 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       }`}
                     >
                       {/* 1. Prospect / Client */}
-                      <td className="py-3 px-3">
-                        <div className={`flex items-center gap-1.5 truncate ${compactRelancesTable ? "max-w-[128px]" : "max-w-[220px]"}`}>
-                          <Building className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                      <td className="crm-col-client py-3 px-3">
+                        <div className="flex items-start gap-1.5">
+                          <Building className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
                           <button
                             type="button"
                             onClick={() => setRemarksContact(contact)}
-                            className="font-bold text-neutral-100 truncate text-left hover:text-blue-400 hover:underline cursor-pointer"
-                            title="Ouvrir les remarques"
+                            className="crm-cell-wrap font-bold text-neutral-100 text-left hover:text-blue-400 hover:underline cursor-pointer"
+                            title={contact.companyName}
                           >
                             {contact.companyName}
                           </button>
@@ -1845,7 +1845,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                           )}
                         </div>
                         {contact.contactName && (
-                          <span className="text-[10px] text-neutral-400 pl-5 block truncate">
+                          <span className="crm-cell-wrap text-[10px] text-neutral-400 pl-5 block" title={contact.contactName}>
                             {contact.contactName}
                           </span>
                         )}
@@ -1913,19 +1913,19 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 3. TYPE */}
-                      <td className={`py-3 px-3 text-blue-400 font-medium truncate ${compactRelancesTable ? "max-w-[72px]" : "max-w-[140px]"}`}>
+                      <td className="crm-col-type crm-cell-wrap py-3 px-3 text-blue-400 font-medium" title={contact.sector || ""}>
                         {contact.sector || "—"}
                       </td>
 
                       {/* 4. ADRESS */}
-                      <td className={`py-3 px-3 text-neutral-300 truncate ${compactRelancesTable ? "max-w-[72px]" : "max-w-[150px]"}`}>
+                      <td className="crm-col-address crm-cell-wrap py-3 px-3 text-neutral-300" title={contact.address || contact.wilaya || ""}>
                         {contact.address || contact.wilaya || "—"}
                       </td>
 
                       {/* 5. APPEL */}
                       <td
                         data-relances-appel=""
-                        className={`py-2 px-2 ${compactRelancesTable ? "relances-appel-col min-w-[156px] bg-neutral-900" : ""}`}
+                        className="crm-col-call py-2 px-2"
                       >
                         {contact.isProspect ? (
                           <select
@@ -1944,7 +1944,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                               );
                               await updateProspectField(contact.id, "callStatus", val);
                             }}
-                            className={`h-7 px-2 pr-6 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${compactRelancesTable ? "w-[148px] min-w-[148px]" : ""} ${
+                            className={`crm-field-full h-7 px-2 pr-6 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
                               contact.callStatus === "EFFECTUE"
                                 ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
                                 : contact.callStatus?.includes("PAS") || contact.callStatus?.includes("OCCUPE")
@@ -1970,7 +1970,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 6. RÉSULTAT D'APPEL */}
-                      <td className="py-2 px-2">
+                      <td className="crm-col-result py-2 px-2">
                         {contact.isProspect ? (
                           <select
                             value={contact.rawState || ""}
@@ -1988,7 +1988,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                               );
                               await updateProspectField(contact.id, "rawState", val);
                             }}
-                            className={`h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all max-w-[140px] ${
+                            className={`crm-field-full h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
                               contact.rawState === "INTERESSE"
                                 ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-bold"
                                 : contact.rawState === "RDV PRIS"
@@ -2028,7 +2028,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 4. Remarques du prospect */}
-                      <td className="py-2.5 px-3 min-w-[240px] max-w-[340px]">
+                      <td className="crm-col-remark py-2.5 px-3 min-w-[240px]">
                         <div className="flex items-start justify-between gap-1.5 group">
                           <div className="space-y-1 flex-1 min-w-0">
                             {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes)) ? (
@@ -2040,7 +2040,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                                 <span className="text-[10px] text-amber-800 dark:text-amber-300 font-black uppercase tracking-wider block">
                                   💬 Remarque :
                                 </span>
-                                <p className="font-semibold whitespace-normal line-clamp-2 text-neutral-900 dark:text-amber-100 leading-snug">
+                                <p className="crm-cell-wrap font-semibold whitespace-normal text-neutral-900 dark:text-amber-100 leading-snug" title={getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes))}>
                                   {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes))}
                                 </p>
                               </div>
@@ -2114,12 +2114,12 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 7. Commercial */}
-                      <td className="py-3 px-3 text-blue-300 font-medium">
+                      <td className="crm-col-commercial crm-cell-wrap py-3 px-3 text-blue-300 font-medium" title={item.user.name}>
                         {item.user.name}
                       </td>
 
                       {/* 8. ACTIONS: REPORTER & + APPEL */}
-                      <td className="py-2.5 px-3">
+                      <td className="crm-col-actions py-2.5 px-3">
                         {item.status === "SCHEDULED" ? (
                           <div className="flex items-center justify-center gap-2">
                             {/* REPORTER */}
