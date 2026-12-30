@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { FOLLOWUP_STATUSES, APPOINTMENT_TYPES } from "@/lib/constants";
 import { FollowUpStatus, CallResult } from "@prisma/client";
 import { formatDate, toLocalDateString, buildWhatsAppUrl } from "@/lib/utils";
@@ -22,6 +23,8 @@ import { updateProspectField } from "@/actions/prospects";
 import { isNotInterestedLabel } from "@/lib/followup-eligibility";
 import { updateClientRemarksAction } from "@/actions/clients";
 import { RemarksSidebar } from "@/components/common/RemarksSidebar";
+import { RelancesActivityPanel } from "@/components/followups/RelancesActivityPanel";
+import { transferSelectedFollowUpsToProspectionAction } from "@/actions/relances-prospection";
 import { expandRelancesPageData, type RelancesPageData } from "@/lib/relances-page-data";
 import { Modal } from "@/components/ui/Modal";
 import { RemarkHistory, RemarkHistoryHandle } from "@/components/common/RemarkHistory";
@@ -56,6 +59,7 @@ import {
   CalendarCheck2,
   CalendarX2,
   CalendarDays,
+  ArrowRightLeft,
 } from "lucide-react";
 
 interface FollowUpProspect {
@@ -187,6 +191,7 @@ interface Props {
 }
 
 export function FollowUpsClient({ initialData, initialTab = "prospection" }: Props) {
+  const router = useRouter();
   const initialFollowUps = useMemo(() => expandRelancesPageData(initialData) as FollowUpItem[], [initialData]);
   const [followUps, setFollowUps] = useState<FollowUpItem[]>(initialFollowUps);
 
@@ -216,6 +221,8 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
   };
 
   const [selectedFilter, setSelectedFilter] = useState<string>("ALL");
+  const [selectedFollowUpIds, setSelectedFollowUpIds] = useState<string[]>([]);
+  const [isTransferringToProspection, setIsTransferringToProspection] = useState(false);
   const [search, setSearch] = useState("");
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{
@@ -590,6 +597,56 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
     return filtered.slice(start, start + pageSize);
   }, [filtered, currentPage, pageSize]);
 
+  const pageFollowUpIds = paginatedFollowUps
+    .filter((item) => item.status === "SCHEDULED" && item.prospectId)
+    .map((item) => item.id);
+  const allPageSelected =
+    pageFollowUpIds.length > 0 && pageFollowUpIds.every((id) => selectedFollowUpIds.includes(id));
+
+  const toggleFollowUpSelection = (followUpId: string) => {
+    setSelectedFollowUpIds((prev) =>
+      prev.includes(followUpId) ? prev.filter((id) => id !== followUpId) : [...prev, followUpId]
+    );
+  };
+
+  const toggleCurrentPageSelection = () => {
+    setSelectedFollowUpIds((prev) => {
+      if (allPageSelected) return prev.filter((id) => !pageFollowUpIds.includes(id));
+      return [...new Set([...prev, ...pageFollowUpIds])];
+    });
+  };
+
+  const handleTransferSelectedToProspection = async () => {
+    if (selectedFollowUpIds.length === 0 || isTransferringToProspection) return;
+    setIsTransferringToProspection(true);
+    setFeedbackMessage(null);
+    try {
+      const result = await transferSelectedFollowUpsToProspectionAction(selectedFollowUpIds);
+      if (result.success) {
+        const transferredIds = new Set(selectedFollowUpIds);
+        setFollowUps((prev) =>
+          prev.map((item) =>
+            transferredIds.has(item.id) && item.status === FollowUpStatus.SCHEDULED
+              ? { ...item, status: FollowUpStatus.COMPLETED, completedAt: new Date(), notes: "Relance transférée vers Prospection" }
+              : item
+          )
+        );
+        setSelectedFollowUpIds([]);
+        setFeedbackMessage({ type: "success", text: result.message });
+        router.refresh();
+      } else {
+        setFeedbackMessage({ type: "error", text: result.message });
+      }
+    } catch (err: any) {
+      setFeedbackMessage({
+        type: "error",
+        text: err?.message || "Erreur lors du transfert vers la prospection.",
+      });
+    } finally {
+      setIsTransferringToProspection(false);
+    }
+  };
+
   // KPI calculations (calculés sur la section active : Prospection ou Rendez-vous)
   const totalCount = sectionFollowUps.length;
   const todayCount = sectionFollowUps.filter(
@@ -933,6 +990,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
 
         {/* View Mode Toggle: Liste / Cartes */}
         <div className="flex items-center gap-2 self-start md:self-auto">
+          <RelancesActivityPanel />
           <div className="flex bg-neutral-900 border border-neutral-800 rounded-xl p-1 text-xs">
             <button
               onClick={() => handleSetViewMode("list")}
@@ -1489,6 +1547,42 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
         </div>
       )}
 
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-neutral-900/80 border border-neutral-800 rounded-2xl">
+        <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={allPageSelected}
+            onChange={toggleCurrentPageSelection}
+            className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+          />
+          <span>
+            {selectedFollowUpIds.length > 0
+              ? `${selectedFollowUpIds.length} relance(s) sélectionnée(s)`
+              : "Sélectionner les prospects de cette page"}
+          </span>
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedFollowUpIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFollowUpIds([])}
+              className="px-3 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950 text-xs text-neutral-300 hover:text-white"
+            >
+              Effacer la sélection
+            </button>
+          )}
+          <Button
+            size="sm"
+            onClick={() => void handleTransferSelectedToProspection()}
+            disabled={selectedFollowUpIds.length === 0 || isTransferringToProspection}
+            className="gap-1.5 text-xs"
+          >
+            <ArrowRightLeft className="w-3.5 h-3.5" />
+            <span>{isTransferringToProspection ? "Transfert..." : "Transférer vers Prospection"}</span>
+          </Button>
+        </div>
+      </div>
+
       {/* 1. VUE CARTES */}
       {viewMode === "cards" && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1515,6 +1609,8 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
               <div
                 key={item.id}
                 className={`bg-neutral-900/80 border rounded-2xl p-5 space-y-4 flex flex-col justify-between transition-all shadow-lg ${
+                  selectedFollowUpIds.includes(item.id) ? "ring-1 ring-blue-500/50 " : ""
+                }${
                   isOverdue
                     ? "border-rose-500/40 bg-rose-950/10 shadow-rose-950/20"
                     : isToday
@@ -1529,6 +1625,15 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                 <div className="space-y-3">
                   {/* Top Badges */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
+                    {item.status === "SCHEDULED" && item.prospectId && (
+                      <input
+                        type="checkbox"
+                        checked={selectedFollowUpIds.includes(item.id)}
+                        onChange={() => toggleFollowUpSelection(item.id)}
+                        className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+                        aria-label={`Sélectionner ${contact.companyName}`}
+                      />
+                    )}
                     <div className="flex flex-wrap items-center gap-1.5">
                       {rdvCategory === "RDV_COMPLETED" ? (
                         <>
@@ -1614,7 +1719,12 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                         <span>Date prévue :</span>
                       </span>
                       <span className={`font-semibold ${isOverdue ? "text-rose-400 font-bold" : "text-neutral-200"}`}>
-                        {formatDate(item.scheduledAt)}
+                        {formatDate(item.scheduledAt)}{" "}
+                        {new Date(item.scheduledAt).toLocaleTimeString("fr-FR", {
+                          timeZone: "Africa/Algiers",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </span>
                     </div>
 
@@ -1778,6 +1888,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                 <tr>
+                  <th className="py-3 px-3 w-10"> </th>
                   <th className="py-3 px-3">PROSPECT / CLIENT</th>
                   <th className="py-3 px-3">TÉLÉPHONE</th>
                   <th className="py-3 px-3">TYPE</th>
@@ -1800,7 +1911,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
               <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={12} className="py-12 text-center text-neutral-500 font-normal">
+                    <td colSpan={13} className="py-12 text-center text-neutral-500 font-normal">
                       Aucune relance correspondant au filtre sélectionné.
                     </td>
                   </tr>
@@ -1826,6 +1937,17 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                         isOverdue ? "bg-rose-950/10" : isToday ? "bg-blue-950/10" : ""
                       }`}
                     >
+                      <td className="py-3 px-3">
+                        {item.status === "SCHEDULED" && item.prospectId ? (
+                          <input
+                            type="checkbox"
+                            checked={selectedFollowUpIds.includes(item.id)}
+                            onChange={() => toggleFollowUpSelection(item.id)}
+                            className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+                            aria-label={`Sélectionner ${contact.companyName}`}
+                          />
+                        ) : null}
+                      </td>
                       {/* 1. Prospect / Client */}
                       <td className="py-3 px-3">
                         <div className={`flex items-center gap-1.5 truncate ${compactRelancesTable ? "max-w-[128px]" : "max-w-[220px]"}`}>
@@ -2074,7 +2196,12 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-1.5">
                           <span className={`font-semibold ${isOverdue ? "text-rose-400 font-bold" : "text-neutral-200"}`}>
-                            {formatDate(item.scheduledAt)}
+                            {formatDate(item.scheduledAt)}{" "}
+                            {new Date(item.scheduledAt).toLocaleTimeString("fr-FR", {
+                              timeZone: "Africa/Algiers",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
                           </span>
                           {isOverdue && (
                             <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">

@@ -3,13 +3,17 @@
 import { prisma } from "@/lib/prisma";
 import { taskAssignedTo } from "@/lib/taskAssignees";
 import { requireAuth } from "@/lib/auth";
-import { CallResult, FollowUpStatus } from "@prisma/client";
+import { CallResult, FollowUpStatus, Prisma, TaskPriority, TaskStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { appendRemarkToNotes, parseRemarks } from "@/lib/remarks";
 import { logFollowUpCallAction } from "@/actions/followups";
 import { assertCanAddToFollowUp, closeNotInterestedFollowUps } from "@/lib/close-not-interested-followups";
 import { isProspectNotInterested } from "@/lib/followup-eligibility";
 import { keepNextScheduledFollowUp } from "@/lib/next-followup";
+import {
+  COMMERCIAL_CALL_SOURCE,
+  COMMERCIAL_RELANCE_SOURCE,
+} from "@/lib/manual-followup";
 
 function isSalesManager(role: string) {
   return role === "ADMIN" || role === "SALES_DIRECTOR";
@@ -24,7 +28,113 @@ function parseAlgiersDateTime(value: string) {
   if (Number.isNaN(parsed.getTime())) {
     throw new Error("Date d'appel invalide.");
   }
-  return parsed;
+  return { parsed, time: local?.[2] || "10:00" };
+}
+
+function revalidateCommercialSchedule() {
+  revalidatePath("/relances");
+  revalidatePath("/calendrier-commercial");
+  revalidatePath("/rendez-vous");
+  revalidatePath("/production");
+}
+
+async function ensureCommercialProject(params: { prospectId?: string; clientId?: string }) {
+  if (params.prospectId) {
+    const prospect = await prisma.prospect.findUnique({
+      where: { id: params.prospectId },
+      select: { id: true, companyName: true },
+    });
+    if (!prospect) throw new Error("Prospect introuvable.");
+    const code = `PROSPECT-${prospect.id}`;
+    const existing = await prisma.project.findUnique({ where: { code } });
+    if (existing) return existing;
+    try {
+      return await prisma.project.create({
+        data: {
+          prospectId: prospect.id,
+          name: `Régie & Tâches — ${prospect.companyName}`,
+          code,
+          description: "Projet créé automatiquement pour le suivi des tâches du prospect.",
+          status: "IN_PRODUCTION",
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const raced = await prisma.project.findUnique({ where: { code } });
+        if (raced) return raced;
+      }
+      throw error;
+    }
+  }
+
+  if (!params.clientId) throw new Error("Choisissez un prospect ou un client.");
+  const existing = await prisma.project.findFirst({
+    where: { clientId: params.clientId, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (existing) return existing;
+  const count = await prisma.project.count({ where: { code: { not: { startsWith: "PROSPECT-" } } } });
+  const client = await prisma.client.findUnique({
+    where: { id: params.clientId },
+    select: { companyName: true },
+  });
+  return prisma.project.create({
+    data: {
+      clientId: params.clientId,
+      name: `Régie & Tâches — ${client?.companyName || "Client"}`,
+      code: `PRJ-${new Date().getFullYear()}-${String(count + 1).padStart(3, "0")}`,
+      description: "Projet créé automatiquement pour le suivi des tâches directes du client.",
+      status: "IN_PRODUCTION",
+    },
+  });
+}
+
+async function ensureScheduledCommercialTask(params: {
+  userId: string;
+  prospectId?: string;
+  clientId?: string;
+  scheduledAt: Date;
+  dueTime: string;
+  title: string;
+  notes: string;
+}) {
+  const project = await ensureCommercialProject({
+    prospectId: params.prospectId,
+    clientId: params.clientId,
+  });
+  const existing = await prisma.projectTask.findFirst({
+    where: {
+      projectId: project.id,
+      domain: "COMMERCIAL",
+      title: params.title,
+      dueDate: params.scheduledAt,
+      dueTime: params.dueTime,
+      status: { notIn: [TaskStatus.COMPLETED, TaskStatus.VALIDATED] },
+    },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+
+  const lastTask = await prisma.projectTask.findFirst({
+    where: { status: TaskStatus.TODO },
+    orderBy: { orderIndex: "desc" },
+    select: { orderIndex: true },
+  });
+  const task = await prisma.projectTask.create({
+    data: {
+      projectId: project.id,
+      assigneeId: params.userId,
+      title: params.title,
+      description: params.notes,
+      status: TaskStatus.TODO,
+      priority: TaskPriority.MEDIUM,
+      dueDate: params.scheduledAt,
+      dueTime: params.dueTime,
+      domain: "COMMERCIAL",
+      orderIndex: (lastTask?.orderIndex ?? 0) + 1,
+    },
+  });
+  return task.id;
 }
 
 function contactRemarks(notes: string | null) {
@@ -173,7 +283,7 @@ export async function getCommercialDeskData() {
         title: true,
         dueDate: true,
         status: true,
-        project: { select: { client: { select: { companyName: true } } } },
+        project: { select: { name: true, client: { select: { companyName: true } } } },
       },
       orderBy: { dueDate: "asc" },
       take: 200,
@@ -209,7 +319,7 @@ export async function getCommercialDeskData() {
       title: task.title,
       dueDate: task.dueDate ? task.dueDate.toISOString() : null,
       status: task.status,
-      clientName: task.project.client?.companyName || "",
+      clientName: task.project.client?.companyName || task.project.name || "",
     })),
   };
 }
@@ -224,27 +334,54 @@ export async function scheduleCommercialActivity(data: {
   const user = await requireAuth();
   await assertContactAccess(user, data.prospectId, data.clientId);
   await assertCanAddToFollowUp({ prospectId: data.prospectId, clientId: data.clientId });
-  const scheduledAt = parseAlgiersDateTime(data.scheduledAt);
-
+  const { parsed: scheduledAt, time } = parseAlgiersDateTime(data.scheduledAt);
+  const sourceType = data.kind === "CALL" ? COMMERCIAL_CALL_SOURCE : COMMERCIAL_RELANCE_SOURCE;
   const label = data.kind === "CALL" ? "Appel programmé" : "Relance programmée";
-  const followUp = await prisma.followUp.create({
-    data: {
+  const notes = data.notes?.trim() || label;
+
+  const existing = await prisma.followUp.findFirst({
+    where: {
       prospectId: data.prospectId || null,
       clientId: data.clientId || null,
-      userId: user.id,
-      stepNumber: 1,
-      sourceType: data.kind === "CALL" ? "COMMERCIAL_CALL" : "COMMERCIAL_RELANCE",
-      delayLabel: label,
+      sourceType,
       scheduledAt,
       status: FollowUpStatus.SCHEDULED,
-      notes: data.notes?.trim() || label,
     },
+    select: { id: true },
   });
 
-  revalidatePath("/production-commerciale");
-  revalidatePath("/relances");
-  revalidatePath("/calendrier-commercial");
-  return { success: true, followUpId: followUp.id };
+  const followUp = existing
+    ? existing
+    : await prisma.followUp.create({
+        data: {
+          prospectId: data.prospectId || null,
+          clientId: data.clientId || null,
+          userId: user.id,
+          stepNumber: 1,
+          sourceType,
+          delayLabel: label,
+          scheduledAt,
+          status: FollowUpStatus.SCHEDULED,
+          notes,
+        },
+      });
+
+  const contactName = data.prospectId
+    ? (await prisma.prospect.findUnique({ where: { id: data.prospectId }, select: { companyName: true } }))?.companyName
+    : (await prisma.client.findUnique({ where: { id: data.clientId }, select: { companyName: true } }))?.companyName;
+  const taskTitle = `${data.kind === "CALL" ? "Appel" : "Relance"} · ${contactName || "Contact"} · ${time}`;
+  const taskId = await ensureScheduledCommercialTask({
+    userId: user.id,
+    prospectId: data.prospectId,
+    clientId: data.clientId,
+    scheduledAt,
+    dueTime: time,
+    title: taskTitle,
+    notes,
+  });
+
+  revalidateCommercialSchedule();
+  return { success: true, followUpId: followUp.id, taskId };
 }
 
 export async function rescheduleCommercialActivity(data: {
@@ -257,13 +394,12 @@ export async function rescheduleCommercialActivity(data: {
     throw new Error("Cet appel n'est plus programmé.");
   }
   await assertCanAddToFollowUp({ prospectId: followUp.prospectId, clientId: followUp.clientId });
-  const scheduledAt = parseAlgiersDateTime(data.scheduledAt);
+  const { parsed: scheduledAt } = parseAlgiersDateTime(data.scheduledAt);
   await prisma.followUp.update({
     where: { id: followUp.id },
     data: { scheduledAt, status: FollowUpStatus.SCHEDULED },
   });
-  revalidatePath("/production-commerciale");
-  revalidatePath("/relances");
+  revalidateCommercialSchedule();
   return { success: true };
 }
 
@@ -293,7 +429,7 @@ export async function completeCommercialActivity(data: {
     result: data.result as CallResult,
     comment: data.comment,
   });
-  revalidatePath("/production-commerciale");
+  revalidatePath("/relances");
   return { success: true };
 }
 
@@ -329,7 +465,7 @@ export async function addCommercialRemark(data: {
     });
   }
 
-  revalidatePath("/production-commerciale");
+  revalidatePath("/relances");
   revalidatePath("/prospection");
   revalidatePath("/relances");
   revalidatePath("/clients");

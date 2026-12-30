@@ -31,7 +31,6 @@ const ROUTE_LABELS: Record<string, RouteMapItem> = {
   "/projets": { label: "Projets Web & Mobile", parent: { label: "Projets Web & Mobile", href: "/projets" } },
   "/abonnements": { label: "Abonnements", parent: { label: "Production & Clients", href: "/clients" } },
   "/production": { label: "Kanban Production", parent: { label: "Production & Clients", href: "/production" } },
-  "/production-commerciale": { label: "Production Commerciale", parent: { label: "Production & Clients", href: "/production-commerciale" } },
   "/documents": { label: "Documents & Fichiers", parent: { label: "Production & Clients", href: "/documents" } },
 
   // Finance
