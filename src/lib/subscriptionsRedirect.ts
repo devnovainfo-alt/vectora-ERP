@@ -13,10 +13,10 @@ export async function getSubscriptionsRedirect() {
   if (clientsAvailable && (await userCanOpenDirectionPage(user, "CLIENTS"))) return "/clients";
   if (
     (user.role === "SALES_REP" || user.role === "SALES_DIRECTOR") &&
-    (await userCanOpenDirectionPage(user, "PRODUCTION_COMMERCIALE"))
-  ) return "/production-commerciale";
+    (await userCanOpenDirectionPage(user, "RELANCES"))
+  ) return "/relances";
   if (await userCanOpenDirectionPage(user, "PRODUCTION")) return "/production";
-  if (await userCanOpenDirectionPage(user, "PRODUCTION_COMMERCIALE")) return "/production-commerciale";
+  if (await userCanOpenDirectionPage(user, "RELANCES")) return "/relances";
   if (await userCanOpenDirectionPage(user, "DASHBOARD")) return "/dashboard";
   const fallback = CRM_PAGE_OPTIONS.find(
     (page) =>

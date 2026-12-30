@@ -54,8 +54,8 @@ export async function AppShell({ children }: AppShellProps) {
         <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden w-full">
           <MobileAgendaSession userId={user.id} />
           <Header userName={user.name} userRole={roleLabel} allowedHrefs={allowedHrefs} allowedQuickActionKeys={allowedQuickActionKeys} />
-          <main className="flex-1 overflow-y-auto min-w-0 w-full custom-scrollbar" style={{ scrollPaddingTop: '1rem' }}>
-            <div className="max-w-7xl mx-auto p-3 pb-24 sm:p-6 sm:pb-24 md:p-8 md:pb-28 space-y-4 sm:space-y-6 min-w-0 w-full">{children}</div>
+          <main className="app-main flex-1 overflow-y-auto min-w-0 w-full custom-scrollbar" style={{ scrollPaddingTop: '1rem' }}>
+            <div className="app-main-content w-full max-w-none mx-auto p-3 pb-24 sm:p-6 sm:pb-24 md:p-8 md:pb-28 space-y-4 sm:space-y-6 min-w-0">{children}</div>
           </main>
         </div>
       </div>

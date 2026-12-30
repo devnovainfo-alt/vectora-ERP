@@ -1145,11 +1145,11 @@ export function CallsClient({
                 ))
               )}
             </div>
-            <div className="hidden md:block w-full overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700 min-w-0">
-              <table className="w-full text-left text-xs whitespace-nowrap">
+            <div className="crm-table-scroll hidden md:block w-full scrollbar-thin scrollbar-thumb-neutral-700 min-w-0">
+              <table className="crm-data-table text-left text-xs">
                 <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                   <tr>
-                    <th className="py-3 px-3 w-10">
+                    <th className="crm-col-check py-3 px-3 w-10">
                       <input
                         type="checkbox"
                         checked={allPageSelected}
@@ -1158,16 +1158,16 @@ export function CallsClient({
                         aria-label="Sélectionner tous les prospects de cette page"
                       />
                     </th>
-                    <th className="py-3 px-3">CLIENT</th>
-                    <th className="py-3 px-3">NUMERO</th>
-                    <th className="py-3 px-2 text-center text-emerald-400 w-12" title="WhatsApp direct">WA</th>
-                    <th className="py-3 px-3">TYPE</th>
-                    <th className="py-3 px-3">ADRESS</th>
-                    <th className="py-3 px-3">APPEL</th>
-                    <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
-                    <th className="py-3 px-3">PERSONNE CONTACTÉE</th>
-                    <th className="py-3 px-3">REMARQUE</th>
-                    <th className="py-3 px-3 text-right">ACTIONS</th>
+                    <th className="crm-col-client py-3 px-3">CLIENT</th>
+                    <th className="crm-col-phone py-3 px-3">NUMERO</th>
+                    <th className="crm-col-wa py-3 px-2 text-center text-emerald-400 w-12" title="WhatsApp direct">WA</th>
+                    <th className="crm-col-type py-3 px-3">TYPE</th>
+                    <th className="crm-col-address py-3 px-3">ADRESS</th>
+                    <th className="crm-col-call py-3 px-3">APPEL</th>
+                    <th className="crm-col-result py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
+                    <th className="crm-col-contact py-3 px-3">PERSONNE CONTACTÉE</th>
+                    <th className="crm-col-remark py-3 px-3">REMARQUE</th>
+                    <th className="crm-col-actions py-3 px-3 text-right">ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
@@ -1198,11 +1198,13 @@ export function CallsClient({
                       {/* 1. CLIENT (Cliquable pour ouvrir la fiche) */}
                       <td
                         onClick={() => openEditModal(prospect)}
-                        className="py-2.5 px-3 font-semibold text-neutral-100 flex items-center gap-1.5 max-w-[200px] truncate cursor-pointer hover:text-blue-400 group"
-                        title="Cliquer pour ouvrir la fiche détaillée"
+                        className="crm-col-client py-2.5 px-3 font-semibold text-neutral-100 cursor-pointer hover:text-blue-400 group"
+                        title={prospect.companyName}
                       >
-                        <Building className="w-3.5 h-3.5 text-blue-400 shrink-0 group-hover:scale-110 transition-transform" />
-                        <span className="truncate group-hover:underline">{prospect.companyName}</span>
+                        <div className="flex items-start gap-1.5">
+                          <Building className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
+                          <span className="crm-cell-wrap group-hover:underline">{prospect.companyName}</span>
+                        </div>
                       </td>
 
                       {/* 2. NUMERO */}
@@ -1252,21 +1254,21 @@ export function CallsClient({
                       </td>
 
                       {/* 4. TYPE */}
-                      <td className="py-2.5 px-3">
-                        <span className="text-blue-400 font-medium">{prospect.sector}</span>
+                      <td className="crm-col-type py-2.5 px-3" title={prospect.sector || ""}>
+                        <span className="crm-cell-wrap text-blue-400 font-medium">{prospect.sector}</span>
                       </td>
 
                       {/* 5. ADRESS */}
-                      <td className="py-2.5 px-3 text-neutral-300 max-w-[150px] truncate">
+                      <td className="crm-col-address crm-cell-wrap py-2.5 px-3 text-neutral-300" title={prospect.address || prospect.wilaya || ""}>
                         {prospect.address || prospect.wilaya || "—"}
                       </td>
 
                       {/* 6. APPEL (Liste déroulante interactive) */}
-                      <td className="py-2 px-2">
+                      <td className="crm-col-call py-2 px-2">
                         <select
                           value={prospect.callStatus || "EFFECTUE"}
                           onChange={(e) => handleInlineFieldChange(prospect.id, "callStatus", e.target.value)}
-                          className={`h-7 px-2 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
+                          className={`crm-field-full h-7 px-2 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
                             prospect.callStatus === "EFFECTUE"
                               ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
                               : prospect.callStatus?.includes("PAS") || prospect.callStatus?.includes("OCCUPE")
@@ -1287,7 +1289,7 @@ export function CallsClient({
                       </td>
 
                       {/* 7. RÉSULTAT D'APPEL (Modification directe par liste déroulante) */}
-                      <td className="py-2 px-2">
+                      <td className="crm-col-result py-2 px-2">
                         {(() => {
                           const latestResult =
                             prospect.calls?.[0]?.result ||
@@ -1307,7 +1309,7 @@ export function CallsClient({
                             <select
                               value={latestResult || ""}
                               onChange={(e) => handleInlineFieldChange(prospect.id, "callResult", e.target.value)}
-                              className={`h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all max-w-[140px] ${
+                              className={`crm-field-full h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
                                 latestResult === CallResult.INTERESTED
                                   ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-bold"
                                   : latestResult === CallResult.APPOINTMENT_BOOKED
@@ -1334,7 +1336,7 @@ export function CallsClient({
                       </td>
 
                       {/* 8a. PERSONNE CONTACTÉE (Édition directe en ligne) */}
-                      <td className="py-2 px-2">
+                      <td className="crm-col-contact py-2 px-2">
                         <input
                           type="text"
                           key={`${prospect.id}-${prospect.contactName || ""}`}
@@ -1350,13 +1352,13 @@ export function CallsClient({
                             }
                           }}
                           placeholder="Nom du contact..."
-                          className="w-32 h-7 px-2 text-[11px] bg-neutral-950/70 border border-transparent hover:border-neutral-700 focus:border-blue-500 focus:bg-neutral-900 rounded-lg text-neutral-200 placeholder:text-neutral-600 focus:outline-none font-sans truncate transition-colors"
-                          title="Modifier directement la personne contactée (Entrée pour valider)"
+                          className="crm-field-full w-full min-w-[176px] h-7 px-2 text-[11px] bg-neutral-950/70 border border-transparent hover:border-neutral-700 focus:border-blue-500 focus:bg-neutral-900 rounded-lg text-neutral-200 placeholder:text-neutral-600 focus:outline-none font-sans transition-colors"
+                          title={prospect.contactName || "Modifier directement la personne contactée (Entrée pour valider)"}
                         />
                       </td>
 
                       {/* 9. REMARQUE (Historique: ajouter + date/heure) */}
-                      <td className="py-2 px-2 align-top">
+                      <td className="crm-col-remark py-2 px-2 align-top">
                         <RemarkCell
                           value={mergeLegacyFieldsIntoRemarks(prospect.notes, prospect.response)}
                           prospectId={prospect.id}
@@ -1366,8 +1368,8 @@ export function CallsClient({
                       </td>
 
                       {/* 12. ACTIONS */}
-                      <td className="py-2.5 px-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
+                      <td className="crm-col-actions py-2.5 px-3 text-right">
+                        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => openRescheduleModal(prospect)}
@@ -1545,8 +1547,8 @@ export function CallsClient({
               <span className="text-[11px] text-neutral-500">{calls.length} entrées</span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="crm-table-scroll">
+              <table className="crm-data-table text-left text-xs">
                 <thead className="bg-neutral-950/80 border-b border-neutral-800 text-neutral-400">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Date & Heure</th>
@@ -1592,7 +1594,7 @@ export function CallsClient({
                         <td className="py-3 px-4 text-neutral-400 font-mono">
                           {call.durationSeconds ? `${Math.floor(call.durationSeconds / 60)}m ${call.durationSeconds % 60}s` : "0s"}
                         </td>
-                        <td className="py-3 px-4 text-neutral-400 max-w-xs truncate">
+                        <td className="crm-col-remark crm-cell-wrap py-3 px-4 text-neutral-400" title={call.comment || ""}>
                           {call.comment || "—"}
                         </td>
                       </tr>

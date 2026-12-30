@@ -191,9 +191,18 @@ function virginQueueWhere(): Prisma.ProspectWhereInput {
   return {
     AND: [
       { status: { not: ProspectStatus.CONVERTED } },
-      { source: { not: "APPELS" } },
-      { OR: [{ rawState: null }, { rawState: { not: "TRANSFERE_APPELS" } }] },
-      { OR: [{ callStatus: null }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
+      {
+        OR: [
+          { source: "RETOUR_PROSPECTION" },
+          {
+            AND: [
+              { source: { not: "APPELS" } },
+              { OR: [{ rawState: null }, { rawState: { not: "TRANSFERE_APPELS" } }] },
+              { OR: [{ callStatus: null }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
+            ],
+          },
+        ],
+      },
     ],
   };
 }
@@ -202,8 +211,17 @@ function prospectionSearchWhere(): Prisma.ProspectWhereInput {
   return {
     AND: [
       { status: { not: ProspectStatus.CONVERTED } },
-      { OR: [{ rawState: null }, { rawState: { not: "TRANSFERE_APPELS" } }] },
-      { OR: [{ callStatus: null }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
+      {
+        OR: [
+          { source: "RETOUR_PROSPECTION" },
+          {
+            AND: [
+              { OR: [{ rawState: null }, { rawState: { not: "TRANSFERE_APPELS" } }] },
+              { OR: [{ callStatus: null }, { callStatus: { not: "TRANSFERE_APPELS" } }] },
+            ],
+          },
+        ],
+      },
     ],
   };
 }

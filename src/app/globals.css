@@ -1624,12 +1624,93 @@ html.glass .rounded-xl {
 /* ========================================================
    MOBILE RESPONSIVENESS & TOUCH SAFETY
    ======================================================== */
-.table-responsive-container {
+.table-responsive-container,
+.crm-table-scroll {
   width: 100%;
   max-width: 100%;
-  overflow-x: auto;
+  min-width: 0;
+  overflow-x: scroll;
+  overflow-y: visible;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
+  scrollbar-gutter: stable;
+}
+
+.crm-table-scroll::-webkit-scrollbar {
+  height: 10px;
+}
+
+.crm-data-table {
+  width: 100%;
+  min-width: 100%;
+  table-layout: auto;
+}
+
+.crm-data-table th,
+.crm-data-table td {
+  vertical-align: top;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.crm-col-check { min-width: 36px; width: 36px; }
+.crm-col-client { min-width: 150px; max-width: 220px; }
+.crm-col-phone { min-width: 118px; }
+.crm-col-wa { min-width: 40px; }
+.crm-col-type { min-width: 108px; max-width: 170px; }
+.crm-col-address { min-width: 132px; max-width: 200px; }
+.crm-col-call { min-width: 132px; }
+.crm-col-result { min-width: 124px; }
+.crm-col-contact { min-width: 148px; }
+.crm-col-remark { min-width: 168px; max-width: 260px; }
+.crm-col-date { min-width: 112px; }
+.crm-col-status { min-width: 104px; }
+.crm-col-commercial { min-width: 120px; }
+.crm-col-actions {
+  min-width: 196px;
+  position: sticky;
+  right: 0;
+  z-index: 3;
+  background: var(--surface, #ffffff);
+  box-shadow: -10px 0 14px rgba(15, 23, 42, 0.08);
+}
+
+.crm-data-table thead .crm-col-actions {
+  z-index: 4;
+  background: var(--surface-elevated, #ffffff);
+}
+
+html.glass .crm-col-actions,
+[data-theme="glass"] .crm-col-actions {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+html.dark:not(.glass) .crm-col-actions,
+[data-theme="dark"] .crm-col-actions {
+  background: #111318;
+}
+
+html.dark:not(.glass) .crm-data-table thead .crm-col-actions,
+[data-theme="dark"] .crm-data-table thead .crm-col-actions {
+  background: #0b0e15;
+}
+
+.crm-cell-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.crm-field-full {
+  width: 100%;
+  min-width: 148px;
+  max-width: none;
+}
+
+@media (min-width: 768px) {
+  body:has(.remarks-sidebar:not(.remarks-sidebar-inline)) .app-main-content {
+    padding-right: min(396px, 42vw);
+  }
 }
 
 /* ========================================================

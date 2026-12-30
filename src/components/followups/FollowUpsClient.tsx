@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { FOLLOWUP_STATUSES, APPOINTMENT_TYPES } from "@/lib/constants";
 import { FollowUpStatus, CallResult } from "@prisma/client";
 import { formatDate, toLocalDateString, buildWhatsAppUrl } from "@/lib/utils";
@@ -22,6 +23,8 @@ import { updateProspectField } from "@/actions/prospects";
 import { isNotInterestedLabel } from "@/lib/followup-eligibility";
 import { updateClientRemarksAction } from "@/actions/clients";
 import { RemarksSidebar } from "@/components/common/RemarksSidebar";
+import { RelancesActivityPanel } from "@/components/followups/RelancesActivityPanel";
+import { transferSelectedFollowUpsToProspectionAction } from "@/actions/relances-prospection";
 import { expandRelancesPageData, type RelancesPageData } from "@/lib/relances-page-data";
 import { Modal } from "@/components/ui/Modal";
 import { RemarkHistory, RemarkHistoryHandle } from "@/components/common/RemarkHistory";
@@ -56,6 +59,7 @@ import {
   CalendarCheck2,
   CalendarX2,
   CalendarDays,
+  ArrowRightLeft,
 } from "lucide-react";
 
 interface FollowUpProspect {
@@ -187,6 +191,7 @@ interface Props {
 }
 
 export function FollowUpsClient({ initialData, initialTab = "prospection" }: Props) {
+  const router = useRouter();
   const initialFollowUps = useMemo(() => expandRelancesPageData(initialData) as FollowUpItem[], [initialData]);
   const [followUps, setFollowUps] = useState<FollowUpItem[]>(initialFollowUps);
 
@@ -216,6 +221,8 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
   };
 
   const [selectedFilter, setSelectedFilter] = useState<string>("ALL");
+  const [selectedFollowUpIds, setSelectedFollowUpIds] = useState<string[]>([]);
+  const [isTransferringToProspection, setIsTransferringToProspection] = useState(false);
   const [search, setSearch] = useState("");
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{
@@ -590,6 +597,56 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
     return filtered.slice(start, start + pageSize);
   }, [filtered, currentPage, pageSize]);
 
+  const pageFollowUpIds = paginatedFollowUps
+    .filter((item) => item.status === "SCHEDULED" && item.prospectId)
+    .map((item) => item.id);
+  const allPageSelected =
+    pageFollowUpIds.length > 0 && pageFollowUpIds.every((id) => selectedFollowUpIds.includes(id));
+
+  const toggleFollowUpSelection = (followUpId: string) => {
+    setSelectedFollowUpIds((prev) =>
+      prev.includes(followUpId) ? prev.filter((id) => id !== followUpId) : [...prev, followUpId]
+    );
+  };
+
+  const toggleCurrentPageSelection = () => {
+    setSelectedFollowUpIds((prev) => {
+      if (allPageSelected) return prev.filter((id) => !pageFollowUpIds.includes(id));
+      return [...new Set([...prev, ...pageFollowUpIds])];
+    });
+  };
+
+  const handleTransferSelectedToProspection = async () => {
+    if (selectedFollowUpIds.length === 0 || isTransferringToProspection) return;
+    setIsTransferringToProspection(true);
+    setFeedbackMessage(null);
+    try {
+      const result = await transferSelectedFollowUpsToProspectionAction(selectedFollowUpIds);
+      if (result.success) {
+        const transferredIds = new Set(selectedFollowUpIds);
+        setFollowUps((prev) =>
+          prev.map((item) =>
+            transferredIds.has(item.id) && item.status === FollowUpStatus.SCHEDULED
+              ? { ...item, status: FollowUpStatus.COMPLETED, completedAt: new Date(), notes: "Relance transférée vers Prospection" }
+              : item
+          )
+        );
+        setSelectedFollowUpIds([]);
+        setFeedbackMessage({ type: "success", text: result.message });
+        router.refresh();
+      } else {
+        setFeedbackMessage({ type: "error", text: result.message });
+      }
+    } catch (err: any) {
+      setFeedbackMessage({
+        type: "error",
+        text: err?.message || "Erreur lors du transfert vers la prospection.",
+      });
+    } finally {
+      setIsTransferringToProspection(false);
+    }
+  };
+
   // KPI calculations (calculés sur la section active : Prospection ou Rendez-vous)
   const totalCount = sectionFollowUps.length;
   const todayCount = sectionFollowUps.filter(
@@ -933,6 +990,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
 
         {/* View Mode Toggle: Liste / Cartes */}
         <div className="flex items-center gap-2 self-start md:self-auto">
+          <RelancesActivityPanel />
           <div className="flex bg-neutral-900 border border-neutral-800 rounded-xl p-1 text-xs">
             <button
               onClick={() => handleSetViewMode("list")}
@@ -1489,6 +1547,42 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
         </div>
       )}
 
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-neutral-900/80 border border-neutral-800 rounded-2xl">
+        <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={allPageSelected}
+            onChange={toggleCurrentPageSelection}
+            className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+          />
+          <span>
+            {selectedFollowUpIds.length > 0
+              ? `${selectedFollowUpIds.length} relance(s) sélectionnée(s)`
+              : "Sélectionner les prospects de cette page"}
+          </span>
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedFollowUpIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFollowUpIds([])}
+              className="px-3 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950 text-xs text-neutral-300 hover:text-white"
+            >
+              Effacer la sélection
+            </button>
+          )}
+          <Button
+            size="sm"
+            onClick={() => void handleTransferSelectedToProspection()}
+            disabled={selectedFollowUpIds.length === 0 || isTransferringToProspection}
+            className="gap-1.5 text-xs"
+          >
+            <ArrowRightLeft className="w-3.5 h-3.5" />
+            <span>{isTransferringToProspection ? "Transfert..." : "Transférer vers Prospection"}</span>
+          </Button>
+        </div>
+      </div>
+
       {/* 1. VUE CARTES */}
       {viewMode === "cards" && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1515,6 +1609,8 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
               <div
                 key={item.id}
                 className={`bg-neutral-900/80 border rounded-2xl p-5 space-y-4 flex flex-col justify-between transition-all shadow-lg ${
+                  selectedFollowUpIds.includes(item.id) ? "ring-1 ring-blue-500/50 " : ""
+                }${
                   isOverdue
                     ? "border-rose-500/40 bg-rose-950/10 shadow-rose-950/20"
                     : isToday
@@ -1529,6 +1625,15 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                 <div className="space-y-3">
                   {/* Top Badges */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
+                    {item.status === "SCHEDULED" && item.prospectId && (
+                      <input
+                        type="checkbox"
+                        checked={selectedFollowUpIds.includes(item.id)}
+                        onChange={() => toggleFollowUpSelection(item.id)}
+                        className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+                        aria-label={`Sélectionner ${contact.companyName}`}
+                      />
+                    )}
                     <div className="flex flex-wrap items-center gap-1.5">
                       {rdvCategory === "RDV_COMPLETED" ? (
                         <>
@@ -1614,7 +1719,12 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                         <span>Date prévue :</span>
                       </span>
                       <span className={`font-semibold ${isOverdue ? "text-rose-400 font-bold" : "text-neutral-200"}`}>
-                        {formatDate(item.scheduledAt)}
+                        {formatDate(item.scheduledAt)}{" "}
+                        {new Date(item.scheduledAt).toLocaleTimeString("fr-FR", {
+                          timeZone: "Africa/Algiers",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </span>
                     </div>
 
@@ -1773,34 +1883,35 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
           <div
             ref={relancesTableRef}
-            className={`overflow-x-auto scrollbar-thin scrollbar-thumb-neutral-700 ${compactRelancesTable ? "relances-table-compact" : ""}`}
+            className={`crm-table-scroll scrollbar-thin scrollbar-thumb-neutral-700 ${compactRelancesTable ? "relances-table-compact" : ""}`}
           >
-            <table className="w-full text-left text-xs whitespace-nowrap">
+            <table className="crm-data-table text-left text-xs">
               <thead className="bg-neutral-950/90 border-b border-neutral-800 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                 <tr>
-                  <th className="py-3 px-3">PROSPECT / CLIENT</th>
-                  <th className="py-3 px-3">TÉLÉPHONE</th>
-                  <th className="py-3 px-3">TYPE</th>
-                  <th className="py-3 px-3">ADRESS</th>
+                  <th className="py-3 px-3 w-10"> </th>
+                  <th className="crm-col-client py-3 px-3">PROSPECT / CLIENT</th>
+                  <th className="crm-col-phone py-3 px-3">TÉLÉPHONE</th>
+                  <th className="crm-col-type py-3 px-3">TYPE</th>
+                  <th className="crm-col-address py-3 px-3">ADRESS</th>
                   <th
                     data-relances-appel=""
-                    className={`py-3 px-3 ${compactRelancesTable ? "relances-appel-col min-w-[156px] bg-neutral-950" : ""}`}
+                    className="crm-col-call py-3 px-3"
                   >
                     APPEL
                   </th>
-                  <th className="py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
-                  <th className="py-3 px-3 min-w-[220px] max-w-[320px] text-amber-700 dark:text-amber-400 font-bold">REMARQUES</th>
-                  <th className="py-3 px-3">DATE PRÉVUE</th>
-                  <th className="py-3 px-3 text-center">{activeSection === "rdv" ? "DÉLAI / RDV" : "ÉTAPE"}</th>
-                  <th className="py-3 px-3">STATUT</th>
-                  <th className="py-3 px-3 text-blue-400">COMMERCIAL</th>
-                  <th className="py-3 px-3 text-center min-w-[190px]">ACTIONS (+ APPEL)</th>
+                  <th className="crm-col-result py-3 px-3 text-emerald-400">RÉSULTAT D'APPEL</th>
+                  <th className="crm-col-remark py-3 px-3 text-amber-700 dark:text-amber-400 font-bold">REMARQUES</th>
+                  <th className="crm-col-date py-3 px-3">DATE PRÉVUE</th>
+                  <th className="crm-col-status py-3 px-3 text-center">{activeSection === "rdv" ? "DÉLAI / RDV" : "ÉTAPE"}</th>
+                  <th className="crm-col-status py-3 px-3">STATUT</th>
+                  <th className="crm-col-commercial py-3 px-3 text-blue-400">COMMERCIAL</th>
+                  <th className="crm-col-actions py-3 px-3 text-center min-w-[190px]">ACTIONS (+ APPEL)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60 font-medium text-neutral-300">
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={12} className="py-12 text-center text-neutral-500 font-normal">
+                    <td colSpan={13} className="py-12 text-center text-neutral-500 font-normal">
                       Aucune relance correspondant au filtre sélectionné.
                     </td>
                   </tr>
@@ -1826,15 +1937,26 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                         isOverdue ? "bg-rose-950/10" : isToday ? "bg-blue-950/10" : ""
                       }`}
                     >
-                      {/* 1. Prospect / Client */}
                       <td className="py-3 px-3">
-                        <div className={`flex items-center gap-1.5 truncate ${compactRelancesTable ? "max-w-[128px]" : "max-w-[220px]"}`}>
-                          <Building className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                        {item.status === "SCHEDULED" && item.prospectId ? (
+                          <input
+                            type="checkbox"
+                            checked={selectedFollowUpIds.includes(item.id)}
+                            onChange={() => toggleFollowUpSelection(item.id)}
+                            className="rounded border-neutral-700 bg-neutral-950 text-blue-500 focus:ring-blue-500"
+                            aria-label={`Sélectionner ${contact.companyName}`}
+                          />
+                        ) : null}
+                      </td>
+                      {/* 1. Prospect / Client */}
+                      <td className="crm-col-client py-3 px-3">
+                        <div className="flex items-start gap-1.5">
+                          <Building className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
                           <button
                             type="button"
                             onClick={() => setRemarksContact(contact)}
-                            className="font-bold text-neutral-100 truncate text-left hover:text-blue-400 hover:underline cursor-pointer"
-                            title="Ouvrir les remarques"
+                            className="crm-cell-wrap font-bold text-neutral-100 text-left hover:text-blue-400 hover:underline cursor-pointer"
+                            title={contact.companyName}
                           >
                             {contact.companyName}
                           </button>
@@ -1845,7 +1967,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                           )}
                         </div>
                         {contact.contactName && (
-                          <span className="text-[10px] text-neutral-400 pl-5 block truncate">
+                          <span className="crm-cell-wrap text-[10px] text-neutral-400 pl-5 block" title={contact.contactName}>
                             {contact.contactName}
                           </span>
                         )}
@@ -1913,19 +2035,19 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 3. TYPE */}
-                      <td className={`py-3 px-3 text-blue-400 font-medium truncate ${compactRelancesTable ? "max-w-[72px]" : "max-w-[140px]"}`}>
+                      <td className="crm-col-type crm-cell-wrap py-3 px-3 text-blue-400 font-medium" title={contact.sector || ""}>
                         {contact.sector || "—"}
                       </td>
 
                       {/* 4. ADRESS */}
-                      <td className={`py-3 px-3 text-neutral-300 truncate ${compactRelancesTable ? "max-w-[72px]" : "max-w-[150px]"}`}>
+                      <td className="crm-col-address crm-cell-wrap py-3 px-3 text-neutral-300" title={contact.address || contact.wilaya || ""}>
                         {contact.address || contact.wilaya || "—"}
                       </td>
 
                       {/* 5. APPEL */}
                       <td
                         data-relances-appel=""
-                        className={`py-2 px-2 ${compactRelancesTable ? "relances-appel-col min-w-[156px] bg-neutral-900" : ""}`}
+                        className="crm-col-call py-2 px-2"
                       >
                         {contact.isProspect ? (
                           <select
@@ -1944,7 +2066,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                               );
                               await updateProspectField(contact.id, "callStatus", val);
                             }}
-                            className={`h-7 px-2 pr-6 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${compactRelancesTable ? "w-[148px] min-w-[148px]" : ""} ${
+                            className={`crm-field-full h-7 px-2 pr-6 text-[11px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
                               contact.callStatus === "EFFECTUE"
                                 ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
                                 : contact.callStatus?.includes("PAS") || contact.callStatus?.includes("OCCUPE")
@@ -1970,7 +2092,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 6. RÉSULTAT D'APPEL */}
-                      <td className="py-2 px-2">
+                      <td className="crm-col-result py-2 px-2">
                         {contact.isProspect ? (
                           <select
                             value={contact.rawState || ""}
@@ -1988,7 +2110,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                               );
                               await updateProspectField(contact.id, "rawState", val);
                             }}
-                            className={`h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all max-w-[140px] ${
+                            className={`crm-field-full h-7 px-2 text-[10px] font-semibold rounded-lg border focus:outline-none cursor-pointer transition-all ${
                               contact.rawState === "INTERESSE"
                                 ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-bold"
                                 : contact.rawState === "RDV PRIS"
@@ -2028,7 +2150,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 4. Remarques du prospect */}
-                      <td className="py-2.5 px-3 min-w-[240px] max-w-[340px]">
+                      <td className="crm-col-remark py-2.5 px-3 min-w-[240px]">
                         <div className="flex items-start justify-between gap-1.5 group">
                           <div className="space-y-1 flex-1 min-w-0">
                             {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes)) ? (
@@ -2040,7 +2162,7 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                                 <span className="text-[10px] text-amber-800 dark:text-amber-300 font-black uppercase tracking-wider block">
                                   💬 Remarque :
                                 </span>
-                                <p className="font-semibold whitespace-normal line-clamp-2 text-neutral-900 dark:text-amber-100 leading-snug">
+                                <p className="crm-cell-wrap font-semibold whitespace-normal text-neutral-900 dark:text-amber-100 leading-snug" title={getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes))}>
                                   {getLatestRemarkText(mergeLegacyFieldsIntoRemarks(contact.notes, contact.response, item.notes))}
                                 </p>
                               </div>
@@ -2074,7 +2196,12 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-1.5">
                           <span className={`font-semibold ${isOverdue ? "text-rose-400 font-bold" : "text-neutral-200"}`}>
-                            {formatDate(item.scheduledAt)}
+                            {formatDate(item.scheduledAt)}{" "}
+                            {new Date(item.scheduledAt).toLocaleTimeString("fr-FR", {
+                              timeZone: "Africa/Algiers",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
                           </span>
                           {isOverdue && (
                             <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
@@ -2114,12 +2241,12 @@ export function FollowUpsClient({ initialData, initialTab = "prospection" }: Pro
                       </td>
 
                       {/* 7. Commercial */}
-                      <td className="py-3 px-3 text-blue-300 font-medium">
+                      <td className="crm-col-commercial crm-cell-wrap py-3 px-3 text-blue-300 font-medium" title={item.user.name}>
                         {item.user.name}
                       </td>
 
                       {/* 8. ACTIONS: REPORTER & + APPEL */}
-                      <td className="py-2.5 px-3">
+                      <td className="crm-col-actions py-2.5 px-3">
                         {item.status === "SCHEDULED" ? (
                           <div className="flex items-center justify-center gap-2">
                             {/* REPORTER */}

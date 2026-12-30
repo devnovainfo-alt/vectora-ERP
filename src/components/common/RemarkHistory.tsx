@@ -282,7 +282,7 @@ export function RemarkCell({
   };
 
   return (
-    <div className="min-w-[180px] max-w-[260px]">
+    <div className="min-w-[168px] max-w-[260px]">
       {latest ? (
         <div className="mb-1">
           {latest.iso && (
@@ -290,7 +290,7 @@ export function RemarkCell({
               {formatRemarkDateTime(latest.iso)}
             </div>
           )}
-          <div className="text-[11px] text-neutral-200 whitespace-pre-wrap break-words line-clamp-2" title={latest.text}>
+          <div className="text-[11px] text-neutral-200 whitespace-pre-wrap break-words" title={latest.text}>
             {latest.text}
           </div>
           {items.length > 1 && <div className="text-[9px] text-neutral-500 mt-0.5">+{items.length - 1} autre(s)</div>}
