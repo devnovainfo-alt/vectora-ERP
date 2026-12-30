@@ -34,6 +34,7 @@ import {
 } from "@/actions/prospects";
 import { logCallAction } from "@/actions/calls";
 import { createAppointmentAction } from "@/actions/appointments";
+import { scheduleProspectCallFromAppels } from "@/actions/appelsScheduleCall";
 import { rescheduleProspectFollowUpAction } from "@/actions/followups";
 import {
   RescheduleFollowUpModal,
@@ -210,6 +211,7 @@ export function CallsClient({
   // Modals state
   const [callModalOpen, setCallModalOpen] = useState(false);
   const [appointmentModalOpen, setAppointmentModalOpen] = useState(false);
+  const [scheduleCallModalOpen, setScheduleCallModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
 
   const [activeProspect, setActiveProspect] = useState<ProspectItem | null>(null);
@@ -259,6 +261,12 @@ export function CallsClient({
     endTime: "15:00",
     location: "Chez le client",
     notes: "",
+  });
+
+  const [scheduleCallForm, setScheduleCallForm] = useState({
+    date: toLocalDateString(new Date()),
+    time: "10:00",
+    objective: "",
   });
 
   // Reschedule Follow-up Modal State
@@ -705,6 +713,41 @@ export function CallsClient({
     });
   };
 
+  const openScheduleCallModal = (prospect: ProspectItem) => {
+    setActiveProspect(prospect);
+    setScheduleCallForm({
+      date: toLocalDateString(new Date()),
+      time: "10:00",
+      objective: "",
+    });
+    setScheduleCallModalOpen(true);
+  };
+
+  const handleScheduleCallSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeProspect) return;
+    setIsLoading(true);
+    try {
+      await scheduleProspectCallFromAppels({
+        prospectId: activeProspect.id,
+        scheduledAt: `${scheduleCallForm.date}T${scheduleCallForm.time}`,
+        notes: scheduleCallForm.objective,
+      });
+      setScheduleCallModalOpen(false);
+      setFeedbackMessage({
+        type: "success",
+        text: `Appel programmé pour ${activeProspect.companyName} le ${formatDate(scheduleCallForm.date)} à ${scheduleCallForm.time}.`,
+      });
+    } catch (error) {
+      setFeedbackMessage({
+        type: "error",
+        text: error instanceof Error ? error.message : "Impossible de programmer l'appel.",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const filtered = prospects;
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -1072,6 +1115,32 @@ export function CallsClient({
                       <div className="font-bold text-sm text-neutral-100">{prospect.companyName}</div>
                       <div className="text-xs text-neutral-400">{prospect.phone} · {prospect.callStatus || "Appel"}</div>
                     </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveProspect(prospect);
+                          setAppointmentForm((prev) => ({
+                            ...prev,
+                            title: `RDV — ${prospect.companyName}`,
+                          }));
+                          setAppointmentModalOpen(true);
+                        }}
+                        className="p-1.5 rounded-lg bg-neutral-800 hover:bg-purple-600 hover:text-white text-neutral-300 border border-neutral-700/60"
+                        title="Planifier RDV"
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openScheduleCallModal(prospect)}
+                        className="p-1.5 rounded-lg bg-neutral-800 hover:bg-blue-600 hover:text-white text-blue-300 border border-neutral-700/60"
+                        title="Programmer un appel"
+                        aria-label={`Programmer un appel pour ${prospect.companyName}`}
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -1351,6 +1420,16 @@ export function CallsClient({
                               </button>
                             );
                           })()}
+
+                          <button
+                            type="button"
+                            onClick={() => openScheduleCallModal(prospect)}
+                            className="p-1.5 rounded-lg bg-neutral-800 hover:bg-blue-600 hover:text-white text-blue-300 border border-neutral-700/60 shadow-xs transition-all cursor-pointer"
+                            title="Programmer un appel"
+                            aria-label={`Programmer un appel pour ${prospect.companyName}`}
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1974,7 +2053,57 @@ export function CallsClient({
         </form>
       </Modal>
 
-      {/* 4. MODAL: REPORTER LA RELANCE MANUELLEMENT */}
+      {/* 4. MODAL: PROGRAMMER UN APPEL */}
+      <Modal
+        isOpen={scheduleCallModalOpen}
+        onClose={() => setScheduleCallModalOpen(false)}
+        title={`Programmer un appel : ${activeProspect?.companyName || "Prospect"}`}
+        description="Choisissez la date, l'heure et l'objectif de l'appel"
+        maxWidth="md"
+      >
+        <form onSubmit={handleScheduleCallSubmit} className="space-y-4">
+          <Input
+            label="Prospect"
+            value={activeProspect?.companyName || ""}
+            readOnly
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <Input
+              label="Date de l'appel *"
+              type="date"
+              value={scheduleCallForm.date}
+              onChange={(e) => setScheduleCallForm({ ...scheduleCallForm, date: e.target.value })}
+              required
+            />
+            <Input
+              label="Heure *"
+              type="time"
+              value={scheduleCallForm.time}
+              onChange={(e) => setScheduleCallForm({ ...scheduleCallForm, time: e.target.value })}
+              required
+            />
+          </div>
+
+          <Input
+            label="Objectif de l'appel"
+            value={scheduleCallForm.objective}
+            onChange={(e) => setScheduleCallForm({ ...scheduleCallForm, objective: e.target.value })}
+            placeholder="Rappeler le prospect, confirmer le besoin..."
+          />
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
+            <Button type="button" variant="outline" onClick={() => setScheduleCallModalOpen(false)}>
+              Annuler
+            </Button>
+            <Button type="submit" isLoading={isLoading}>
+              Confirmer l'appel
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* 5. MODAL: REPORTER LA RELANCE MANUELLEMENT */}
       <RescheduleFollowUpModal
         isOpen={rescheduleModalOpen}
         target={rescheduleTarget}
